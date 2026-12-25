@@ -16,7 +16,7 @@ function play(change) {
   for (const n of song.notes.filter((x) => x.start < bars * 4)) {
     const alone = !song.notes.some((o) => o !== n && o.start === n.start);
     let pitch = n.pitch;
-    if (change && n.hand === 'R' && alone && ++count % 4 === 0) { pitch += [1, -2, 2, -1][planned.length % 4]; planned.push(pitch); }
+    if (change && n.hand === 'R' && alone && ++count % 3 === 0) { pitch += [1, -2, 2, -1][planned.length % 4]; planned.push(pitch); }
     const from = Math.round((lead + n.start) * beat * RATE), length = Math.round(n.dur * 0.95 * beat * RATE), f = midiToFreq(pitch);
     for (let h = 1; h <= 8; h++) for (let i = 0; i < length + 4800 && from + i < audio.length; i++) {
       const t = i / RATE;
