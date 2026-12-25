@@ -1,0 +1,30 @@
+// Keeps the app working without internet. Fresh files win whenever there is a
+// connection; the saved copy is only the fallback.
+const CACHE = 'piano-coach-v1';
+const SAMPLES = ['C', 'Ds', 'Fs', 'A'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((o) => `samples/${n}${o}.mp3`));
+const FILES = [
+  './', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'js/app.js', 'js/engine.js', 'js/input.js', 'js/mic-worklet.js', 'js/pitch.js', 'js/songs.js', 'js/sound.js', 'js/stage.js',
+  ...SAMPLES,
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('piano-coach-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  const saved = () => caches.match(e.request, { ignoreSearch: true });
+  const fresh = () => fetch(e.request).then((r) => {
+    if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy))); }
+    return r;
+  });
+  // The recordings never change.
+  if (url.pathname.includes('/samples/')) e.respondWith(saved().then((r) => r || fresh()));
+  else e.respondWith(fresh().catch(() => saved().then((r) => r || Response.error())));
+});

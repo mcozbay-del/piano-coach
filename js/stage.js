@@ -1,0 +1,235 @@
+// Draws the falling notes and the keyboard, and turns touches into keys.
+
+import { isBlack, noteName } from './songs.js';
+
+export const COLORS = {
+  R: '#5db4ff', L: '#ffb547', good: '#45d483', bad: '#ff6b5e', unsure: '#c9b8ff',
+  back: '#121417', lane: '#181b20', line: '#2b3037', text: '#f4efe4', dim: '#8f948f',
+  white: '#f4efe4', black: '#1d2025', ink: '#14161a',
+};
+
+const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+
+export class Stage {
+  constructor(canvas, input) {
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d');
+    this.input = input;
+    this.names = 'letters';
+    this.flashes = [];
+    this.down = new Map(); // pitch -> 'plain' | 'good' | 'bad'
+    this.touches = new Map();
+    this.setRange(60, 76);
+    this.view = 0;
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resize();
+    canvas.addEventListener('pointerdown', (e) => this.touch(e, true));
+    canvas.addEventListener('pointermove', (e) => { if (this.touches.has(e.pointerId)) this.touch(e, true); });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(t, (e) => this.touch(e, false));
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  setSong(session) {
+    this.session = session;
+    this.view = session.pos;
+    this.flashes = [];
+    this.down.clear();
+    const notes = session.mode === 'listen' ? session.others : session.steps.flatMap((s) => s.notes);
+    const pitches = notes.map((n) => n.pitch);
+    this.setRange(Math.min(...pitches), Math.max(...pitches));
+  }
+
+  // Shows at least two octaves, starting on a C or F so that the pattern of
+  // black keys looks like a piano the player can recognise.
+  setRange(low, high) {
+    let from = low, to = high;
+    while (![0, 5].includes(from % 12)) from--;
+    while (![4, 11].includes(to % 12)) to++;
+    const whites = () => { let n = 0; for (let p = from; p <= to; p++) if (!isBlack(p)) n++; return n; };
+    while (whites() < 10) { to++; while (![4, 11].includes(to % 12)) to++; }
+    this.low = from; this.high = to;
+    this.layout();
+  }
+
+  resize() {
+    const r = this.canvas.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1);
+    this.w = r.width; this.h = r.height;
+    this.canvas.width = Math.round(r.width * d);
+    this.canvas.height = Math.round(r.height * d);
+    this.g.setTransform(d, 0, 0, d, 0, 0);
+    this.layout();
+  }
+
+  layout() {
+    if (!this.w) return;
+    this.keys = new Map();
+    const whites = [];
+    for (let p = this.low; p <= this.high; p++) if (!isBlack(p)) whites.push(p);
+    const w = this.w / whites.length;
+    this.whiteWidth = w;
+    this.keyHeight = Math.min(this.h * 0.36, Math.max(96, Math.min(190, w * 4.6)));
+    this.top = this.h - this.keyHeight;
+    whites.forEach((p, i) => this.keys.set(p, { x: i * w, w, black: false }));
+    for (let p = this.low; p <= this.high; p++) {
+      if (!isBlack(p)) continue;
+      const left = this.keys.get(p - 1);
+      if (left) this.keys.set(p, { x: left.x + w - w * 0.31, w: w * 0.62, black: true });
+    }
+  }
+
+  keyAt(x, y) {
+    if (y < this.top) return null;
+    const inBlack = y < this.top + this.keyHeight * 0.62;
+    let white = null;
+    for (const [p, k] of this.keys) {
+      if (x < k.x || x >= k.x + k.w) continue;
+      if (k.black) { if (inBlack) return p; } else white = p;
+    }
+    return white;
+  }
+
+  touch(e, isDown) {
+    const r = this.canvas.getBoundingClientRect();
+    const was = this.touches.get(e.pointerId);
+    const now = isDown ? this.keyAt(e.clientX - r.left, e.clientY - r.top) : null;
+    if (was === now) return;
+    if (was != null) this.input.screenOff(was);
+    if (now != null) { this.touches.set(e.pointerId, now); this.input.screenOn(now); }
+    else this.touches.delete(e.pointerId);
+  }
+
+  press(pitch, look = 'plain') { this.down.set(pitch, look); }
+  lift(pitch) { this.down.delete(pitch); }
+  flash(pitch, look, ms = 700) { this.flashes.push({ pitch, look, from: performance.now(), ms }); }
+
+  draw(dt) {
+    const { g, w, h, top, session } = this;
+    if (!w || !h) return;
+    const now = performance.now();
+    this.flashes = this.flashes.filter((f) => now - f.from < f.ms);
+    g.fillStyle = COLORS.back;
+    g.fillRect(0, 0, w, h);
+    // Guide lines at every C and F, to match the gaps between black keys.
+    for (const [p, k] of this.keys) {
+      if (k.black) { g.fillStyle = COLORS.lane; g.fillRect(k.x, 0, k.w, top); }
+      if (p % 12 === 0) { g.fillStyle = COLORS.line; g.fillRect(k.x - 0.5, 0, 1, top); }
+    }
+    if (session) {
+      // Glide instead of jumping when the player is ahead of the song.
+      const gap = session.pos - this.view;
+      this.view = gap < -0.5 || gap > 6 ? session.pos : this.view + gap * Math.min(1, dt * 18);
+      this.drawNotes(now);
+    }
+    this.drawKeys(now);
+  }
+
+  drawNotes() {
+    const { g, w, top, session } = this;
+    const beats = Math.max(3, Math.min(5, session.beatsPerSecond * 3.6));
+    const scale = top / beats;
+    const y = (beat) => top - (beat - this.view) * scale;
+    const per = session.song.beatsPerBar;
+    g.textAlign = 'left'; g.textBaseline = 'bottom';
+    g.font = `600 12px ${FONT}`;
+    for (let bar = session.from; bar <= session.to; bar++) {
+      const at = y(bar * per);
+      if (at < 0 || at > top) continue;
+      g.fillStyle = COLORS.line; g.fillRect(0, at, w, 1);
+      if (bar < session.to) { g.fillStyle = COLORS.dim; g.fillText(`Bar ${bar + 1}`, 6, at - 3); }
+    }
+    const wanted = new Set(session.mode === 'wait' ? session.current()?.notes : []);
+    const mine = session.steps.flatMap((s) => s.notes);
+    const all = [...session.others.map((n) => [n, false]), ...mine.map((n) => [n, true])];
+    for (const [n, own] of all) {
+      const key = this.keys.get(n.pitch);
+      const bottom = y(n.start), height = Math.max(20, n.dur * scale - 4);
+      if (!key || bottom < 0 || bottom - height > top) continue;
+      const st = session.state.get(n);
+      const main = own || session.mode === 'listen';
+      let color = COLORS[n.hand];
+      if (st?.status === 'missed') color = COLORS.bad;
+      else if (st?.unchecked) color = COLORS.unsure;
+      else if (st?.status === 'hit') color = COLORS.good;
+      const x = key.x + 1.5, width = key.w - 3;
+      g.save();
+      g.beginPath(); g.rect(0, 0, w, top); g.clip();
+      g.globalAlpha = main ? (st?.status === 'hit' ? 0.55 : 1) : 0.22;
+      g.fillStyle = color;
+      g.beginPath(); g.roundRect(x, bottom - height, width, height, Math.min(8, width / 3)); g.fill();
+      if (wanted.has(n)) { g.strokeStyle = COLORS.text; g.lineWidth = 2.5; g.stroke(); }
+      if (main) {
+        g.fillStyle = COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
+        const size = Math.min(20, Math.max(11, key.w * 0.55));
+        g.font = `700 ${size}px ${FONT}`;
+        const finger = n.finger && height > size * 2.3;
+        const name = this.names === 'off' ? '' : noteName(n.pitch, this.names);
+        if (st?.status === 'missed') g.fillText('✕', x + width / 2, bottom - 3);
+        else {
+          this.fit(name, width - 2, size); g.fillText(name, x + width / 2, bottom - 3);
+          g.font = `700 ${size}px ${FONT}`;
+          if (finger || (n.finger && !name)) g.fillText(n.finger, x + width / 2, bottom - (name ? size + 5 : 3));
+        }
+      }
+      g.restore();
+    }
+  }
+
+  fit(text, width, size) {
+    const actual = this.g.measureText(text).width;
+    if (actual > width) this.g.font = `700 ${Math.max(8, (size * width) / actual)}px ${FONT}`;
+  }
+
+  drawKeys(now) {
+    const { g, top, keyHeight, session } = this;
+    const lit = new Map();
+    if (session && !session.finished) {
+      if (session.mode === 'wait') {
+        for (const n of session.current()?.notes ?? []) lit.set(n.pitch, n);
+      } else {
+        const pool = session.mode === 'listen' ? session.others : session.steps.flatMap((s) => s.notes);
+        for (const n of pool) {
+          const until = session.mode === 'listen' ? n.start + n.dur * 0.9 : n.start + 0.15;
+          const lead = session.mode === 'listen' ? 0 : 0.45 * session.beatsPerSecond;
+          if (session.pos >= n.start - lead && session.pos < until && session.state.get(n)?.status !== 'hit') lit.set(n.pitch, n);
+        }
+      }
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    const paint = (p, k) => {
+      const height = k.black ? keyHeight * 0.62 : keyHeight;
+      const n = lit.get(p);
+      const flash = this.flashes.findLast((f) => f.pitch === p);
+      const look = flash?.look || this.down.get(p);
+      let fill = k.black ? COLORS.black : COLORS.white;
+      if (n) fill = COLORS[n.hand];
+      if (look === 'plain' && !n) fill = k.black ? '#59606a' : '#cfcabd';
+      if (look === 'good') fill = COLORS.good;
+      if (look === 'bad') fill = COLORS.bad;
+      if (look === 'unsure') fill = COLORS.unsure;
+      g.fillStyle = fill;
+      g.beginPath(); g.roundRect(k.x + 0.75, top, k.w - 1.5, height - 1, [0, 0, 6, 6]); g.fill();
+      if (k.black && !n && !look) { g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); }
+      if (n && !look) { g.strokeStyle = `rgba(20,22,26,${0.25 + 0.6 * pulse})`; g.lineWidth = 3; g.stroke(); }
+      const cx = k.x + k.w / 2, base = top + height - 8;
+      const size = Math.min(22, Math.max(10, k.w * 0.56));
+      g.textAlign = 'center'; g.textBaseline = 'bottom';
+      const mark = look === 'good' ? '✓' : look === 'bad' ? '✕' : look === 'unsure' ? '?' : '';
+      g.fillStyle = COLORS.ink;
+      if (mark || n) {
+        g.font = `800 ${size}px ${FONT}`;
+        const name = this.names === 'off' ? '' : noteName(p, this.names);
+        this.fit(name, k.w - 3, size); g.fillText(name, cx, base);
+        const second = mark || n?.finger;
+        if (second) { g.font = `800 ${size * 1.15}px ${FONT}`; g.fillText(second, cx, base - size - 5); }
+      } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || k.w >= 24)) {
+        g.fillStyle = p % 12 === 0 ? '#5a5a52' : '#a19d90';
+        const small = Math.min(14, k.w * 0.5), name = noteName(p, this.names);
+        g.font = `600 ${small}px ${FONT}`; this.fit(name, k.w - 3, small); g.fillText(name, cx, base);
+      }
+      if (p === 60) { g.fillStyle = n || look ? COLORS.ink : '#5a5a52'; g.beginPath(); g.arc(cx, top + keyHeight * 0.68, 3.5, 0, 7); g.fill(); }
+    };
+    for (const [p, k] of this.keys) if (!k.black) paint(p, k);
+    for (const [p, k] of this.keys) if (k.black) paint(p, k);
+    g.fillStyle = COLORS.text; g.globalAlpha = 0.5; g.fillRect(0, top - 1.5, this.w, 1.5); g.globalAlpha = 1;
+  }
+}

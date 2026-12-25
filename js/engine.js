@@ -1,0 +1,279 @@
+// Follows one run through a song and judges every note played.
+// It knows nothing about screens or sound: time goes in through tick(),
+// notes through noteOn(), and results come out as events.
+//
+// Modes:  'wait'   the song stops until the right keys are played
+//         'time'   the song keeps moving and timing is judged
+//         'listen' the app plays everything
+
+const SAME_TIME = 0.02; // beats
+
+export class Session {
+  constructor(song, options = {}) {
+    const { mode = 'wait', hands = 'R', speed = 1, from = 0, to = song.bars, loop = false, emit = () => {} } = options;
+    Object.assign(this, { song, mode, hands, speed, from, to, loop, emit });
+    this.startBeat = from * song.beatsPerBar;
+    this.endBeat = to * song.beatsPerBar;
+    const inRange = song.notes.filter((n) => n.start >= this.startBeat - 1e-6 && n.start < this.endBeat - 1e-6);
+    const mine = mode === 'listen' ? [] : inRange.filter((n) => hands === 'B' || n.hand === hands);
+    this.others = inRange.filter((n) => !mine.includes(n));
+    this.steps = [];
+    for (const note of mine) {
+      const last = this.steps.at(-1);
+      if (last && note.start - last.start < SAME_TIME) last.notes.push(note);
+      else this.steps.push({ start: note.start, notes: [note] });
+    }
+    this.pass = 0;
+    this.history = [];
+    this.reset();
+  }
+
+  get beatsPerSecond() { return (this.song.bpm * this.speed) / 60; }
+
+  reset() {
+    this.state = new Map(); // note -> { status: 'hit' | 'missed', delta, unchecked }
+    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, done: false, skipped: false, unchecked: false });
+    this.index = 0;
+    this.holding = new Map(); // pitch -> { note, from }
+    this.wrongs = []; // { pitch, bar, wanted }
+    this.nextOther = 0;
+    this.lastBeat = null;
+    this.finished = false;
+    const lead = this.mode === 'time' ? Math.max(2, Math.ceil(this.song.beatsPerBar)) : 1;
+    this.pos = (this.mode === 'time' ? this.startBeat : this.steps[0]?.start ?? this.startBeat) - lead;
+  }
+
+  current() { return this.steps[this.index] || null; }
+  wanted() {
+    const s = this.current();
+    return s ? s.notes.filter((n) => !s.held.has(n.pitch)) : [];
+  }
+  barOf(beat) { return Math.floor((beat + 1e-6) / this.song.beatsPerBar); }
+
+  tick(seconds) {
+    if (this.finished) return;
+    let next = this.pos + seconds * this.beatsPerSecond;
+    const step = this.current();
+    if (this.mode === 'wait' && step) next = Math.min(next, step.start);
+    this.pos = Math.max(this.pos, next);
+    this.playOthers(this.mode === 'wait' && step ? step.start - SAME_TIME : this.pos);
+
+    if (this.mode === 'time') {
+      const beat = Math.floor(this.pos + 1e-6);
+      if (beat !== this.lastBeat) {
+        this.lastBeat = beat;
+        const since = beat - this.startBeat;
+        this.emit({ type: 'beat', strong: Number.isInteger(since / this.song.beatsPerBar), countIn: this.pos < this.startBeat ? Math.ceil(this.startBeat - this.pos) : 0 });
+      }
+      for (const s of this.steps) {
+        if (s.start > this.pos) break;
+        if (s.done || (this.pos - s.start) / this.beatsPerSecond < this.window(s) + 0.25) continue;
+        s.done = true;
+        const missed = s.notes.filter((n) => !this.state.has(n));
+        for (const n of missed) this.state.set(n, { status: 'missed' });
+        if (missed.length) this.emit({ type: 'missed', notes: missed });
+      }
+      while (this.steps[this.index]?.done) this.index++;
+    }
+
+    const over = this.mode === 'wait'
+      ? !step && this.pos >= Math.min(this.endBeat, (this.steps.at(-1)?.start ?? 0) + 2)
+      : this.pos >= this.endBeat + (this.mode === 'time' ? 0.6 * this.beatsPerSecond : 0.5);
+    if (over) this.finish();
+  }
+
+  playOthers(limit) {
+    while (this.nextOther < this.others.length && this.others[this.nextOther].start <= limit + 1e-6) {
+      const note = this.others[this.nextOther++];
+      this.emit({ type: 'play', note, seconds: note.dur / this.beatsPerSecond });
+    }
+  }
+
+  // How far from the beat a note still counts, in seconds. Never so wide that
+  // two neighbouring notes compete for the same key press.
+  window(step) {
+    const i = this.steps.indexOf(step);
+    const gap = Math.min(
+      i > 0 ? step.start - this.steps[i - 1].start : 9,
+      i < this.steps.length - 1 ? this.steps[i + 1].start - step.start : 9,
+    ) / this.beatsPerSecond;
+    return Math.max(0.12, Math.min(0.3, gap * 0.55));
+  }
+
+  // options.lag: how many seconds ago the key went down.
+  // options.sure: false when the listener could not make out the note.
+  // options.chords: false when the listener cannot check several keys at once.
+  noteOn(pitch, { lag = 0, sure = true, chords = true } = {}) {
+    if (this.finished || this.mode === 'listen') return null;
+    return this.mode === 'wait'
+      ? this.judgeWaiting(pitch, sure, chords)
+      : this.judgeInTime(pitch, lag, sure, chords);
+  }
+
+  // Called with checkHold = true when the source can tell when a key goes up.
+  noteOff(pitch, { lag = 0, checkHold = false } = {}) {
+    if (this.finished) return;
+    const at = this.pos - lag * this.beatsPerSecond;
+    const held = this.holding.get(pitch);
+    this.holding.delete(pitch);
+    if (held && checkHold && this.mode === 'time') {
+      const share = (at - held.from) / held.note.dur;
+      const short = (held.note.dur - (at - held.from)) / this.beatsPerSecond;
+      if (share < 0.6 && short > 0.15) {
+        this.state.get(held.note).short = true;
+        this.emit({ type: 'short', notes: [held.note], share });
+      }
+    }
+    // A chord counts only while its keys are down together.
+    if (this.mode === 'wait') this.current()?.held.delete(pitch);
+  }
+
+  judgeWaiting(pitch, sure, chords) {
+    const step = this.current();
+    if (!step) return null;
+    const fits = step.notes.some((n) => n.pitch === pitch);
+    if (!chords && step.notes.length > 1 && (fits || !sure)) {
+      // One microphone cannot vouch for a whole chord: move on, but do not score it.
+      step.unchecked = true;
+      return this.completeStep(step, pitch, 'unchecked');
+    }
+    if (!sure) {
+      step.unsure++;
+      return this.say({ type: 'unsure', pitch, wanted: this.wanted() });
+    }
+    if (!fits && this.isOtherHand(pitch, step.start)) return null;
+    if (!fits) {
+      step.wrong++;
+      const wanted = this.wanted();
+      this.wrongs.push({ pitch, bar: this.barOf(step.start), wanted: wanted[0]?.pitch });
+      return this.say({ type: 'wrong', pitch, wanted });
+    }
+    step.held.add(pitch);
+    if (step.notes.some((n) => !step.held.has(n.pitch))) return this.say({ type: 'partial', pitch, wanted: this.wanted() });
+    return this.completeStep(step, pitch, 'right');
+  }
+
+  completeStep(step, pitch, type) {
+    for (const n of step.notes) this.state.set(n, { status: 'hit', unchecked: type === 'unchecked' });
+    step.done = true;
+    this.pos = Math.max(this.pos, step.start);
+    this.playOthers(step.start);
+    this.index++;
+    return this.say({ type, pitch, notes: step.notes });
+  }
+
+  // Someone practising one hand may play the other along. That is not a mistake.
+  isOtherHand(pitch, beat) {
+    return this.others.some((n) => n.pitch === pitch && beat > n.start - 0.6 && beat < n.start + n.dur + 0.1);
+  }
+
+  skip() {
+    const step = this.current();
+    if (this.mode !== 'wait' || !step) return null;
+    for (const n of step.notes) this.state.set(n, { status: 'missed' });
+    step.done = step.skipped = true;
+    this.pos = Math.max(this.pos, step.start);
+    this.playOthers(step.start);
+    this.index++;
+    return this.say({ type: 'skipped', notes: step.notes });
+  }
+
+  judgeInTime(pitch, lag, sure, chords) {
+    const at = this.pos - lag * this.beatsPerSecond;
+    let best = null;
+    for (const s of this.steps) {
+      const off = (at - s.start) / this.beatsPerSecond;
+      if (off < -0.6) break;
+      if (Math.abs(off) > this.window(s)) continue;
+      for (const n of s.notes) {
+        if (this.state.has(n) && this.state.get(n).status === 'hit') continue;
+        const fits = n.pitch === pitch;
+        const chordByMic = !chords && s.notes.length > 1;
+        if (!fits && sure && !chordByMic) continue;
+        const rank = Math.abs(off) + (fits ? 0 : 1);
+        if (!best || rank < best.rank) best = { rank, s, n, off, fits, chordByMic };
+      }
+    }
+    if (best && (best.chordByMic || (!sure))) {
+      const notes = best.chordByMic ? best.s.notes : [best.n];
+      for (const n of notes) this.state.set(n, { status: 'hit', unchecked: true });
+      best.s.unchecked = true;
+      return this.say({ type: 'unchecked', pitch, notes });
+    }
+    if (best) {
+      const type = best.off < -0.09 ? 'early' : best.off > 0.09 ? 'late' : 'right';
+      this.state.set(best.n, { status: 'hit', delta: best.off, timing: type });
+      this.holding.set(pitch, { note: best.n, from: at });
+      return this.say({ type, pitch, notes: [best.n], delta: best.off });
+    }
+    if (!sure) return this.say({ type: 'unsure', pitch, wanted: [] });
+    // Playing around during the count-in is not a mistake.
+    if (at < this.startBeat - 0.5 || this.isOtherHand(pitch, at)) return null;
+    const near = this.steps.reduce((a, s) => (!a || Math.abs(s.start - at) < Math.abs(a.start - at) ? s : a), null);
+    const wanted = near ? near.notes : [];
+    this.wrongs.push({ pitch, bar: Math.max(this.from, Math.min(this.to - 1, this.barOf(at))), wanted: wanted[0]?.pitch });
+    return this.say({ type: 'wrong', pitch, wanted });
+  }
+
+  say(event) { this.emit(event); return event; }
+
+  finish() {
+    const result = this.result();
+    this.history.push(result);
+    this.pass++;
+    if (this.loop && this.mode !== 'listen') {
+      this.emit({ type: 'again', result, pass: this.pass });
+      this.reset();
+    } else if (this.loop) {
+      this.reset();
+    } else {
+      this.finished = true;
+      this.emit({ type: 'finished', result });
+    }
+  }
+
+  result() {
+    const bars = new Map();
+    const add = (bar, what) => {
+      const b = bars.get(bar) || { bar, wrong: 0, missed: 0, timing: 0 };
+      b[what]++;
+      bars.set(bar, b);
+    };
+    for (const w of this.wrongs) add(w.bar, 'wrong');
+    let right = 0, early = 0, late = 0, short = 0, missed = 0, unchecked = 0, judged = 0;
+    for (const s of this.steps) {
+      const slipped = this.mode === 'wait' && s.wrong > 0;
+      for (const n of s.notes) {
+        const st = this.state.get(n);
+        if (!st) continue;
+        if (st.unchecked) { unchecked++; continue; }
+        judged++;
+        if (st.status === 'missed') { missed++; add(this.barOf(n.start), 'missed'); continue; }
+        if (st.timing === 'early') { early++; add(this.barOf(n.start), 'timing'); }
+        if (st.timing === 'late') { late++; add(this.barOf(n.start), 'timing'); }
+        if (st.short) { short++; add(this.barOf(n.start), 'timing'); }
+        if (!slipped) right++;
+      }
+    }
+    // In time, a wrong key costs as much as a missed note.
+    const outOf = this.mode === 'time' ? judged + this.wrongs.length : judged;
+    const weigh = (b) => b.wrong * 2 + b.missed * 2 + b.timing;
+    const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
+    return {
+      mode: this.mode, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
+      accuracy: outOf ? right / outOf : null, hard,
+    };
+  }
+}
+
+// The stretch of bars most worth repeating: the worst bar and its neighbours.
+export function barsToRepeat(result, totalBars) {
+  if (!result.hard.length) return null;
+  const { bar } = result.hard[0];
+  const isHard = (b) => result.hard.some((h) => h.bar === b);
+  let from = bar, to = bar + 1;
+  while (to - from < 4 && isHard(to)) to++;
+  while (to - from < 4 && isHard(from - 1)) from--;
+  if (to - from === 1) { if (from > 0) from--; else if (to < totalBars) to++; }
+  return { from, to };
+}

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Piano Coach</title>
+<meta name="description" content="Shows you which keys to play and checks every note as you play it.">
+<meta name="theme-color" content="#121417">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Piano Coach">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="home">
+  <header>
+    <h1>Piano Coach</h1>
+    <p>It shows you the keys. You play them on your piano. It checks every note.</p>
+  </header>
+  <button id="source" class="source"><span class="dot"></span><span class="what"></span><span class="go">Change</span></button>
+  <div id="resume"></div>
+  <div id="songs"></div>
+  <section class="settings">
+    <h2>Settings</h2>
+    <div class="row"><span id="names-label">Names on the keys</span>
+      <div class="seg" id="names" role="group" aria-labelledby="names-label"><button data-v="letters">C D E</button><button data-v="solfege">Do Re Mi</button><button data-v="off">Off</button></div></div>
+    <div class="row"><span id="click-label">Metronome click</span>
+      <div class="seg" id="click" role="group" aria-labelledby="click-label"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <p class="note">The click and the other hand stay silent while the microphone listens, so the app never hears itself.</p>
+  </section>
+</main>
+
+<main id="play" hidden>
+  <div class="bar">
+    <button id="back" aria-label="Back to songs">‹ Songs</button>
+    <div id="where"></div>
+    <button id="skip" hidden aria-label="Skip this note">Skip</button>
+    <button id="pause">Pause</button>
+  </div>
+  <div id="say" role="status" aria-live="polite"><strong></strong><span></span></div>
+  <canvas id="stage" aria-label="Falling notes above a piano keyboard"></canvas>
+  <div id="count" hidden></div>
+</main>
+
+<div id="sheet" class="sheet" hidden><div class="panel" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
