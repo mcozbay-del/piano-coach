@@ -1,6 +1,6 @@
 // Draws the falling notes and the keyboard, and turns touches into keys.
 
-import { isBlack, noteName } from './songs.js';
+import { isBlack, noteName, spellingOf } from './songs.js';
 
 export const COLORS = {
   R: '#5db4ff', L: '#ffb547', good: '#45d483', bad: '#ff6b5e', unsure: '#c9b8ff',
@@ -31,6 +31,7 @@ export class Stage {
 
   setSong(session) {
     this.session = session;
+    this.spelling = spellingOf(session.song);
     this.view = session.pos;
     this.flashes = [];
     this.down.clear();
@@ -163,7 +164,7 @@ export class Stage {
         const size = Math.min(20, Math.max(11, key.w * 0.55));
         g.font = `700 ${size}px ${FONT}`;
         const finger = n.finger && height > size * 2.3;
-        const name = this.names === 'off' ? '' : noteName(n.pitch, this.names);
+        const name = this.names === 'off' ? '' : noteName(n.pitch, this.names, this.spelling);
         if (st?.status === 'missed') g.fillText('✕', x + width / 2, bottom - 3);
         else {
           this.fit(name, width - 2, size); g.fillText(name, x + width / 2, bottom - 3);
@@ -218,13 +219,13 @@ export class Stage {
       g.fillStyle = COLORS.ink;
       if (mark || n) {
         g.font = `800 ${size}px ${FONT}`;
-        const name = this.names === 'off' ? '' : noteName(p, this.names);
+        const name = this.names === 'off' ? '' : noteName(p, this.names, this.spelling);
         this.fit(name, k.w - 3, size); g.fillText(name, cx, base);
         const second = mark || n?.finger;
         if (second) { g.font = `800 ${size * 1.15}px ${FONT}`; g.fillText(second, cx, base - size - 5); }
       } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || k.w >= 24)) {
         g.fillStyle = p % 12 === 0 ? '#5a5a52' : '#a19d90';
-        const small = Math.min(14, k.w * 0.5), name = noteName(p, this.names);
+        const small = Math.min(14, k.w * 0.5), name = noteName(p, this.names, this.spelling);
         g.font = `600 ${small}px ${FONT}`; this.fit(name, k.w - 3, small); g.fillText(name, cx, base);
       }
       if (p === 60) { g.fillStyle = n || look ? COLORS.ink : '#5a5a52'; g.beginPath(); g.arc(cx, top + keyHeight * 0.68, 3.5, 0, 7); g.fill(); }

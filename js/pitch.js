@@ -132,6 +132,9 @@ export class PitchTracker {
     this.lastOnset = -1e9;
     this.level = 0;
     this.noise = 0.0008;
+    this.quietBlocks = [];
+    this.quietest = Infinity;
+    this.blockCount = 0;
   }
 
   // Copies samples [from, from + length) out of the ring.
@@ -146,6 +149,7 @@ export class PitchTracker {
 
   // Feed any amount of audio. Returns the events that became clear:
   // { type: 'note', midi, lag } or { type: 'unsure', midi?, lag }
+  // or { type: 'bump', lag } for an attack that may not be a note at all,
   // where lag is how many seconds ago the attack happened.
   push(samples) {
     const events = [];
@@ -168,11 +172,15 @@ export class PitchTracker {
     let sum = 0;
     for (let i = 1; i < mag.length; i++) sum += mag[i] * mag[i];
     this.level = Math.sqrt(sum);
-    // Background level: settles in the first half second, then falls quickly
-    // and rises very slowly, so that playing does not count as noise.
-    const settle = end < this.sampleRate * 0.25;
-    this.noise += (this.level - this.noise) * (this.level < this.noise ? 0.1 : settle ? 0.05 : 0.0003);
-    this.noise = Math.max(0.0003, Math.min(0.02, this.noise));
+    // Background: the quietest moment of the last ten seconds. Even busy playing
+    // has gaps, so it does not raise the bar for soft notes.
+    this.quietest = Math.min(this.quietest, this.level);
+    if (++this.blockCount >= this.sampleRate / HOP) {
+      this.quietBlocks.push(this.quietest);
+      if (this.quietBlocks.length > 10) this.quietBlocks.shift();
+      this.quietest = Infinity; this.blockCount = 0;
+    }
+    this.noise = Math.max(0.0003, Math.min(0.02, 1.3 * Math.min(this.quietest, ...this.quietBlocks)));
 
     let flux = 0, base = 0;
     if (this.prevFlux) {
@@ -188,7 +196,7 @@ export class PitchTracker {
     h.push(flux);
     if (h.length > 16) h.shift();
 
-    const loudEnough = this.level > Math.max(0.002, this.noise * 3);
+    const loudEnough = end > this.sampleRate * 0.3 && this.level > Math.max(0.002, this.noise * 2.5);
     const sinceLast = (end - this.lastOnset) / this.sampleRate;
     if (loudEnough && flux > median * 2.5 + 0.06 * base + 0.002 && sinceLast > 0.085) {
       // A second attack while one is being analysed: judge the first with what we have.
@@ -236,19 +244,27 @@ export class PitchTracker {
       diff[i] = Math.max(0, after[i] - old);
       gained += diff[i] ** 2; had += after[i] ** 2;
     }
-    if (gained < had * 0.004) return null; // a bump in a ringing note, not a new one
+    if (gained < had * 0.004) return { type: 'bump', lag }; // a ringing note swelling, or a new one hidden under it
     const id = identify(diff, binHz);
-    if (!id || id.level < Math.max(0.0008, this.noise * 0.6)) return null;
+    if (!id || id.level < Math.max(0.0008, this.noise * 0.6)) return { type: 'bump', lag };
     const { best } = id;
     const info = { midi: best.midi, lag, confidence: best.explained, cents: best.cents };
     this.debug = id;
     if (best.explained < 0.45 || gained < had * 0.01) return { type: 'unsure', lag };
-    if (best.explained < 0.68 || Math.abs(best.cents) > 32) return { type: 'unsure', ...info };
+    // The same key struck again adds little that is new, so its picture is thinner.
+    // It still counts when nothing else comes close.
+    const clear = best.explained >= 0.68
+      || (best.explained >= (best.midi === this.lastNote && gained > had * 0.05 ? 0.55 : 0.6) && best.explained - id.next.explained > 0.15 && Math.abs(best.cents) < 15);
+    if (!clear || Math.abs(best.cents) > 32) return { type: 'unsure', ...info };
     // While the key an octave lower still sounds, "same key again" and "an octave
     // higher" look alike. Praising the wrong octave would be worse than asking again.
     const around = (mag, f) => { const i = Math.round(f / binHz); return Math.max(mag[i - 1], mag[i], mag[i + 1]); };
     const f0 = midiToFreq(best.midi);
     if (Math.min(around(before, f0 / 2), around(after, f0 / 2)) > 0.4 * around(diff, f0)) return { type: 'unsure', ...info };
+    // One key press can have two bumps. Nobody repeats a key within 0.13 s here.
+    if (best.midi === this.lastNote && onset > this.lastNoteAt && onset - this.lastNoteAt < this.sampleRate * 0.13) return { type: 'bump', lag };
+    this.lastNote = best.midi;
+    this.lastNoteAt = onset;
     return { type: 'note', ...info };
   }
 }

@@ -6,7 +6,7 @@ import { Stage } from './stage.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
-const GROUPS = ['Christmas songs', 'Piano pieces', 'Warm up'];
+const GROUPS = ['New to piano? Start here', 'Christmas songs', 'Piano pieces', 'Easy tunes'];
 const LEVELS = {
   easy: 'The melody alone, one note at a time.',
   medium: 'The melody with one bass note at a time.',
@@ -27,7 +27,7 @@ const progress = store.get('progress', {});
 const sound = new Sound();
 const input = new Input(sound);
 const stage = new Stage($('#stage'), input);
-const name = (pitch) => (settings.names === 'solfege' ? noteName(pitch, 'solfege') : noteName(pitch));
+const name = (pitch) => noteName(pitch, settings.names === 'solfege' ? 'solfege' : 'letters', stage.spelling);
 
 let song = null, session = null, running = false, plan = null, chose = false, wakeLock = null, sheetClosed = null;
 
@@ -165,13 +165,17 @@ function testKeys(kind, then) {
     if (!e.sure) { hint.textContent = 'I heard something but could not tell which key. Play it again, a little firmer.'; return; }
     heard.push(e.pitch);
     const box = panel.querySelectorAll('.heard span')[heard.length - 1];
-    box.textContent = noteName(e.pitch, settings.names === 'solfege' ? 'solfege' : 'letters');
+    box.textContent = name(e.pitch);
     box.classList.add('on');
     $('[data-do=ok]', panel).disabled = false;
     hint.textContent = heard.length < 3 ? 'Heard it. Is the name right? Play another.' : 'I can hear you well.';
-    if (heard.length === 3) setTimeout(() => { if (panel.contains(hint)) done(); }, 1300);
+    if (heard.length === 3 && kind === 'mic' && peak < 0.02) hint.textContent = 'I can hear you, but only just. Turn the piano up or move the phone closer.';
+    if (heard.length === 3 && kind === 'mic' && peak >= 0.02 && input.noise > 0.008) hint.textContent = 'I can hear you, but the room is noisy. Talking or music nearby can be taken for notes.';
+    if (heard.length === 3) setTimeout(() => { if (panel.contains(hint)) done(); }, /only just|noisy/.test(hint.textContent) ? 5000 : 1300);
   });
+  let peak = 0;
   const timer = setInterval(() => {
+    peak = Math.max(peak, input.level);
     const bar = $('.meter i', panel);
     if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.sqrt(input.level) * 2.2).toFixed(3)})`;
     if (!heard.length && performance.now() - started > 9000) {
@@ -204,7 +208,7 @@ function openSong(id, preset = {}) {
 
 // Puts the song on the stage, standing still.
 function prepare() {
-  session = new Session(atLevel(song, plan.level), { ...plan, emit: onSession });
+  session = new Session(atLevel(song, plan.level), { byMic: input.source === 'mic', ...plan, emit: onSession });
   stage.setSong(session);
   running = false;
   $('#pause').textContent = 'Pause';
@@ -233,7 +237,7 @@ function setup() {
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
   const notes = {
     listen: 'I play it. Watch which keys light up.',
-    wait: 'The song stops until you play the right key.',
+    wait: `The song stops until you play the right key.${input.source === 'mic' ? ' The microphone can\'t tell how long you hold it.' : ''}`,
     time: 'The song keeps moving. I check your timing too.',
   };
   const refresh = () => {
@@ -317,13 +321,13 @@ function pause() {
   remember();
   const panel = openSheet(`<h2>Paused</h2><p>${song.title}, bar ${currentBar() + 1}</p>
     <div class="field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
-    <div class="actions"><button class="main" data-do="go">Carry on</button><button data-do="again">Start over</button><button data-do="setup">Change hand or bars</button><button data-do="home">Other songs</button></div>`);
+    <div class="actions"><button class="main" data-do="go">Carry on</button><button data-do="again">Start over</button><button data-do="setup">Level and hands</button><button data-do="home">Other songs</button></div>`);
   segment($('#speed', panel), plan.speed, (v) => { plan.speed = session.speed = Number(v); });
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'go') { closeSheet(); await sound.unlock(); stage.down.clear(); resume(); if (plan.mode === 'wait') askForStep(); }
     if (what === 'again') start();
-    if (what === 'setup') setup();
+    if (what === 'setup') { plan.from = Math.min(currentBar(), plan.to - 1); setup(); }
     if (what === 'home') showHome();
   };
 }
@@ -442,13 +446,14 @@ function onSession(e) {
 }
 
 input.listen((e) => {
-  if (e.type === 'status') { if (!$('#home').hidden) drawHome(); return; }
+  if (e.type === 'status') { if (session) session.byMic = input.source === 'mic'; if (!$('#home').hidden) drawHome(); return; }
   if (e.type === 'lost') {
     if (running) pause();
     if (song) say('Connection lost', `${e.device} is no longer connected`, 'bad');
     return;
   }
   if (e.type === 'off') { stage.lift(e.pitch); if (running) session.noteOff(e.pitch, { lag: e.lag, checkHold: e.source === 'midi' }); return; }
+  if (e.type === 'maybe') { if (running) session.maybe(e.lag); return; }
   if (e.type !== 'on') return;
   if (e.source !== 'mic') stage.press(e.pitch);
   if (!running) return;
@@ -506,7 +511,7 @@ function finished(result) {
       : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
         : '<button class="main" data-do="again">Play it again</button>';
   const cell = (value, label) => `<div><b>${value == null ? '–' : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
-  const scores = percent == null ? '' : `<div class="scores">${cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
+  const scores = percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone hears one note at a time, so notes in chords or over a ringing bass stay unchecked. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
     result.mode === 'time' ? cell(result.onTime, 'on time') : ''}${cell(result.heldWell, result.heldWell == null ? 'hold length, not checked' : 'held long enough')}</div>`;
   const panel = openSheet(`<h2>${headline}</h2>
     ${scores}

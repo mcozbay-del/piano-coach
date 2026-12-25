@@ -112,9 +112,11 @@ export class Input {
     if (!this.mic) return;
     const events = this.mic.tracker.push(samples);
     this.level = this.mic.tracker.level;
+    this.noise = this.mic.tracker.noise;
     // Never judge our own speaker.
     if (this.muted || performance.now() < this.sound.quietAt) return;
     for (const e of events) {
+      if (e.type === 'bump') { this.send({ type: 'maybe', lag: e.lag + MIC_DELAY }); continue; }
       this.lastHeard = performance.now();
       this.send({ type: 'on', pitch: e.midi, lag: e.lag + MIC_DELAY, sure: e.type === 'note', chords: false, source: 'mic' });
     }

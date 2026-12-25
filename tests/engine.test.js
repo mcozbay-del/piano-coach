@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, barsToRepeat, weakest } from '../js/engine.js';
-import { SONGS, songById, atLevel, parsePart, pitchOf } from '../js/songs.js';
+import { SONGS, songById, atLevel, noteName, spellingOf, parsePart, pitchOf } from '../js/songs.js';
 
 const run = (s, seconds) => { for (let t = 0; t < seconds; t += 0.01) s.tick(0.01); };
 const make = (song, options) => { const events = []; const s = new Session(song, { ...options, emit: (e) => events.push(e) }); return { s, events, types: () => events.map((e) => e.type) }; };
@@ -152,4 +152,23 @@ test('wait mode reports hold length but no timing', () => {
   const r = s.result();
   assert.equal(r.onTime, null);
   assert.equal(r.short, 2);
+});
+
+test('by microphone, notes hidden by a chord are left out, not blamed', () => {
+  const { s, types } = make(songById('jingle'), { mode: 'time', hands: 'B', byMic: true });
+  while (!s.finished) s.tick(0.01);
+  assert.ok(!types().includes('wrong'));
+  assert.equal(s.result().accuracy, null, 'too little checked for a score');
+  assert.ok(s.result().unchecked > s.result().judged);
+});
+test('by microphone, a clearly skipped single note is still missed', () => {
+  const { s } = make(songById('ode'), { mode: 'time', hands: 'R', byMic: true });
+  while (!s.finished) s.tick(0.01);
+  assert.equal(s.result().missed, 30);
+});
+test('names follow the way the song is written', () => {
+  const at = (id, pitch) => noteName(pitch, 'letters', spellingOf(songById(id)));
+  assert.equal(at('gnossienne', 68), 'A♭');
+  assert.equal(at('elise', 75), 'D♯');
+  assert.equal(at('minuet', 66), 'F♯');
 });

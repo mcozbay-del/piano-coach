@@ -10,8 +10,8 @@ const SAME_TIME = 0.02; // beats
 
 export class Session {
   constructor(song, options = {}) {
-    const { mode = 'wait', hands = 'R', speed = 1, from = 0, to = song.bars, loop = false, emit = () => {} } = options;
-    Object.assign(this, { song, mode, hands, speed, from, to, loop, emit });
+    const { mode = 'wait', byMic = false, hands = 'R', speed = 1, from = 0, to = song.bars, loop = false, emit = () => {} } = options;
+    Object.assign(this, { song, byMic, mode, hands, speed, from, to, loop, emit });
     this.startBeat = from * song.beatsPerBar;
     this.endBeat = to * song.beatsPerBar;
     const inRange = song.notes.filter((n) => n.start >= this.startBeat - 1e-6 && n.start < this.endBeat - 1e-6);
@@ -35,7 +35,7 @@ export class Session {
 
   reset() {
     this.state = new Map(); // note -> { status: 'hit' | 'missed', delta, unchecked }
-    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, done: false, skipped: false, unchecked: false });
+    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, done: false, maybe: false, skipped: false, unchecked: false });
     this.index = 0;
     this.holding = new Map(); // pitch -> { note, from, index }, from in seconds
     this.clock = 0;
@@ -75,6 +75,10 @@ export class Session {
         if (s.done || (this.pos - s.start) / this.beatsPerSecond < this.window(s) + 0.25) continue;
         s.done = true;
         const missed = s.notes.filter((n) => !this.state.has(n));
+        if (missed.length && this.byMic && (s.maybe || this.isMasked(s))) {
+          for (const n of missed) this.state.set(n, { status: 'hit', unchecked: true });
+          continue;
+        }
         for (const n of missed) this.state.set(n, { status: 'missed' });
         if (missed.length) this.emit({ type: 'missed', notes: missed });
       }
@@ -103,6 +107,30 @@ export class Session {
       i < this.steps.length - 1 ? this.steps[i + 1].start - step.start : 9,
     ) / this.beatsPerSecond;
     return Math.max(0.12, Math.min(this.song.free ? 0.5 : 0.3, gap * 0.55));
+  }
+
+  // One microphone hears a single note well, but not through a chord or over a
+  // bass note that is still ringing. There, silence or an odd name proves nothing.
+  isMasked(step) {
+    const from = step.start, i = this.steps.indexOf(step);
+    if (step.notes.length > 1 || this.steps[i - 1]?.notes.length > 1) return true;
+    const slack = 0.15 * this.beatsPerSecond;
+    for (let k = i - 1; k >= 0 && this.steps[k].start > from - 8; k--) {
+      if (this.steps[k].notes.some((n) => n.start + n.dur > from + slack)) return true;
+    }
+    return false;
+  }
+  isMaskedAt(beat) {
+    return this.steps.some((s) => s.start > beat - 8 && s.start < beat + 0.5 && s.notes.some((n) => n.start + n.dur > beat - 0.3) && this.isMasked(s));
+  }
+
+  // An attack was heard that may or may not have been a key. In time, it is
+  // enough to not call the note missed.
+  maybe(lag = 0) {
+    if (this.finished || this.mode !== 'time') return;
+    const at = this.pos - lag * this.beatsPerSecond;
+    const step = this.steps.find((s) => !s.done && Math.abs(at - s.start) / this.beatsPerSecond < this.window(s) && s.notes.some((n) => !this.state.has(n)));
+    if (step) step.maybe = true;
   }
 
   // options.lag: how many seconds ago the key went down.
@@ -145,11 +173,12 @@ export class Session {
       step.unchecked = true;
       return this.completeStep(step, pitch, 'unchecked');
     }
+    if (!fits && sure && this.isOtherHand(pitch, step.start)) return null;
+    if (!fits && !chords && this.isMasked(step)) sure = false;
     if (!sure) {
       step.unsure++;
       return this.say({ type: 'unsure', pitch, wanted: this.wanted() });
     }
-    if (!fits && this.isOtherHand(pitch, step.start)) return null;
     if (!fits) {
       step.wrong++;
       const wanted = this.wanted();
@@ -223,6 +252,7 @@ export class Session {
     if (this.isGrace(pitch, at)) return this.say({ type: 'grace', pitch });
     // Playing around during the count-in is not a mistake.
     if (at < this.startBeat - 0.5 || this.isOtherHand(pitch, at)) return null;
+    if (!chords && this.isMaskedAt(at)) return this.say({ type: 'unsure', pitch, wanted: [] });
     const near = this.steps.reduce((a, s) => (!a || Math.abs(s.start - at) < Math.abs(a.start - at) ? s : a), null);
     const wanted = near ? near.notes : [];
     this.wrongs.push({ pitch, bar: Math.max(this.from, Math.min(this.to - 1, this.barOf(at))), wanted: wanted[0]?.pitch });
@@ -272,13 +302,14 @@ export class Session {
     }
     // In time, a wrong key costs as much as a missed note.
     const outOf = this.mode === 'time' ? judged + this.wrongs.length : judged;
+    const enough = judged > 0 && judged >= unchecked; // too few checked notes make a meaningless score
     const weigh = (b) => b.wrong * 2 + b.missed * 2 + b.timing;
     const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
     return {
       mode: this.mode, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
-      accuracy: outOf ? right / outOf : null, hard,
+      accuracy: outOf && enough ? right / outOf : null, hard,
       // Three separate answers. null means it was not checked.
-      onTime: this.mode === 'time' && right ? 1 - (early + late) / right : null,
+      onTime: this.mode === 'time' && right && enough ? 1 - (early + late) / right : null,
       heldWell: held ? 1 - short / held : null,
     };
   }

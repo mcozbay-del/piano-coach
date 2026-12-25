@@ -23,7 +23,7 @@ export function parsePart(text, hand, beatsPerBar) {
     let at = index * beatsPerBar;
     for (const token of bar.trim().split(/\s+/).filter(Boolean)) {
       if (token[0] === '*') {
-        notes.push({ pitch: pitchOf(token.slice(1)), start: Math.max(0, at - 0.12), dur: 0.12, hand, finger: null, grace: true });
+        notes.push({ pitch: pitchOf(token.slice(1)), written: token.slice(1, -1), start: Math.max(0, at - 0.12), dur: 0.12, hand, finger: null, grace: true });
         continue;
       }
       const [body, len] = token.split('/');
@@ -33,7 +33,7 @@ export function parsePart(text, hand, beatsPerBar) {
       if (names === '_') for (const n of latest) n.dur += length;
       else {
         latest = names === 'r' ? [] : names.split('+').map((name) => (
-          { pitch: pitchOf(name), start: at, dur: hold ? Number(hold) : length, hand, finger: finger ? Number(finger) : null }));
+          { pitch: pitchOf(name), written: name.slice(0, -1), start: at, dur: hold ? Number(hold) : length, hand, finger: finger ? Number(finger) : null }));
         notes.push(...latest);
       }
       at += length;
@@ -102,19 +102,19 @@ const source = [
     left: `${deckLeft} | ${deckLeft} | G2+D3/4 | C3+E3/2 G2+D3 | C3+E3/2 F3 | D3/2 G2+D3 | C3+E3+G3/4 | C3+E3+G3 | F3/2 C3+E3 | G2+D3/2 C3+E3`,
   },
   {
-    id: 'first-five', group: 'Warm up', title: 'First five keys', by: 'Warm-up', bpm: 72, beats: 4,
+    id: 'first-five', group: 'New to piano? Start here', title: 'First five keys', by: 'Warm-up', bpm: 72, beats: 4,
     about: 'One finger per key. The best place to start.',
     right: 'C4~1/1 D4~2 E4~3 F4~4 | G4~5/2 G4/2 | G4~5/1 F4~4 E4~3 D4~2 | C4~1/2 C4/2 | C4~1/1 E4~3 D4~2 F4~4 | E4~3 G4~5 E4~3/2 | G4~5/1 E4~3 D4~2 D4 | C4~1/4',
   },
   {
-    id: 'ode', group: 'Warm up', title: 'Ode to Joy', by: 'Beethoven', bpm: 92, beats: 4,
+    id: 'ode', group: 'Easy tunes', title: 'Ode to Joy', by: 'Beethoven', bpm: 92, beats: 4,
     about: 'The whole tune sits under five fingers.',
     right: 'E4~3/1 E4 F4~4 G4~5 | G4 F4~4 E4~3 D4~2 | C4~1 C4 D4~2 E4~3 | E4/1.5 D4~2/.5 D4/2 |'
       + 'E4~3/1 E4 F4~4 G4~5 | G4 F4~4 E4~3 D4~2 | C4~1 C4 D4~2 E4~3 | D4~2/1.5 C4~1/.5 C4/2',
     left: 'C3~5/4 | G3~1 | C3~5 | G3~1 | C3~5 | G3~1 | C3~5 | G3~1/2 C3~5',
   },
   {
-    id: 'twinkle', group: 'Warm up', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 88, beats: 4,
+    id: 'twinkle', group: 'Easy tunes', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 88, beats: 4,
     about: 'Repeated notes and one stretch to the A.',
     right: `${twinkleA} | ${twinkleB} | ${twinkleB} | ${twinkleA}`,
     left: 'C3~5/4 | F3~2/2 C3~5 | F3~2 C3~5 | G3~1 C3~5 | C3~5 F3~2 | C3~5 G3~1 | C3~5 F3~2 | C3~5 G3~1 |'
@@ -194,9 +194,29 @@ export function atLevel(song, level) {
 
 export const songById = (id) => SONGS.find((s) => s.id === id);
 
-const LETTERS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
-const SOLFEGE = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'Si♭', 'Si'];
-export function noteName(pitch, style = 'letters') {
-  return (style === 'solfege' ? SOLFEGE : LETTERS)[((pitch % 12) + 12) % 12];
+const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const SOLFEGE = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+
+// How this song writes each of the twelve keys, so that names match its sheet music:
+// A flat in Gnossienne, not G sharp.
+export function spellingOf(song) {
+  const seen = Array.from({ length: 12 }, () => new Map());
+  let sharps = 0, flats = 0;
+  for (const n of song?.notes ?? []) {
+    if (!n.written) continue;
+    const names = seen[n.pitch % 12];
+    names.set(n.written, (names.get(n.written) || 0) + 1);
+    if (n.written.includes('#')) sharps++;
+    if (n.written.length > 1 && n.written.endsWith('b')) flats++;
+  }
+  const rest = flats > sharps ? FLAT : SHARP;
+  return seen.map((names, i) => [...names].sort((a, b) => b[1] - a[1])[0]?.[0] || rest[i]);
+}
+
+export function noteName(pitch, style = 'letters', spelling = SHARP) {
+  const written = spelling[((pitch % 12) + 12) % 12], letter = written[0];
+  const sign = written.slice(1).replaceAll('#', '♯').replaceAll('b', '♭');
+  return (style === 'solfege' ? SOLFEGE[letter] : letter) + sign;
 }
 export const isBlack = (pitch) => [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
