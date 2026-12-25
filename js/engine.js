@@ -37,7 +37,8 @@ export class Session {
     this.state = new Map(); // note -> { status: 'hit' | 'missed', delta, unchecked }
     for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, done: false, skipped: false, unchecked: false });
     this.index = 0;
-    this.holding = new Map(); // pitch -> { note, from }
+    this.holding = new Map(); // pitch -> { note, from, index }, from in seconds
+    this.clock = 0;
     this.wrongs = []; // { pitch, bar, wanted }
     this.nextOther = 0;
     this.lastBeat = null;
@@ -55,6 +56,7 @@ export class Session {
 
   tick(seconds) {
     if (this.finished) return;
+    this.clock += seconds;
     let next = this.pos + seconds * this.beatsPerSecond;
     const step = this.current();
     if (this.mode === 'wait' && step) next = Math.min(next, step.start);
@@ -116,15 +118,17 @@ export class Session {
   // Called with checkHold = true when the source can tell when a key goes up.
   noteOff(pitch, { lag = 0, checkHold = false } = {}) {
     if (this.finished) return;
-    const at = this.pos - lag * this.beatsPerSecond;
     const held = this.holding.get(pitch);
     this.holding.delete(pitch);
-    if (held && checkHold && this.mode === 'time') {
-      const share = (at - held.from) / held.note.dur;
-      const short = (held.note.dur - (at - held.from)) / this.beatsPerSecond;
-      if (share < 0.6 && short > 0.15) {
-        this.state.get(held.note).short = true;
-        this.emit({ type: 'short', notes: [held.note], share });
+    if (held && checkHold) {
+      const seconds = this.clock - lag - held.from, full = held.note.dur / this.beatsPerSecond;
+      const mark = this.state.get(held.note);
+      // While the song waits, moving on to the next note is reason enough to let go.
+      const movedOn = this.mode === 'wait' && this.index > held.index;
+      mark.held = true;
+      if (!movedOn && seconds < full * 0.6 && full - seconds > 0.15) {
+        mark.short = true;
+        this.emit({ type: 'short', notes: [held.note] });
       }
     }
     // A chord counts only while its keys are down together.
@@ -163,6 +167,7 @@ export class Session {
     this.pos = Math.max(this.pos, step.start);
     this.playOthers(step.start);
     this.index++;
+    if (type === 'right') for (const n of step.notes) this.holding.set(n.pitch, { note: n, from: this.clock, index: this.index });
     return this.say({ type, pitch, notes: step.notes });
   }
 
@@ -211,7 +216,7 @@ export class Session {
       const type = best.off < -easy ? 'early' : best.off > easy ? 'late' : 'right';
       // Both hands may share a key: one press serves both.
       for (const n of best.s.notes) if (n.pitch === pitch) this.state.set(n, { status: 'hit', delta: best.off, timing: type });
-      this.holding.set(pitch, { note: best.n, from: at });
+      this.holding.set(pitch, { note: best.n, from: this.clock - lag, index: 0 });
       return this.say({ type, pitch, notes: [best.n], delta: best.off });
     }
     if (!sure) return this.say({ type: 'unsure', pitch, wanted: [] });
@@ -249,7 +254,7 @@ export class Session {
       bars.set(bar, b);
     };
     for (const w of this.wrongs) add(w.bar, 'wrong');
-    let right = 0, early = 0, late = 0, short = 0, missed = 0, unchecked = 0, judged = 0;
+    let right = 0, early = 0, late = 0, short = 0, held = 0, missed = 0, unchecked = 0, judged = 0;
     for (const s of this.steps) {
       const slipped = this.mode === 'wait' && s.wrong > 0;
       for (const n of s.notes) {
@@ -260,6 +265,7 @@ export class Session {
         if (st.status === 'missed') { missed++; add(this.barOf(n.start), 'missed'); continue; }
         if (st.timing === 'early') { early++; add(this.barOf(n.start), 'timing'); }
         if (st.timing === 'late') { late++; add(this.barOf(n.start), 'timing'); }
+        if (st.held) held++;
         if (st.short) { short++; add(this.barOf(n.start), 'timing'); }
         if (!slipped) right++;
       }
@@ -271,8 +277,20 @@ export class Session {
     return {
       mode: this.mode, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
       accuracy: outOf ? right / outOf : null, hard,
+      // Three separate answers. null means it was not checked.
+      onTime: this.mode === 'time' && right ? 1 - (early + late) / right : null,
+      heldWell: held ? 1 - short / held : null,
     };
   }
+}
+
+export const GOOD = 0.9;
+
+// What to work on: 'keys', 'time' or 'hold', whichever is weakest, or null when all are good.
+export function weakest(result) {
+  const parts = [['keys', result.accuracy], ['time', result.onTime], ['hold', result.heldWell]]
+    .filter(([, v]) => v != null && v < GOOD).sort((a, b) => a[1] - b[1]);
+  return parts[0]?.[0] ?? null;
 }
 
 // The stretch of bars most worth repeating: the worst bar and its neighbours.

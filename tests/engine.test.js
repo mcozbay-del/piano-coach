@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Session, barsToRepeat } from '../js/engine.js';
+import { Session, barsToRepeat, weakest } from '../js/engine.js';
 import { SONGS, songById, atLevel, parsePart, pitchOf } from '../js/songs.js';
 
 const run = (s, seconds) => { for (let t = 0; t < seconds; t += 0.01) s.tick(0.01); };
@@ -118,4 +118,38 @@ test('grace notes are welcome but not required', () => {
   assert.equal(s.noteOn(72).type, 'grace');
   assert.equal(s.noteOn(71).type, 'right');
   assert.equal(s.result().wrong, 0);
+});
+
+// Plays every right key, each one late by `late` seconds and held for `share` of its length.
+function perform(song, options, { late = 0, share = 0.95 }) {
+  const { s } = make(song, { mode: 'time', hands: 'R', ...options });
+  const todo = s.steps.flatMap((x) => x.notes.flatMap((n) => {
+    const on = x.start / s.beatsPerSecond + late;
+    return [{ at: on, on: true, p: n.pitch }, { at: on + (n.dur / s.beatsPerSecond) * share, on: false, p: n.pitch }];
+  })).sort((a, b) => a.at - b.at || a.on - b.on);
+  while (!s.finished) {
+    s.tick(0.005);
+    while (todo.length && s.pos / s.beatsPerSecond >= todo[0].at - 1e-6) { const e = todo.shift(); if (e.on) s.noteOn(e.p); else s.noteOff(e.p, { checkHold: true }); }
+  }
+  return s.result();
+}
+test('all the right keys, but late or let go early, is never a perfect result', () => {
+  const ode = songById('ode');
+  const good = perform(ode, {}, {});
+  assert.deepEqual([good.accuracy, good.onTime, good.heldWell, weakest(good)], [1, 1, 1, null]);
+  const late = perform(ode, {}, { late: 0.15 });
+  assert.equal(late.accuracy, 1); assert.ok(late.onTime < 0.1); assert.equal(weakest(late), 'time');
+  const short = perform(ode, {}, { share: 0.3 });
+  assert.equal(short.accuracy, 1); assert.ok(short.heldWell < 0.1); assert.equal(weakest(short), 'hold');
+  const both = perform(ode, {}, { late: 0.15, share: 0.3 });
+  assert.ok(both.onTime < 0.1 && both.heldWell < 0.1);
+});
+
+test('wait mode reports hold length but no timing', () => {
+  const { s } = make(tiny, { mode: 'wait', hands: 'R' });
+  s.noteOn(60); run(s, 0.2); s.noteOff(60, { checkHold: true });
+  s.noteOn(60); run(s, 0.2); s.noteOn(64); s.noteOff(60, { checkHold: true });
+  const r = s.result();
+  assert.equal(r.onTime, null);
+  assert.equal(r.short, 2);
 });

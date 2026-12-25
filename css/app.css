@@ -98,7 +98,10 @@ details li { margin-bottom: 8px; }
 .stepper b { width: 44px; font-weight: 500; }
 .stepper button { width: 48px; padding: 0; font-size: 22px; flex: none; }
 .stepper output { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
-.score { font-size: 60px; font-weight: 800; line-height: 1; letter-spacing: -.03em; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
+.scores { display: flex; gap: 8px; margin-top: 14px; }
+.scores div { flex: 1; background: var(--back); border-radius: 14px; padding: 12px 8px; text-align: center; }
+.scores b { display: block; font-size: 32px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.scores span { font-size: 15px; color: var(--dim); line-height: 1.25; display: block; margin-top: 2px; }
 .facts { list-style: none; margin: 14px 0 0; padding: 0; }
 .facts li { padding: 8px 0; border-top: 1px solid var(--line); }
 .barmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 5px; margin-top: 14px; }

@@ -57,3 +57,11 @@ test('stays quiet in silence and in noise', () => {
 test('answers within a fifth of a second above middle C', () => {
   for (const e of listen(render(line([60, 64, 67, 72], 0.5, 0.35)))) assert.ok(e.lag < 0.2, `${e.lag}`);
 });
+
+test('never praises a wrong key', () => {
+  for (const wanted of [60, 64, 67, 72]) {
+    const wrong = [-24, -12, -7, -5, -2, -1, 1, 2, 5, 7, 12, 19].map((d) => wanted + d).filter((p) => p >= 45);
+    const got = listen(render(line(wrong, 0.5, 0.35), { noise: 0.002 }));
+    assert.ok(!named(got).includes(wanted), `heard ${wanted} in ${wrong}`);
+  }
+});

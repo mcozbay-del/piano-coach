@@ -1,5 +1,5 @@
 import { SONGS, songById, atLevel, noteName, isBlack } from './songs.js';
-import { Session, barsToRepeat } from './engine.js';
+import { Session, barsToRepeat, weakest } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
 import { Stage } from './stage.js';
@@ -380,8 +380,9 @@ function wayTo(from, to) {
 
 function save(result) {
   if (result.accuracy == null || plan.to - plan.from < song.bars) return;
+  const overall = Math.min(...[result.accuracy, result.onTime, result.heldWell].filter((v) => v != null));
   const key = `${plan.mode}-${plan.level}-${plan.hands}`, mine = (progress[song.id] ??= {});
-  mine[key] = { best: Math.max(mine[key]?.best ?? 0, result.accuracy), last: result.accuracy };
+  mine[key] = { best: Math.max(mine[key]?.best ?? 0, overall), last: overall };
   store.set('progress', progress);
 }
 
@@ -431,7 +432,7 @@ function onSession(e) {
     case 'skipped': askForStep(); break;
     case 'again': {
       save(e.result);
-      const slips = e.result.wrong + e.result.missed;
+      const slips = e.result.wrong + e.result.missed + e.result.early + e.result.late + e.result.short;
       say(slips ? `${slips} ${slips === 1 ? 'slip' : 'slips'}. Once more` : 'Clean! Once more', `Round ${e.pass + 1}`, slips ? '' : 'good', 1800);
       stage.view = -1e9;
       break;
@@ -492,13 +493,23 @@ function finished(result) {
     const slips = h ? h.wrong + h.missed : 0;
     return `<span class="${slips > 1 ? 'many' : h ? 'some' : result.judged ? '' : 'none'}">${plan.from + i + 1}</span>`;
   }).join('');
-  const headline = percent == null ? 'You got to the end' : percent === 100 ? 'Every note right' : percent >= 85 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
-  const main = repeat && percent < 95
-    ? `<button class="main" data-do="repeat">Repeat ${range}</button><button data-do="again">Play it all again</button>`
-    : next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
-      : '<button class="main" data-do="again">Play it again</button>';
+  const weak = weakest(result);
+  const keysFine = percent === 100 ? 'All the right keys' : 'Mostly the right keys';
+  const headline = percent == null ? 'You got to the end'
+    : weak === 'time' ? `${keysFine}. Now on the beat`
+      : weak === 'hold' ? `${keysFine}. Now hold them longer`
+        : percent === 100 ? 'Every note right' : percent >= 85 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
+  const slower = weak === 'time' && plan.speed > 0.5 ? { label: 'Again, slower', plan: { speed: plan.speed > 0.85 ? 0.85 : plan.speed > 0.7 ? 0.7 : 0.5 } } : null;
+  const all = '<button data-do="again">Play it all again</button>';
+  const main = slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
+    : weak && repeat ? `<button class="main" data-do="repeat">Repeat ${range}</button>${all}`
+      : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
+        : '<button class="main" data-do="again">Play it again</button>';
+  const cell = (value, label) => `<div><b>${value == null ? '–' : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
+  const scores = percent == null ? '' : `<div class="scores">${cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
+    result.mode === 'time' ? cell(result.onTime, 'on time') : ''}${cell(result.heldWell, result.heldWell == null ? 'hold length, not checked' : 'held long enough')}</div>`;
   const panel = openSheet(`<h2>${headline}</h2>
-    ${percent == null ? '' : `<div class="score">${percent}%</div><p>${result.mode === 'wait' ? 'of the notes right first time' : 'of the notes right and on time'}</p>`}
+    ${scores}
     <div class="barmap" aria-label="Bars: green is clean, yellow has one slip or timing, red has more">${map}</div>
     ${facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
     <div class="actions">${main}<button class="quiet" data-do="setup">Change settings</button><button class="quiet" data-do="home">Other songs</button></div>`);
@@ -506,6 +517,7 @@ function finished(result) {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'repeat') { Object.assign(plan, repeat, { loop: true, speed: plan.mode === 'time' ? Math.min(plan.speed, 0.7) : plan.speed }); start(); }
     if (what === 'again') { if (!whole) Object.assign(plan, { loop: false }); start(); }
+    if (what === 'slower') { Object.assign(plan, slower.plan); start(); }
     if (what === 'next') { Object.assign(plan, next.plan); start(); }
     if (what === 'setup') setup();
     if (what === 'home') showHome();
