@@ -139,10 +139,10 @@ export class Stage {
     }
     const wanted = new Set(session.mode === 'wait' ? session.current()?.notes : []);
     const mine = session.steps.flatMap((s) => s.notes);
-    const all = [...session.others.map((n) => [n, false]), ...mine.map((n) => [n, true])];
+    const all = [...session.graces.map((n) => [n, true]), ...session.others.map((n) => [n, false]), ...mine.map((n) => [n, true])];
     for (const [n, own] of all) {
       const key = this.keys.get(n.pitch);
-      const bottom = y(n.start), height = Math.max(20, n.dur * scale - 4);
+      const bottom = y(n.start), height = n.grace ? 15 : Math.max(20, n.dur * scale - 4);
       if (!key || bottom < 0 || bottom - height > top) continue;
       const st = session.state.get(n);
       const main = own || session.mode === 'listen';
@@ -150,14 +150,15 @@ export class Stage {
       if (st?.status === 'missed') color = COLORS.bad;
       else if (st?.unchecked) color = COLORS.unsure;
       else if (st?.status === 'hit') color = COLORS.good;
-      const x = key.x + 1.5, width = key.w - 3;
+      const thin = n.grace ? key.w * 0.18 : 0;
+      const x = key.x + 1.5 + thin, width = key.w - 3 - thin * 2;
       g.save();
       g.beginPath(); g.rect(0, 0, w, top); g.clip();
       g.globalAlpha = main ? (st?.status === 'hit' ? 0.55 : 1) : 0.22;
       g.fillStyle = color;
       g.beginPath(); g.roundRect(x, bottom - height, width, height, Math.min(8, width / 3)); g.fill();
       if (wanted.has(n)) { g.strokeStyle = COLORS.text; g.lineWidth = 2.5; g.stroke(); }
-      if (main) {
+      if (main && !n.grace) {
         g.fillStyle = COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
         const size = Math.min(20, Math.max(11, key.w * 0.55));
         g.font = `700 ${size}px ${FONT}`;

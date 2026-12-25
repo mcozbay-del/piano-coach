@@ -1,4 +1,4 @@
-import { SONGS, songById, noteName, isBlack } from './songs.js';
+import { SONGS, songById, atLevel, noteName, isBlack } from './songs.js';
 import { Session, barsToRepeat } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
@@ -6,7 +6,12 @@ import { Stage } from './stage.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
-const LEVELS = { 1: 'Start here', 2: 'Next step', 3: 'A real challenge' };
+const GROUPS = ['Christmas songs', 'Piano pieces', 'Warm up'];
+const LEVELS = {
+  easy: 'The melody alone, one note at a time.',
+  medium: 'The melody with one bass note at a time.',
+  full: 'As written, with chords and grace notes.',
+};
 const SPEEDS = '<button data-v="0.5">50%</button><button data-v="0.7">70%</button><button data-v="0.85">85%</button><button data-v="1">100%</button>';
 const HANDS = { R: 'Right hand', L: 'Left hand', B: 'Both hands' };
 
@@ -77,10 +82,9 @@ function drawHome() {
   $('#resume').innerHTML = lastSong && last.bar > 0
     ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b>${lastSong.title}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
 
-  const fresh = !Object.keys(progress).length && !$('#resume').innerHTML;
-  $('#songs').innerHTML = [1, 2, 3].map((level) => `<h2>${LEVELS[level]}</h2>${SONGS.filter((s) => s.level === level).map((s, i) => {
+  $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map((s) => {
     const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
-    return `<button class="song${fresh && level === 1 && i === 0 ? ' next' : ''}" data-song="${s.id}">
+    return `<button class="song" data-song="${s.id}">
       <span class="text"><b>${s.title}</b><small>${s.by}. ${s.about}</small></span>
       ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
   }).join('')}`).join('');
@@ -91,7 +95,7 @@ $('#home').addEventListener('click', (e) => {
   if (button?.dataset.song) openSong(button.dataset.song);
   if (button && 'resume' in button.dataset) {
     const last = store.get('resume', null);
-    openSong(last.id, { mode: 'wait', hands: last.hands, from: last.bar });
+    openSong(last.id, { mode: 'wait', hands: last.hands, level: last.level || 'full', from: last.bar });
   }
 });
 $('#source').onclick = () => soundCheck();
@@ -188,7 +192,7 @@ function testKeys(kind, then) {
 function openSong(id, preset = {}) {
   sound.unlock();
   song = songById(id);
-  plan = { mode: 'wait', hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
+  plan = { mode: 'wait', level: song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
   document.body.classList.add('playing');
   $('#home').hidden = true;
   $('#play').hidden = false;
@@ -200,7 +204,7 @@ function openSong(id, preset = {}) {
 
 // Puts the song on the stage, standing still.
 function prepare() {
-  session = new Session(song, { ...plan, emit: onSession });
+  session = new Session(atLevel(song, plan.level), { ...plan, emit: onSession });
   stage.setSong(session);
   running = false;
   $('#pause').textContent = 'Pause';
@@ -214,18 +218,19 @@ function prepare() {
 function setup() {
   if (!song) { drawHome(); return; }
   const byMic = input.source === 'mic';
-  if (byMic && plan.hands === 'B') plan.hands = 'R';
   prepare();
   const panel = openSheet(`
-    <h2>${song.title}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0;min-height:32px">Change</button></p>
+    <h2>${song.title}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
     <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button><button data-v="time">Keep time</button></div><p class="note" id="mode-note"></p></div>
-    ${song.hasLeft ? `<div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B" ${byMic ? 'disabled' : ''}>Both</button></div><p class="note" id="hands-note"></p></div>` : ''}
+    ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button></div><p class="note" id="level-note"></p></div>
+    <div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B">Both</button></div><p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p></div>` : ''}
     <div class="field" id="speed-field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
     <div class="field"><div class="label">Bars</div><div class="steppers">
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
-    <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>`);
+    <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
+    ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
   const notes = {
     listen: 'I play it. Watch which keys light up.',
     wait: 'The song stops until you play the right key.',
@@ -237,12 +242,22 @@ function setup() {
     $('#to', panel).textContent = `Bar ${plan.to}`;
     const note = $('#hands-note', panel);
     if (note) {
-      const chords = song.notes.some((n, i) => n.hand === plan.hands && song.notes.some((m, j) => i !== j && m.hand === n.hand && m.start === n.start));
-      note.textContent = byMic ? `The microphone can't check both hands.${chords ? ' This hand has chords: I will follow them but not mark them.' : ''}` : '';
+      $('#level-note', panel).textContent = LEVELS[plan.level];
+      const together = session.steps.some((x) => x.notes.length > 1);
+      $('#turn', panel).hidden = !(stage.whiteWidth < 17 && innerHeight > innerWidth);
+      note.textContent = byMic && together && plan.mode !== 'listen' ? 'The microphone checks single notes. Where keys go down together I follow you, but leave them out of the score.' : '';
     }
   };
   segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
-  if (song.hasLeft) segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; refresh(); prepare(); });
+  if (song.hasLeft) {
+    segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; prepare(); refresh(); });
+    segment($('#level', panel), plan.level, (v) => {
+      plan.level = v;
+      plan.hands = v === 'easy' ? 'R' : 'B';
+      $('#hands', panel).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === plan.hands)));
+      prepare(); refresh();
+    });
+  }
   segment($('#speed', panel), plan.speed, (v) => { plan.speed = Number(v); });
   segment($('#loop', panel), plan.loop, (v) => { plan.loop = v === 'true'; });
   refresh();
@@ -320,7 +335,7 @@ const currentBar = () => {
 const drawWhere = () => { $('#where').textContent = `Bar ${currentBar() + 1} of ${song.bars}`; };
 
 function remember() {
-  if (session && session.mode === 'wait' && !session.finished && !plan.loop) store.set('resume', { id: song.id, hands: plan.hands, bar: currentBar() });
+  if (session && session.mode === 'wait' && !session.finished && !plan.loop) store.set('resume', { id: song.id, hands: plan.hands, level: plan.level, bar: currentBar() });
 }
 
 let sayTimer = 0;
@@ -365,7 +380,7 @@ function wayTo(from, to) {
 
 function save(result) {
   if (result.accuracy == null || plan.to - plan.from < song.bars) return;
-  const key = `${plan.mode}-${plan.hands}`, mine = (progress[song.id] ??= {});
+  const key = `${plan.mode}-${plan.level}-${plan.hands}`, mine = (progress[song.id] ??= {});
   mine[key] = { best: Math.max(mine[key]?.best ?? 0, result.accuracy), last: result.accuracy };
   store.set('progress', progress);
 }
@@ -395,6 +410,7 @@ function onSession(e) {
     case 'early': flash(e.notes, 'good'); say('Right key, a bit early', '', 'good'); break;
     case 'late': flash(e.notes, 'good'); say('Right key, a bit late', '', 'good'); break;
     case 'short': say(`Hold ${list(e.notes)} longer`, 'Keep the key down until its bar has passed'); break;
+    case 'grace': stage.flash(e.pitch, 'good', 350); break;
     case 'partial': stage.flash(e.pitch, 'good'); say(`Hold it, and add ${list(e.wanted)}`, 'Press them together'); break;
     case 'unchecked':
       flash(e.notes, 'unsure');
@@ -501,7 +517,8 @@ function nextStep(result, whole) {
   if (plan.mode === 'wait') return { label: 'Now keep time, slowly', plan: { mode: 'time', speed: 0.7 } };
   if (plan.speed < 1) return { label: 'A little faster', plan: { speed: plan.speed < 0.85 ? 0.85 : 1 } };
   if (song.hasLeft && plan.hands === 'R') return { label: 'Now the left hand', plan: { hands: 'L', mode: 'wait' } };
-  if (song.hasLeft && plan.hands === 'L' && input.source !== 'mic') return { label: 'Now both hands', plan: { hands: 'B', mode: 'wait' } };
+  if (song.hasLeft && plan.hands === 'L') return { label: 'Now both hands', plan: { hands: 'B', level: plan.level === 'easy' ? 'medium' : plan.level, mode: 'wait' } };
+  if (song.hasLeft && plan.hands === 'B' && plan.level === 'medium') return { label: 'Now as written', plan: { level: 'full', mode: 'wait' } };
   return null;
 }
 

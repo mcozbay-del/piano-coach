@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, barsToRepeat } from '../js/engine.js';
-import { SONGS, songById, parsePart, pitchOf } from '../js/songs.js';
+import { SONGS, songById, atLevel, parsePart, pitchOf } from '../js/songs.js';
 
 const run = (s, seconds) => { for (let t = 0; t < seconds; t += 0.01) s.tick(0.01); };
 const make = (song, options) => { const events = []; const s = new Session(song, { ...options, emit: (e) => events.push(e) }); return { s, events, types: () => events.map((e) => e.type) }; };
@@ -13,7 +13,7 @@ const tiny = { bpm: 60, beatsPerBar: 4, bars: 1, notes: [
 
 test('every song fills its bars and stays on a piano', () => {
   for (const song of SONGS) for (const n of song.notes) {
-    assert.ok(n.pitch >= 36 && n.pitch <= 96 && n.start + n.dur <= song.bars * song.beatsPerBar + 1e-6, song.id);
+    assert.ok(n.pitch >= 33 && n.pitch <= 96 && n.start + n.dur <= song.bars * song.beatsPerBar + 1e-6, song.id);
   }
   assert.throws(() => parsePart('C4/1 D4', 'R', 4), /bar 1/);
   assert.equal(pitchOf('F#4'), 66);
@@ -84,14 +84,14 @@ test('letting go too soon is noticed', () => {
 });
 
 test('a perfect run of every song and hand scores 100%', () => {
-  for (const song of SONGS) for (const hands of song.hasLeft ? ['R', 'L', 'B'] : ['R']) {
+  for (const level of ['easy', 'medium', 'full']) for (const song of SONGS.map((s) => atLevel(s, level))) for (const hands of song.hasLeft ? ['R', 'L', 'B'] : ['R']) {
     const wait = make(song, { mode: 'wait', hands });
-    while (wait.s.current()) for (const n of [...wait.s.current().notes]) wait.s.noteOn(n.pitch);
+    while (wait.s.current()) for (const p of new Set(wait.s.current().notes.map((n) => n.pitch))) wait.s.noteOn(p);
     assert.equal(wait.s.result().accuracy, 1, `${song.id} ${hands} wait`);
     const time = make(song, { mode: 'time', hands });
     let i = 0;
     while (!time.s.finished) {
-      while (time.s.steps[i] && time.s.pos >= time.s.steps[i].start) { for (const n of time.s.steps[i].notes) time.s.noteOn(n.pitch); i++; }
+      while (time.s.steps[i] && time.s.pos >= time.s.steps[i].start) { for (const p of new Set(time.s.steps[i].notes.map((n) => n.pitch))) time.s.noteOn(p); i++; }
       time.s.tick(0.01);
     }
     assert.equal(time.s.result().accuracy, 1, `${song.id} ${hands} time`);
@@ -102,4 +102,20 @@ test('the bars to repeat are the ones that went wrong', () => {
   const { s } = make(songById('ode'), { mode: 'wait', hands: 'R' });
   while (s.current()) { if (s.barOf(s.current().start) === 4) s.noteOn(90); s.noteOn(s.current().notes[0].pitch); }
   assert.deepEqual(barsToRepeat(s.result(), 8), { from: 3, to: 5 });
+});
+
+test('easy levels have one key at a time in each hand', () => {
+  for (const song of SONGS) for (const hands of song.hasLeft ? ['R', 'L'] : ['R']) {
+    const { s } = make(atLevel(song, 'easy'), { hands });
+    assert.ok(s.steps.length && s.steps.every((x) => x.notes.length === 1), song.id);
+    assert.equal(s.graces.length, 0);
+  }
+});
+
+test('grace notes are welcome but not required', () => {
+  const { s } = make(songById('gnossienne'), { mode: 'wait', hands: 'R' });
+  for (const p of [72, 75, 74, 72]) assert.equal(s.noteOn(p).type, 'right');
+  assert.equal(s.noteOn(72).type, 'grace');
+  assert.equal(s.noteOn(71).type, 'right');
+  assert.equal(s.result().wrong, 0);
 });

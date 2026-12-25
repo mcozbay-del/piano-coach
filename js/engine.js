@@ -15,8 +15,11 @@ export class Session {
     this.startBeat = from * song.beatsPerBar;
     this.endBeat = to * song.beatsPerBar;
     const inRange = song.notes.filter((n) => n.start >= this.startBeat - 1e-6 && n.start < this.endBeat - 1e-6);
-    const mine = mode === 'listen' ? [] : inRange.filter((n) => hands === 'B' || n.hand === hands);
-    this.others = inRange.filter((n) => !mine.includes(n));
+    const mine = mode === 'listen' ? [] : inRange.filter((n) => !n.grace && (hands === 'B' || n.hand === hands));
+    // Grace notes are shown and welcome, but never required.
+    this.graces = mode === 'listen' ? [] : inRange.filter((n) => n.grace && (hands === 'B' || n.hand === hands));
+    const own = new Set([...mine, ...this.graces]);
+    this.others = inRange.filter((n) => !own.has(n));
     this.steps = [];
     for (const note of mine) {
       const last = this.steps.at(-1);
@@ -97,7 +100,7 @@ export class Session {
       i > 0 ? step.start - this.steps[i - 1].start : 9,
       i < this.steps.length - 1 ? this.steps[i + 1].start - step.start : 9,
     ) / this.beatsPerSecond;
-    return Math.max(0.12, Math.min(0.3, gap * 0.55));
+    return Math.max(0.12, Math.min(this.song.free ? 0.5 : 0.3, gap * 0.55));
   }
 
   // options.lag: how many seconds ago the key went down.
@@ -132,6 +135,7 @@ export class Session {
     const step = this.current();
     if (!step) return null;
     const fits = step.notes.some((n) => n.pitch === pitch);
+    if (!fits && sure && this.isGrace(pitch, step.start)) return this.say({ type: 'grace', pitch });
     if (!chords && step.notes.length > 1 && (fits || !sure)) {
       // One microphone cannot vouch for a whole chord: move on, but do not score it.
       step.unchecked = true;
@@ -161,6 +165,8 @@ export class Session {
     this.index++;
     return this.say({ type, pitch, notes: step.notes });
   }
+
+  isGrace(pitch, beat) { return this.graces.some((n) => n.pitch === pitch && Math.abs(beat - n.start) < 0.7); }
 
   // Someone practising one hand may play the other along. That is not a mistake.
   isOtherHand(pitch, beat) {
@@ -201,12 +207,15 @@ export class Session {
       return this.say({ type: 'unchecked', pitch, notes });
     }
     if (best) {
-      const type = best.off < -0.09 ? 'early' : best.off > 0.09 ? 'late' : 'right';
-      this.state.set(best.n, { status: 'hit', delta: best.off, timing: type });
+      const easy = this.song.free ? 0.2 : 0.09; // slow, free pieces are not a drill
+      const type = best.off < -easy ? 'early' : best.off > easy ? 'late' : 'right';
+      // Both hands may share a key: one press serves both.
+      for (const n of best.s.notes) if (n.pitch === pitch) this.state.set(n, { status: 'hit', delta: best.off, timing: type });
       this.holding.set(pitch, { note: best.n, from: at });
       return this.say({ type, pitch, notes: [best.n], delta: best.off });
     }
     if (!sure) return this.say({ type: 'unsure', pitch, wanted: [] });
+    if (this.isGrace(pitch, at)) return this.say({ type: 'grace', pitch });
     // Playing around during the count-in is not a mistake.
     if (at < this.startBeat - 0.5 || this.isOtherHand(pitch, at)) return null;
     const near = this.steps.reduce((a, s) => (!a || Math.abs(s.start - at) < Math.abs(a.start - at) ? s : a), null);

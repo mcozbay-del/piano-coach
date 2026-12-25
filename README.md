@@ -27,3 +27,5 @@ A real iPhone and a real piano in a room. The microphone path is tested with syn
 ## Credits
 
 Piano sound: Salamander Grand Piano by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened and converted to mono.
+
+Gnossienne No. 1 follows the [Mutopia Project edition](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=2035) by Knute Snortum, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Its notes in `js/songs.js` stay under that licence. The other songs are own arrangements of public domain tunes.
