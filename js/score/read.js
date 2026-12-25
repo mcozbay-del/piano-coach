@@ -148,6 +148,15 @@ function readPage(page, number) {
   const sp = median(staves.map((s) => s.sp));
   const { symbols, letters, arcs, beams } = findSymbols(page, sp);
 
+  // The small note in a speed mark such as "♩ = 100" is not there to be played.
+  const outside = (y) => !staves.some((s) => y > s.top - sp * 0.5 && y < s.bottom + sp * 0.5);
+  for (const eq of letters.filter((l) => l.unicode === '=' && outside(l.y))) {
+    for (let i = symbols.length - 1; i >= 0; i--) {
+      const s = symbols[i];
+      if (/^(head|flag|dot)/.test(s.cls) && Math.abs(s.cx - eq.x) < sp * 6 && Math.abs(s.cy - eq.y) < sp * (s.cls.startsWith('flag') ? 4 : 1.6) && outside(s.cy)) symbols.splice(i, 1);
+    }
+  }
+
   const systems = [];
   for (const staff of staves) {
     const last = systems.at(-1), above = last?.staves.at(-1);

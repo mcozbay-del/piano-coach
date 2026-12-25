@@ -175,6 +175,13 @@ export class Session {
     if (!step) return null;
     const fits = step.notes.some((n) => n.pitch === pitch);
     if (!fits && sure && this.isGrace(pitch, step.start)) return this.say({ type: 'grace', pitch });
+    // After a step was let through unchecked, more of the same press can follow:
+    // the note after its grace note, or the slower keys of a chord.
+    const before = this.steps[this.index - 1];
+    if (!chords && !fits && before?.unchecked) {
+      const since = this.clock - before.doneAt, soon = since < (sure ? 0.35 : 0.1);
+      if (soon || (sure && (before.notes.some((n) => n.pitch === pitch) || this.isGrace(pitch, before.start)))) return null;
+    }
     if (!chords && step.notes.length > 1 && (fits || (!sure && struck))) {
       // One microphone cannot vouch for a whole chord: move on, but do not score it.
       step.unchecked = true;
@@ -206,6 +213,7 @@ export class Session {
   completeStep(step, pitch, type) {
     for (const n of step.notes) this.state.set(n, { status: 'hit', unchecked: type === 'unchecked' });
     step.done = true;
+    step.doneAt = this.clock;
     this.pos = Math.max(this.pos, step.start);
     this.playOthers(step.start);
     this.index++;

@@ -196,3 +196,13 @@ test('waiting by microphone at Easy, an unclear key must be played again', () =>
   assert.equal(s.noteOn(64, { sure: false, chords: false }).type, 'unsure');
   assert.equal(s.index, 0);
 });
+
+test('waiting by microphone, the rest of one press is not judged as the next step', () => {
+  const { s } = make(songById('jingle'), { mode: 'wait', hands: 'B', byMic: true });
+  s.noteOn(undefined, { sure: false, struck: true, chords: false });
+  s.tick(0.05);
+  assert.equal(s.noteOn(52, { chords: false }), null);
+  assert.equal(s.index, 1);
+  s.tick(1);
+  assert.equal(s.noteOn(62, { chords: false })?.type, 'wrong');
+});
