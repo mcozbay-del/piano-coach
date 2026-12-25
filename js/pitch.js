@@ -263,6 +263,7 @@ export class PitchTracker {
       gained += diff[i] ** 2; had += after[i] ** 2;
     }
     if (gained < had * 0.004) return { type: 'bump', lag }; // a ringing note swelling, or a new one hidden under it
+    this.lastDiff = diff; this.lastBin = binHz;
     const id = identify(diff, binHz);
     if (!id || id.level < Math.max(0.0008, this.noise * 0.6)) return { type: 'bump', lag };
     const { best } = id;
