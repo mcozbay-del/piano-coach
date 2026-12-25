@@ -12,7 +12,7 @@ export function toSong(score, { id, title, kind = 'PDF' }) {
     id, own: true, title: title || score.title || 'Untitled', by: `Your ${kind}`, kind,
     bpm: score.bpm || DEFAULT_BPM, guessedBpm: !score.bpm, beatsPerBar: score.beatsPerBar, bars: bars.length,
     barStarts: [...bars.map((b) => round(b.start)), round(bars.at(-1).start + bars.at(-1).length)],
-    sheet: bars.map(({ page, x0, x1, y0, y1, doubtful }) => ({ page, x0, x1, y0, y1, doubtful })),
+    sheet: bars.map(({ page, x0, x1, y0, y1, doubtful, rests, staves }) => ({ page, x0, x1, y0, y1, doubtful, rests, staves })),
     free: bars.some((b) => b.free), guessedHands: Boolean(score.guessedHands), live: Boolean(score.live), repeats: Boolean(score.repeats),
     hasLeft: notes.some((n) => n.hand === 'L'), notes,
   };

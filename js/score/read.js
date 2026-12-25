@@ -652,6 +652,10 @@ export function readScore(pages) {
         }
       }
       notes.push(...placed);
+      // What the page says about time and place, for a player who corrects this bar.
+      const handOf = (staff) => (twoHands && staff ? 'L' : 'R');
+      bar.rests = rests.map((q) => ({ hand: handOf(q.staff), at: solved.times.get(q), dur: q.dur }));
+      bar.staves = system.staves.map((s, i) => ({ hand: handOf(i), bottom: s.bottom, gap: sp, clef: r.clefAt(i, to), key: [...(r.keyChanges.filter((k) => k.staff === i && k.x < to).at(-1)?.key ?? state.key[i])] }));
       clock += length;
       if (later) want = later.beats;
     }

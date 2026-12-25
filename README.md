@@ -21,11 +21,11 @@ When a song is not there, “Add a song” takes a file, and two links look for 
 
 - **MusicXML** (`.musicxml`, `.mxl`): exact, with both hands.
 - **MIDI** (`.mid`): if the file does not say which hand plays what, the app shares the notes itself.
-- **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct a note by tapping it.
+- **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct, move, add or remove notes there. It also says where a hand has nothing written and when a bar is shorter than its neighbours.
 
 The file and your corrections stay on the phone.
 
-Known limits: repeat signs are not followed, a missing note cannot be added yet, pieces without bar lines are mostly marked as unsure in a PDF, and finger numbers are suggestions unless the source prints them.
+Known limits: repeat signs are not followed, pieces without bar lines are mostly marked as unsure in a PDF, and finger numbers are suggestions unless the source prints them.
 
 ## Run it
 
