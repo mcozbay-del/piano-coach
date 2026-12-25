@@ -1,6 +1,6 @@
 // Draws the falling notes and the keyboard, and turns touches into keys.
 
-import { isBlack, noteName, spellingOf } from './songs.js';
+import { barStart, isBlack, noteName, spellingOf } from './songs.js';
 
 export const COLORS = {
   R: '#5db4ff', L: '#ffb547', good: '#45d483', bad: '#ff6b5e', unsure: '#c9b8ff',
@@ -129,14 +129,13 @@ export class Stage {
     const beats = Math.max(3, Math.min(5, session.beatsPerSecond * 3.6));
     const scale = top / beats;
     const y = (beat) => top - (beat - this.view) * scale;
-    const per = session.song.beatsPerBar;
     g.textAlign = 'left'; g.textBaseline = 'bottom';
     g.font = `600 12px ${FONT}`;
     for (let bar = session.from; bar <= session.to; bar++) {
-      const at = y(bar * per);
+      const at = y(barStart(session.song, bar));
       if (at < 0 || at > top) continue;
       g.fillStyle = COLORS.line; g.fillRect(0, at, w, 1);
-      if (bar < session.to) { g.fillStyle = COLORS.dim; g.fillText(`Bar ${bar + 1}`, 6, at - 3); }
+      if (bar < session.to) { g.fillStyle = COLORS.dim; g.fillText(`Bar ${bar + 1}${session.song.sheet?.[bar]?.doubtful ? ', not sure' : ''}`, 6, at - 3); }
     }
     const wanted = new Set(session.mode === 'wait' ? session.current()?.notes : []);
     const mine = session.steps.flatMap((s) => s.notes);

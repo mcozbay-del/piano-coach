@@ -43,6 +43,18 @@ p { margin: 0; }
 .song.next small { color: #55564f; }
 .song.next .best { color: #0d6b38; }
 
+.song.add { background: none; border: 2px dashed var(--line); }
+.song.add b { color: var(--right); }
+.sheet-view { position: relative; margin-top: 12px; background: #fff; border-radius: 12px; overflow: hidden; display: grid; place-items: center; }
+.sheet-view > * { grid-area: 1 / 1; }
+.sheet-view canvas { display: block; }
+#rv-marks { position: relative; touch-action: manipulation; cursor: pointer; }
+.mark { position: absolute; transform: translate(-50%, -50%); min-height: 0; padding: 1px 4px; border-radius: 6px; line-height: 1.15; font-weight: 750; color: var(--ink); background: var(--right); }
+.mark.L { background: var(--left); }
+.mark.on { outline: 3px solid var(--bad); z-index: 1; }
+.actions.tight { margin-top: 10px; }
+.actions.tight button { flex: 1 1 30%; padding: 8px; }
+
 .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; }
 .note { color: var(--dim); font-size: 15px; margin-top: 8px; }
 .seg { display: flex; background: var(--card); border-radius: 12px; padding: 3px; }

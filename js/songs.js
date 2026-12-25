@@ -168,18 +168,28 @@ export const SONGS = source.map(({ right, left, beats, ...rest }) => {
   return { start: left ? 'easy' : 'full', ...rest, beatsPerBar: beats, bars: right.split('|').length, notes, hasLeft: Boolean(left) };
 });
 
+// Bars are usually all the same length. A song read from a page can bring its own
+// list of bar starts, with one more entry for the end.
+export const barStart = (song, bar) => song.barStarts?.[bar] ?? bar * song.beatsPerBar;
+export function barOf(song, beat) {
+  if (!song.barStarts) return Math.floor(beat / song.beatsPerBar + 1e-6);
+  let low = 0, high = song.barStarts.length - 1;
+  while (low < high) { const mid = (low + high + 1) >> 1; if (song.barStarts[mid] <= beat + 1e-6) low = mid; else high = mid - 1; }
+  return Math.min(low, song.bars - 1);
+}
+
 // The same song made easier:
 //   easy    the melody alone in the right hand, one bass note at a time in the left
 //   medium  the same notes, meant for both hands together
 //   full    as written, with chords and grace notes
 export function atLevel(song, level) {
   if (level === 'full') return song;
-  const starts = new Map(), lowest = new Map(), barOf = (n) => Math.floor(n.start / song.beatsPerBar + 1e-6);
+  const starts = new Map(), lowest = new Map(), bar = (n) => barOf(song, n.start);
   const plain = song.notes.filter((n) => !n.grace);
   for (const n of plain) {
     const key = `${n.hand}${n.start.toFixed(3)}`;
     starts.set(key, [...(starts.get(key) || []), n]);
-    if (n.hand === 'L') lowest.set(barOf(n), Math.min(lowest.get(barOf(n)) ?? 999, n.pitch));
+    if (n.hand === 'L') lowest.set(bar(n), Math.min(lowest.get(bar(n)) ?? 999, n.pitch));
   }
   const leftHasChords = [...starts].some(([key, notes]) => key[0] === 'L' && notes.length > 1);
   const notes = [];
@@ -187,7 +197,7 @@ export function atLevel(song, level) {
     if (group[0].hand === 'R') { notes.push(group.reduce((a, b) => (b.pitch > a.pitch ? b : a))); continue; }
     const bass = group.reduce((a, b) => (b.pitch < a.pitch ? b : a));
     // Of an "oom-pah" pattern only the "oom" stays.
-    if (!leftHasChords || bass.pitch <= lowest.get(barOf(bass)) + 7) notes.push(group.length > 1 ? { ...bass, finger: null } : bass);
+    if (!leftHasChords || bass.pitch <= lowest.get(bar(bass)) + 7) notes.push(group.length > 1 ? { ...bass, finger: null } : bass);
   }
   return { ...song, notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch) };
 }

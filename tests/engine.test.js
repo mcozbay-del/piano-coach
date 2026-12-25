@@ -177,6 +177,22 @@ test('by microphone, a clear wrong key over a ringing bass is wrong, its overton
   const { s } = make(song, { mode: 'wait', hands: 'B', byMic: true });
   assert.equal(s.noteOn(41, { chords: false }).type, 'right');
   assert.equal(s.noteOn(73, { chords: false }).type, 'wrong');
-  assert.equal(s.noteOn(41 + 12, { chords: false }).type, 'unsure');
-  assert.equal(s.noteOn(72, { chords: false }).type, 'right');
+  // It cannot be checked, but a key was struck, so the song moves on.
+  assert.equal(s.noteOn(41 + 12, { chords: false }).type, 'unchecked');
+  assert.equal(s.current().start, 1.5);
+});
+
+test('waiting by microphone, a clap never moves the song on, a chord does', () => {
+  const { s } = make(songById('jingle'), { mode: 'wait', hands: 'B', byMic: true });
+  assert.equal(s.current().notes.length, 4);
+  assert.equal(s.noteOn(undefined, { sure: false, struck: false, chords: false }).type, 'unsure');
+  assert.equal(s.index, 0);
+  assert.equal(s.noteOn(undefined, { sure: false, struck: true, chords: false }).type, 'unchecked');
+  assert.equal(s.index, 1);
+});
+
+test('waiting by microphone at Easy, an unclear key must be played again', () => {
+  const { s } = make(atLevel(songById('jingle'), 'easy'), { mode: 'wait', hands: 'R', byMic: true });
+  assert.equal(s.noteOn(64, { sure: false, chords: false }).type, 'unsure');
+  assert.equal(s.index, 0);
 });

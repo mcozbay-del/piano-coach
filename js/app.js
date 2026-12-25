@@ -3,6 +3,8 @@ import { Session, barsToRepeat, weakest, micShare } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
 import { Stage } from './stage.js';
+import { library } from './library.js';
+import { review, unsureBars } from './review.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
@@ -28,6 +30,9 @@ const sound = new Sound();
 const input = new Input(sound);
 const stage = new Stage($('#stage'), input);
 const name = (pitch) => noteName(pitch, settings.names === 'solfege' ? 'solfege' : 'letters', stage.spelling);
+
+const findSong = (id) => songById(id) || library.find(id);
+const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let song = null, session = null, running = false, plan = null, chose = false, wakeLock = null, sheetClosed = null;
 
@@ -78,16 +83,21 @@ function drawHome() {
   $('#source .dot').classList.toggle('on', input.source !== 'screen');
   $('#source .go').textContent = chose || input.source !== 'screen' ? 'Change' : 'Set up';
 
-  const last = store.get('resume', null), lastSong = last && songById(last.id);
+  const last = store.get('resume', null), lastSong = last && findSong(last.id);
   $('#resume').innerHTML = lastSong && last.bar > 0
-    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b>${lastSong.title}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
+    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b>${escape(lastSong.title)}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
 
-  $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map((s) => {
+  const row = (s, about) => {
     const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
     return `<button class="song" data-song="${s.id}">
-      <span class="text"><b>${s.title}</b><small>${s.by}. ${s.about}</small></span>
+      <span class="text"><b>${escape(s.title)}</b><small>${about}</small></span>
       ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
-  }).join('')}`).join('');
+  };
+  $('#own').innerHTML = library.songs.map((s) => {
+    const unsure = unsureBars(s).length;
+    return row(s, `From your PDF, ${s.bars} bars${unsure ? `. ${unsure} to check` : ''}`);
+  }).join('');
+  $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map((s) => row(s, `${s.by}. ${s.about}`)).join('')}`).join('');
 }
 
 $('#home').addEventListener('click', (e) => {
@@ -102,6 +112,101 @@ $('#source').onclick = () => soundCheck();
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; store.set('settings', settings); });
 segment($('#click'), settings.click, (v) => { settings.click = v; store.set('settings', settings); });
 stage.names = settings.names;
+
+// ---------- the player's own PDFs ----------
+
+const PROBLEMS = {
+  scan: ['This is a scan or a photo', 'I can only read a PDF that a notation program made, such as MuseScore, LilyPond, Finale or Sibelius. If you found the piece online, look for a PDF where the page stays sharp however far you zoom in.'],
+  none: ['I found no piano music here', 'I looked for staves and notes on every page and found none I can use.'],
+  broken: ['I can\'t open this file', 'It is damaged or not a PDF. Try downloading it again.'],
+  locked: ['This PDF needs a password', 'Save a copy without a password and add that one.'],
+  long: ['This PDF is too long', 'I read up to 60 pages. Add one piece at a time.'],
+  offline: ['I need the internet once', 'The part of the app that reads PDFs is not on this phone yet. Connect and try again.'],
+  error: ['Something went wrong while reading', 'This page is drawn in a way I don\'t know yet. Try a PDF from another program.'],
+};
+
+const picker = $('#pdf');
+$('#add').onclick = () => { sound.unlock(); picker.click(); };
+picker.onchange = async () => {
+  const file = picker.files[0];
+  picker.value = '';
+  if (!file) return;
+  let open = true;
+  const waiting = openSheet(`<h2>Reading the notes</h2><p id="reading" role="status">Opening ${escape(file.name)}</p><div class="actions"><button class="quiet" data-do="close">Cancel</button></div>`, () => { open = false; });
+  waiting.onclick = (e) => { if (e.target.closest('[data-do]')) closeSheet(); };
+  let why = null, added = null, doc = null, bytes = null;
+  try {
+    const { readPdf } = await import('./score/load.js');
+    const { toSong } = await import('./score/song.js');
+    bytes = new Uint8Array(await file.arrayBuffer());
+    const read = await readPdf(bytes, (page, of) => { if (open) $('#reading').textContent = `Page ${page} of ${of}`; });
+    doc = read.doc;
+    added = { ...toSong(read.score, { id: `own-${Date.now()}`, title: read.score.title || file.name.replace(/\.pdf$/i, '') }), added: Date.now(), soloist: read.score.skippedStaves };
+  } catch (e) { why = PROBLEMS[e.why] ? e.why : 'error'; if (why === 'error') console.error(e); }
+  if (!open) { doc?.destroy?.(); return; }
+  if (why) {
+    const panel = openSheet(`<h2>${PROBLEMS[why][0]}</h2><p>${PROBLEMS[why][1]}</p><div class="actions"><button class="main" data-do="other">Choose another file</button><button data-do="close">Close</button></div>`);
+    panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); picker.click(); } };
+    return;
+  }
+  const kept = await library.save(added, bytes);
+  drawHome();
+  afterReading(added, kept, doc);
+};
+
+function afterReading(added, kept, doc) {
+  const unsure = unsureBars(added).length, most = unsure > added.bars / 2;
+  const facts = [
+    unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}. Compare ${unsure === 1 ? 'it' : 'them'} with the page first.` : 'Every bar adds up. A wrong note can still slip through, so have a quick look.',
+    added.guessedBpm ? 'The page gives no speed in numbers, so I chose a calm one.' : '',
+    added.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
+    added.soloist ? 'There is a voice or solo part above the piano. I took only the piano.' : '',
+    kept ? '' : 'This browser would not store the song, so it is gone when you close the page.',
+  ].filter(Boolean);
+  const panel = openSheet(`<h2>${most ? 'I could read this only in part' : `${escape(added.title)}`}</h2><p>${added.bars} bars, ${added.notes.length} notes${added.hasLeft ? ', both hands' : ''}</p>
+    <ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>
+    <div class="actions"><button class="main" data-do="${unsure ? 'check' : 'play'}">${unsure ? 'Check the notes' : 'Play it'}</button><button data-do="${unsure ? 'play' : 'check'}">${unsure ? 'Play it anyway' : 'Compare with the page'}</button></div>`);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'play') { doc?.destroy?.(); openSong(added.id); }
+    if (what === 'check') checkNotes(added, () => openSong(added.id), doc);
+  };
+}
+
+async function checkNotes(mine, then, doc = null) {
+  const { Pages } = await import('./score/load.js');
+  const bytes = await library.file(mine.id);
+  const pages = bytes || doc ? new Pages(bytes, doc) : null;
+  let timers = [];
+  const quiet = () => { timers.forEach(clearTimeout); timers = []; sound.stopAll(); };
+  const play = async (notes, from) => {
+    quiet();
+    await sound.unlock();
+    const beat = 60000 / mine.bpm;
+    timers = notes.map((n) => setTimeout(() => sound.play(n.pitch, Math.max(0.15, (n.dur * beat * 0.95) / 1000)), (n.start - from) * beat));
+  };
+  const wasMuted = input.muted;
+  input.muted = true;
+  const panel = openSheet('', () => { quiet(); input.muted = wasMuted; pages?.close(); });
+  review(panel, mine, pages, {
+    style: settings.names === 'solfege' ? 'solfege' : 'letters', play,
+    onChange: () => library.save(mine), onDone: () => { closeSheet(); drawHome(); then(); },
+  });
+}
+
+function askRemove(mine) {
+  const panel = openSheet(`<h2>Remove ${escape(mine.title)}?</h2><p>The notes, your corrections and your scores for it are deleted from this phone.</p>
+    <div class="actions"><button data-do="yes">Remove</button><button class="main" data-do="no">Keep it</button></div>`);
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'no') setup();
+    if (what !== 'yes') return;
+    await library.remove(mine.id);
+    delete progress[mine.id]; store.set('progress', progress);
+    if (store.get('resume', null)?.id === mine.id) store.set('resume', null);
+    showHome();
+  };
+}
 
 // ---------- sound check ----------
 
@@ -195,8 +300,8 @@ function testKeys(kind, then) {
 
 function openSong(id, preset = {}) {
   sound.unlock();
-  song = songById(id);
-  plan = { mode: 'wait', level: song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
+  song = findSong(id);
+  plan = { mode: 'wait', level: input.source === 'mic' && song.hasLeft ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
   document.body.classList.add('playing');
   $('#home').hidden = true;
   $('#play').hidden = false;
@@ -224,7 +329,7 @@ function setup() {
   const byMic = input.source === 'mic';
   prepare();
   const panel = openSheet(`
-    <h2>${song.title}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
+    <h2>${escape(song.title)}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
     <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button><button data-v="time">Keep time</button></div><p class="note" id="mode-note"></p></div>
     ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button></div><p class="note" id="level-note"></p></div>
     <div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B">Both</button></div><p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p></div>` : ''}
@@ -233,6 +338,7 @@ function setup() {
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
+    ${song.own ? '<div class="actions"><button data-do="check">Compare with the page</button><button class="quiet" data-do="remove">Remove song</button></div><p class="note">Finger numbers are only suggestions.</p>' : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
   const notes = {
@@ -250,7 +356,7 @@ function setup() {
       const share = micShare(session);
       $('#turn', panel).hidden = !(stage.whiteWidth < 17 && innerHeight > innerWidth);
       note.textContent = byMic && share < 0.95 && plan.mode !== 'listen'
-        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes, because it hears one key at a time. ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
+        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes, because it hears one key at a time. ${plan.hands === 'B' ? 'Try one hand at a time.' : ''} ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
     }
   };
   segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
@@ -258,7 +364,7 @@ function setup() {
     segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; prepare(); refresh(); });
     segment($('#level', panel), plan.level, (v) => {
       plan.level = v;
-      plan.hands = v === 'easy' ? 'R' : 'B';
+      plan.hands = v === 'easy' || byMic ? 'R' : 'B';
       $('#hands', panel).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === plan.hands)));
       prepare(); refresh();
     });
@@ -278,6 +384,8 @@ function setup() {
       refresh();
     }
     if (b.dataset.do === 'home') showHome();
+    if (b.dataset.do === 'check') checkNotes(song, () => { prepare(); setup(); });
+    if (b.dataset.do === 'remove') askRemove(song);
     if (b.dataset.do === 'source') soundCheck(setup);
     if (b.dataset.do === 'start') start();
   };
@@ -320,7 +428,7 @@ function pause() {
   if (!running) return;
   stop();
   remember();
-  const panel = openSheet(`<h2>Paused</h2><p>${song.title}, bar ${currentBar() + 1}</p>
+  const panel = openSheet(`<h2>Paused</h2><p>${escape(song.title)}, bar ${currentBar() + 1}</p>
     <div class="field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
     <div class="actions"><button class="main" data-do="go">Carry on</button><button data-do="again">Start over</button><button data-do="setup">Level and hands</button><button data-do="home">Other songs</button></div>`);
   segment($('#speed', panel), plan.speed, (v) => { plan.speed = session.speed = Number(v); });
@@ -462,14 +570,14 @@ input.listen((e) => {
   const step = session.mode === 'wait' ? session.current() : null;
   // Heard badly three times, but each time closest to the right key: do not trap the player.
   if (!sure && step && step.unsure >= 2 && step.notes.some((n) => n.pitch === e.pitch)) { session.completeStep(step, e.pitch, 'unchecked'); return; }
-  session.noteOn(e.pitch, { lag: e.lag, sure, chords: e.chords });
+  session.noteOn(e.pitch, { lag: e.lag, sure, struck: e.struck, chords: e.chords });
 });
 
 function finished(result) {
   stop();
   $('#pause').disabled = true;
   if (plan.mode === 'listen') {
-    const panel = openSheet(`<h2>Your turn</h2><p>Now play ${song.title}. The song waits for you at every key.</p>
+    const panel = openSheet(`<h2>Your turn</h2><p>Now play ${escape(song.title)}. The song waits for you at every key.</p>
       <div class="actions"><button class="main" data-do="try">Try it</button><button data-do="again">Listen again</button><button class="quiet" data-do="home">Other songs</button></div>`);
     panel.onclick = (e) => {
       const what = e.target.closest('[data-do]')?.dataset.do;
@@ -513,8 +621,8 @@ function finished(result) {
     : weak && repeat ? `<button class="main" data-do="repeat">Repeat ${range}</button>${all}`
       : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
         : '<button class="main" data-do="again">Play it again</button>';
-  const cell = (value, label) => `<div><b>${value == null ? '–' : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
-  const scores = percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone hears one note at a time, so notes in chords or over a ringing bass stay unchecked. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
+  const cell = (value, label) => `<div><b>${value == null ? '–' : typeof value === 'string' ? value : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
+  const scores = percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone hears one note at a time, so notes in chords or over a ringing bass stay unchecked. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${partly ? cell(`${result.right} of ${result.judged + result.unchecked}`, 'notes heard right, the others not checked') : cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
     result.mode === 'time' ? cell(result.onTime, 'on time') : ''}${cell(result.heldWell, result.heldWell == null ? 'hold length, not checked' : 'held long enough')}</div>`;
   const panel = openSheet(`<h2>${headline}</h2>
     ${scores}
@@ -576,5 +684,6 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+library.load().then(() => { if (!song) drawHome(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 drawHome();

@@ -117,6 +117,20 @@ export function identify(diff, binHz) {
   return { best: scores[0], next: scores[1], level: max, scores };
 }
 
+// Share of the new sound that sits in a few narrow peaks: high for struck strings,
+// alone or in a chord, low for a clap, a knock or a hiss.
+export function tonality(diff) {
+  const power = Float64Array.from(diff, (v) => v * v), total = power.reduce((s, v) => s + v, 0);
+  if (!total) return 0;
+  let inPeaks = 0;
+  for (let n = 0; n < 12; n++) {
+    let top = 0;
+    for (let i = 1; i < power.length; i++) if (power[i] > power[top]) top = i;
+    for (let i = Math.max(0, top - 4); i <= Math.min(power.length - 1, top + 4); i++) { inPeaks += power[i]; power[i] = 0; }
+  }
+  return inPeaks / total;
+}
+
 export class PitchTracker {
   constructor(sampleRate) {
     this.sampleRate = sampleRate;
@@ -182,11 +196,14 @@ export class PitchTracker {
     }
     this.noise = Math.max(0.0003, Math.min(0.02, 1.3 * Math.min(this.quietest, ...this.quietBlocks)));
 
-    let flux = 0, base = 0;
+    // The hammer's knock shows up high, where a ringing chord has little left.
+    const high = Math.round((1500 * 2 * mag.length) / this.sampleRate);
+    let flux = 0, base = 0, highFlux = 0, highBase = 0;
     if (this.prevFlux) {
       for (let i = 1; i < mag.length; i++) {
-        flux += Math.max(0, mag[i] - this.prevFlux[i]);
-        base += this.prevFlux[i];
+        const more = Math.max(0, mag[i] - this.prevFlux[i]);
+        flux += more; base += this.prevFlux[i];
+        if (i >= high) { highFlux += more; highBase += this.prevFlux[i]; }
       }
     }
     this.prevFlux = mag;
@@ -198,7 +215,8 @@ export class PitchTracker {
 
     const loudEnough = end > this.sampleRate * 0.3 && this.level > Math.max(0.002, this.noise * 2.5);
     const sinceLast = (end - this.lastOnset) / this.sampleRate;
-    if (loudEnough && flux > median * 2.5 + 0.06 * base + 0.002 && sinceLast > 0.085) {
+    const plain = flux > median * 2.5 + 0.06 * base + 0.002, knock = highFlux > highBase * 0.55 + 0.002;
+    if (loudEnough && (plain || knock) && sinceLast > 0.085) {
       // A second attack while one is being analysed: judge the first with what we have.
       this.lastOnset = end;
       const onset = end - HOP;
@@ -250,7 +268,7 @@ export class PitchTracker {
     const { best } = id;
     const info = { midi: best.midi, lag, confidence: best.explained, cents: best.cents };
     this.debug = id;
-    if (best.explained < 0.45 || gained < had * 0.01) return { type: 'unsure', lag };
+    if (best.explained < 0.45 || gained < had * 0.01) return { type: 'unsure', lag, tonal: tonality(diff) };
     // The same key struck again adds little that is new, so its picture is thinner.
     // It still counts when nothing else comes close.
     const clear = best.explained >= 0.68

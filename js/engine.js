@@ -6,14 +6,16 @@
 //         'time'   the song keeps moving and timing is judged
 //         'listen' the app plays everything
 
+import { barStart, barOf } from './songs.js';
+
 const SAME_TIME = 0.02; // beats
 
 export class Session {
   constructor(song, options = {}) {
     const { mode = 'wait', byMic = false, hands = 'R', speed = 1, from = 0, to = song.bars, loop = false, emit = () => {} } = options;
     Object.assign(this, { song, byMic, mode, hands, speed, from, to, loop, emit });
-    this.startBeat = from * song.beatsPerBar;
-    this.endBeat = to * song.beatsPerBar;
+    this.startBeat = barStart(song, from);
+    this.endBeat = barStart(song, to);
     const inRange = song.notes.filter((n) => n.start >= this.startBeat - 1e-6 && n.start < this.endBeat - 1e-6);
     const mine = mode === 'listen' ? [] : inRange.filter((n) => !n.grace && (hands === 'B' || n.hand === hands));
     // Grace notes are shown and welcome, but never required.
@@ -52,7 +54,7 @@ export class Session {
     const s = this.current();
     return s ? s.notes.filter((n) => !s.held.has(n.pitch)) : [];
   }
-  barOf(beat) { return Math.floor((beat + 1e-6) / this.song.beatsPerBar); }
+  barOf(beat) { return barOf(this.song, beat); }
 
   tick(seconds) {
     if (this.finished) return;
@@ -67,8 +69,8 @@ export class Session {
       const beat = Math.floor(this.pos + 1e-6);
       if (beat !== this.lastBeat) {
         this.lastBeat = beat;
-        const since = beat - this.startBeat;
-        this.emit({ type: 'beat', strong: Number.isInteger(since / this.song.beatsPerBar), countIn: this.pos < this.startBeat ? Math.ceil(this.startBeat - this.pos) : 0 });
+        const since = beat - barStart(this.song, Math.max(this.from, this.barOf(beat)));
+        this.emit({ type: 'beat', strong: Math.abs(since % this.song.beatsPerBar) < 0.01, countIn: this.pos < this.startBeat ? Math.ceil(this.startBeat - this.pos) : 0 });
       }
       for (const s of this.steps) {
         if (s.start > this.pos) break;
@@ -140,10 +142,11 @@ export class Session {
   // options.lag: how many seconds ago the key went down.
   // options.sure: false when the listener could not make out the note.
   // options.chords: false when the listener cannot check several keys at once.
-  noteOn(pitch, { lag = 0, sure = true, chords = true } = {}) {
+  // options.struck: false when it may have been a clap or a voice and not a key.
+  noteOn(pitch, { lag = 0, sure = true, chords = true, struck = pitch != null } = {}) {
     if (this.finished || this.mode === 'listen') return null;
     return this.mode === 'wait'
-      ? this.judgeWaiting(pitch, sure, chords)
+      ? this.judgeWaiting(pitch, sure, chords, struck)
       : this.judgeInTime(pitch, lag, sure, chords);
   }
 
@@ -167,12 +170,12 @@ export class Session {
     if (this.mode === 'wait') this.current()?.held.delete(pitch);
   }
 
-  judgeWaiting(pitch, sure, chords) {
+  judgeWaiting(pitch, sure, chords, struck) {
     const step = this.current();
     if (!step) return null;
     const fits = step.notes.some((n) => n.pitch === pitch);
     if (!fits && sure && this.isGrace(pitch, step.start)) return this.say({ type: 'grace', pitch });
-    if (!chords && step.notes.length > 1 && (fits || !sure)) {
+    if (!chords && step.notes.length > 1 && (fits || (!sure && struck))) {
       // One microphone cannot vouch for a whole chord: move on, but do not score it.
       step.unchecked = true;
       return this.completeStep(step, pitch, 'unchecked');
@@ -180,6 +183,12 @@ export class Session {
     if (!fits && sure && this.isOtherHand(pitch, step.start)) return null;
     if (!fits && !chords && this.isMasked(step) && (step.notes.length > 1 || this.isEcho(pitch, step.start))) sure = false;
     if (!sure) {
+      // Under a ringing note the microphone may never be sure. A key was struck, so
+      // move on without scoring it.
+      if (!chords && struck && this.isMasked(step)) {
+        step.unchecked = true;
+        return this.completeStep(step, pitch, 'unchecked');
+      }
       step.unsure++;
       return this.say({ type: 'unsure', pitch, wanted: this.wanted() });
     }
