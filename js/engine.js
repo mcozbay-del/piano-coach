@@ -120,8 +120,12 @@ export class Session {
     }
     return false;
   }
-  isMaskedAt(beat) {
-    return this.steps.some((s) => s.start > beat - 8 && s.start < beat + 0.5 && s.notes.some((n) => n.start + n.dur > beat - 0.3) && this.isMasked(s));
+  // Could this name be an overtone of a key that is still sounding?
+  isEcho(pitch, beat) {
+    const slack = 0.3 * this.beatsPerSecond;
+    const sounding = this.steps.flatMap((s) => (s.start < beat + 0.2 && s.start > beat - 8 ? s.notes : []))
+      .filter((n) => n.start + n.dur > beat - slack).map((n) => n.pitch);
+    return sounding.some((p) => [0, 12, 19, 24, 28, 31, 34, 36].includes(pitch - p));
   }
 
   // An attack was heard that may or may not have been a key. In time, it is
@@ -174,7 +178,7 @@ export class Session {
       return this.completeStep(step, pitch, 'unchecked');
     }
     if (!fits && sure && this.isOtherHand(pitch, step.start)) return null;
-    if (!fits && !chords && this.isMasked(step)) sure = false;
+    if (!fits && !chords && this.isMasked(step) && (step.notes.length > 1 || this.isEcho(pitch, step.start))) sure = false;
     if (!sure) {
       step.unsure++;
       return this.say({ type: 'unsure', pitch, wanted: this.wanted() });
@@ -252,8 +256,8 @@ export class Session {
     if (this.isGrace(pitch, at)) return this.say({ type: 'grace', pitch });
     // Playing around during the count-in is not a mistake.
     if (at < this.startBeat - 0.5 || this.isOtherHand(pitch, at)) return null;
-    if (!chords && this.isMaskedAt(at)) return this.say({ type: 'unsure', pitch, wanted: [] });
     const near = this.steps.reduce((a, s) => (!a || Math.abs(s.start - at) < Math.abs(a.start - at) ? s : a), null);
+    if (!chords && near && this.isMasked(near) && this.isEcho(pitch, at)) return this.say({ type: 'unsure', pitch, wanted: [] });
     const wanted = near ? near.notes : [];
     this.wrongs.push({ pitch, bar: Math.max(this.from, Math.min(this.to - 1, this.barOf(at))), wanted: wanted[0]?.pitch });
     return this.say({ type: 'wrong', pitch, wanted });
@@ -307,6 +311,7 @@ export class Session {
     const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
     return {
       mode: this.mode, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
+      checked: judged + unchecked ? judged / (judged + unchecked) : 0,
       accuracy: outOf && enough ? right / outOf : null, hard,
       // Three separate answers. null means it was not checked.
       onTime: this.mode === 'time' && right && enough ? 1 - (early + late) / right : null,
@@ -316,6 +321,12 @@ export class Session {
 }
 
 export const GOOD = 0.9;
+
+// How much of a session one microphone can vouch for, from 0 to 1.
+export function micShare(session) {
+  const all = session.steps.reduce((t, s) => t + s.notes.length, 0);
+  return all ? session.steps.filter((s) => s.notes.length === 1).length / all : 1;
+}
 
 // What to work on: 'keys', 'time' or 'hold', whichever is weakest, or null when all are good.
 export function weakest(result) {

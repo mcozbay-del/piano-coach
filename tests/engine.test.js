@@ -172,3 +172,11 @@ test('names follow the way the song is written', () => {
   assert.equal(at('elise', 75), 'D♯');
   assert.equal(at('minuet', 66), 'F♯');
 });
+test('by microphone, a clear wrong key over a ringing bass is wrong, its overtone is not', () => {
+  const song = atLevel(songById('gnossienne'), 'medium');
+  const { s } = make(song, { mode: 'wait', hands: 'B', byMic: true });
+  assert.equal(s.noteOn(41, { chords: false }).type, 'right');
+  assert.equal(s.noteOn(73, { chords: false }).type, 'wrong');
+  assert.equal(s.noteOn(41 + 12, { chords: false }).type, 'unsure');
+  assert.equal(s.noteOn(72, { chords: false }).type, 'right');
+});

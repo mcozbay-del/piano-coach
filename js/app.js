@@ -1,5 +1,5 @@
 import { SONGS, songById, atLevel, noteName, isBlack } from './songs.js';
-import { Session, barsToRepeat, weakest } from './engine.js';
+import { Session, barsToRepeat, weakest, micShare } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
 import { Stage } from './stage.js';
@@ -247,9 +247,10 @@ function setup() {
     const note = $('#hands-note', panel);
     if (note) {
       $('#level-note', panel).textContent = LEVELS[plan.level];
-      const together = session.steps.some((x) => x.notes.length > 1);
+      const share = micShare(session);
       $('#turn', panel).hidden = !(stage.whiteWidth < 17 && innerHeight > innerWidth);
-      note.textContent = byMic && together && plan.mode !== 'listen' ? 'The microphone checks single notes. Where keys go down together I follow you, but leave them out of the score.' : '';
+      note.textContent = byMic && share < 0.95 && plan.mode !== 'listen'
+        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes, because it hears one key at a time. ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
     }
   };
   segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
@@ -491,7 +492,8 @@ function finished(result) {
   if (result.late) facts.push(plural(result.late, 'note late', 'notes late'));
   if (result.short) facts.push(plural(result.short, 'note let go too soon', 'notes let go too soon'));
   if (result.unchecked) facts.push(`${plural(result.unchecked, 'note', 'notes')} I could not check, left out of the score`);
-  const next = nextStep(result, whole);
+  const partly = result.checked < 0.9;
+  const next = partly ? null : nextStep(result, whole);
   const range = repeat && (repeat.to - repeat.from === 1 ? `bar ${repeat.from + 1}` : `bars ${repeat.from + 1} to ${repeat.to}`);
   const map = Array.from({ length: plan.to - plan.from }, (_, i) => {
     const h = result.hard.find((x) => x.bar === plan.from + i);
@@ -501,9 +503,10 @@ function finished(result) {
   const weak = weakest(result);
   const keysFine = percent === 100 ? 'All the right keys' : 'Mostly the right keys';
   const headline = percent == null ? 'You got to the end'
+    : partly && !weak && !result.hard.length ? `${result.judged} of ${result.judged + result.unchecked} notes checked, all right`
     : weak === 'time' ? `${keysFine}. Now on the beat`
       : weak === 'hold' ? `${keysFine}. Now hold them longer`
-        : percent === 100 ? 'Every note right' : percent >= 85 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
+        : percent === 100 && !partly ? 'Every note right' : percent >= 85 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
   const slower = weak === 'time' && plan.speed > 0.5 ? { label: 'Again, slower', plan: { speed: plan.speed > 0.85 ? 0.85 : plan.speed > 0.7 ? 0.7 : 0.5 } } : null;
   const all = '<button data-do="again">Play it all again</button>';
   const main = slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
