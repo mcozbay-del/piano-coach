@@ -14,7 +14,7 @@ const COMPOSERS = [
   ['mozart', 'wolfgang amadeus'], ['vivaldi', 'viavaldi'], ['scriabin', 'skriabin'], ['rimsky korsakov', 'nikolai rimski'], ['debussy', 'debusi'], ['liszt', 'list'],
 ];
 // Words that say nothing about which song it is.
-const EMPTY = new Set(['the', 'a', 'an', 'of', 'in', 'on', 'for', 'and', 'by', 'op', 'no', 'song', 'piano', 'sheet', 'music', 'notes', 'nota', 'notasi', 'notalari', 'piyano', 'sarkisi', 'sarki', 've', 'icin']);
+const EMPTY = new Set(['the', 'a', 'an', 'of', 'in', 'on', 'for', 'and', 'by', 'op', 'no', 'song', 'piano', 'sheet', 'music', 'notes', 'nota', 'notasi', 'notalari', 'piyano', 'sarkisi', 'sarki', 'sarkilari', 'sarkilar', 'songs', 'muzik', 'muzikleri', 'parcalari', 'eserleri', 'pieces', 've', 'icin']);
 
 // Typing mistakes between two words, counted up to a limit. Two swapped letters count as one.
 function mistakes(a, b, most) {
@@ -39,14 +39,15 @@ function wordScore(word, target) {
   const allowed = word.length >= 8 ? 2 : word.length >= 4 ? 1 : 0;
   if (!allowed || word[0] !== target[0] && word.length < 6) return 0;
   // The end may still be missing while somebody types.
-  const wrong = Math.min(mistakes(word, target, allowed), target.length > word.length ? mistakes(word, target.slice(0, word.length), allowed) + 0.3 : 9);
+  const wrong = Math.min(mistakes(word, target, allowed), ...[0, 1].map((more) => (target.length > word.length + more ? mistakes(word, target.slice(0, word.length + more), allowed) + 0.3 : 9)));
   return wrong <= allowed + 0.3 ? 0.55 - wrong * 0.1 : 0;
 }
 
 export function prepare(entry) {
   const by = fold(entry.by || ''), more = COMPOSERS.filter(([name]) => by.includes(name)).map(([, v]) => v).join(' ');
   const title = fold(entry.title), also = fold(entry.also || '');
-  return { entry, joined: `${title} ${also}`.replaceAll(' ', ''), parts: [[title.split(' '), 1], [also.split(' '), 0.92], [`${by} ${more}`.split(' '), 0.7]] };
+  const kind = entry.christmas || entry.group === 'Christmas songs' ? 'christmas xmas noel yilbasi weihnachten navidad' : '';
+  return { entry, joined: `${title} ${also}`.replaceAll(' ', ''), parts: [[title.split(' '), 1], [also.split(' '), 0.92], [`${by} ${more}`.split(' '), 0.7], [kind.split(' '), 0.5]] };
 }
 
 // The best matches first. Every word has to be found somewhere.
@@ -64,7 +65,7 @@ export function search(prepared, query) {
     }
     let score = missing ? 0 : sum / use.length;
     if (joined.length >= 4 && p.joined.includes(joined)) score = Math.max(score, 0.8);
-    if (score > 0.25) found.push({ entry: p.entry, score: score - p.parts[0][0].length * 0.004 });
+    if (score > 0.25) found.push({ entry: p.entry, score: score - p.parts[0][0].length * 0.004 + (p.entry.known || p.entry.group ? 0.05 : 0) });
   }
   return found.sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title)).map((f) => f.entry);
 }

@@ -131,6 +131,35 @@ export function tonality(diff) {
   return inPeaks / total;
 }
 
+// A struck string keeps its pitch and fades evenly. A voice slides and swells.
+// Compares the first and the second half of a sound of n samples.
+export function isSteady(sound, sampleRate) {
+  const n = sound.length >> 1, size = 2 ** Math.ceil(Math.log2(n * 3)), binHz = sampleRate / size;
+  const early = spectrum(sound, 0, n, size), late = spectrum(sound, n, n, size);
+  const lo = Math.ceil(70 / binHz), hi = Math.floor(2500 / binHz);
+  const top = early.subarray(lo, hi).reduce((a, b) => Math.max(a, b), 0);
+  const exact = (mag, i) => {
+    const [a, b, c] = [mag[i - 1], mag[i], mag[i + 1]].map((v) => Math.log(v + 1e-12)), bend = a - 2 * b + c;
+    return i + (bend ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / bend)) : 0);
+  };
+  let slide = 0, kept = 0, weight = 0;
+  for (let i = lo; i < hi; i++) {
+    const m = early[i];
+    if (m < top * 0.15 || m < early[i - 1] || m <= early[i + 1]) continue;
+    const reach = Math.max(2, Math.round(i * 0.06));
+    let at = i;
+    for (let k = i - reach; k <= i + reach; k++) if (late[k] > late[at]) at = k;
+    slide += m * Math.abs(exact(late, at) - exact(early, i)) * binHz;
+    kept += Math.min(m, late[at]);
+    weight += m;
+  }
+  if (!weight) return false;
+  const energy = (from, to) => { let s = 1e-12; for (let i = from; i < to; i++) s += sound[i] ** 2; return s / (to - from); };
+  const swell = Math.log2(energy(n, 2 * n) / energy(n >> 3, n));
+  return slide / weight < SLIDE && kept / weight > KEPT && swell > FADE && swell < SWELL;
+}
+const SLIDE = 17, KEPT = 0.55, FADE = -1.8, SWELL = 1.3; // Hz, share, and two powers of two
+
 export class PitchTracker {
   constructor(sampleRate) {
     this.sampleRate = sampleRate;
@@ -149,6 +178,7 @@ export class PitchTracker {
     this.quietBlocks = [];
     this.quietest = Infinity;
     this.blockCount = 0;
+    this.voices = [];     // were the last attacks more like a voice than like a string?
   }
 
   // Copies samples [from, from + length) out of the ring.
@@ -162,9 +192,10 @@ export class PitchTracker {
   }
 
   // Feed any amount of audio. Returns the events that became clear:
-  // { type: 'note', midi, lag } or { type: 'unsure', midi?, lag }
+  // { type: 'note', midi, lag, voice } or { type: 'unsure', midi?, lag, voice }
   // or { type: 'bump', lag } for an attack that may not be a note at all,
-  // where lag is how many seconds ago the attack happened.
+  // where lag is how many seconds ago the attack happened, and voice is true
+  // when somebody seems to be talking.
   push(samples) {
     const events = [];
     for (let i = 0; i < samples.length; i += HOP) {
@@ -176,9 +207,21 @@ export class PitchTracker {
         this.detectAttack(this.analysed);
       }
       const e = this.resolve();
-      if (e) events.push(e);
+      if (e) {
+        if (e.type !== 'bump') e.voice = this.isVoice(e.lag);
+        events.push(e);
+      }
     }
     return events;
+  }
+
+  // One odd attack proves little, but two among the last four do.
+  isVoice(lag) {
+    const onset = Math.round(this.count - lag * this.sampleRate), length = Math.min(this.shortWin, this.lastOnset - HOP > onset ? this.lastOnset - HOP - onset : Infinity, this.count - onset);
+    const odd = length >= this.shortWin * 0.7 ? !isSteady(this.slice(onset, length), this.sampleRate) : null;
+    if (odd !== null) this.voices.push({ odd, at: onset });
+    this.voices = this.voices.filter((v) => onset - v.at < this.sampleRate * 4).slice(-4);
+    return this.voices.filter((v) => v.odd).length >= 2;
   }
 
   detectAttack(end) {

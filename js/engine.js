@@ -142,7 +142,8 @@ export class Session {
   // options.lag: how many seconds ago the key went down.
   // options.sure: false when the listener could not make out the note.
   // options.chords: false when the listener cannot check several keys at once.
-  // options.struck: false when it may have been a clap or a voice and not a key.
+  // options.struck: false when it may have been a clap or a voice and not a key. Then only
+  // the right key on its own counts.
   noteOn(pitch, { lag = 0, sure = true, chords = true, struck = pitch != null } = {}) {
     if (this.finished || this.mode === 'listen') return null;
     return this.mode === 'wait'
@@ -182,13 +183,14 @@ export class Session {
       const since = this.clock - before.doneAt, soon = since < (sure ? 0.35 : 0.1);
       if (soon || (sure && (before.notes.some((n) => n.pitch === pitch) || this.isGrace(pitch, before.start)))) return null;
     }
-    if (!chords && step.notes.length > 1 && (fits || (!sure && struck))) {
+    if (!chords && step.notes.length > 1 && struck && (fits || !sure)) {
       // One microphone cannot vouch for a whole chord: move on, but do not score it.
       step.unchecked = true;
       return this.completeStep(step, pitch, 'unchecked');
     }
     if (!fits && sure && this.isOtherHand(pitch, step.start)) return null;
     if (!fits && !chords && this.isMasked(step) && (step.notes.length > 1 || this.isEcho(pitch, step.start))) sure = false;
+    if (!chords && !struck && (!fits || step.notes.length > 1)) sure = false;
     if (!sure) {
       // Under a ringing note the microphone may never be sure. A key was struck, so
       // move on without scoring it.

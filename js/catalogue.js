@@ -9,7 +9,7 @@ export const catalogue = {
   entries: [], loaded: new Map(),
   async load() {
     const rows = await (await fetch(new URL('index.json', HOME))).json();
-    this.entries = rows.map(([id, title, by, also, level, bars, left, tags = '']) => ({ id: PREFIX + id, title, by, also, level, bars, left: Boolean(left), christmas: tags.includes('x') }));
+    this.entries = rows.map(([id, title, by, also, level, bars, left, tags = '']) => ({ id: PREFIX + id, title, by, also, level, bars, left: Boolean(left), christmas: tags.includes('x'), known: tags.includes('k') }));
   },
   entry(id) { return this.entries.find((e) => e.id === id); },
   find(id) { return this.loaded.get(id); },

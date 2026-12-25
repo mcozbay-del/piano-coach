@@ -12,6 +12,8 @@ const COMPOSERS = {
 };
 const BURGMULLER = { 'La Candeur': '1', "l'Arabesque": '2', 'La Pastorale': '3', 'La Petite Réunion': '4', Innocence: '5', Progrès: '6', 'Le Courant Limpide': '7', 'La Gracieuse': '8', 'La Chasse': '9', 'Tendre Fleur': '10', 'La Bergeronnette': '11', "L'Adieu": '12', Consolation: '13', 'La Styrienne': '14', Ballade: '15', 'Douce Plainte': '16', 'La Babillarde': '17', Inquiétude: '18' };
 const LICENCES = { 'CC0-1.0': 'CC0', 'CC-BY-4.0': 'CC BY 4.0', 'CC-BY-SA-4.0': 'CC BY-SA 4.0', 'cc-zero': 'CC0', publicdomain: 'Public domain' };
+// What a player most likely means by a composer's name. These come first.
+const KNOWN = /^(gnossienne|gymnop|für elise|moonlight sonata, 1st|ode to joy|pathétique sonata, 2nd|clair de lune|nocturne,? .*op\. ?9,? no\. ?2|prelude, op\. 28 no\. (4|7|15)|waltz.*(op\. 64|a minor)|funeral march|fantaisie-impromptu|prelude in c major, bwv 846|minuet in g|invention.*(no\. )?1\b|air on the|jesu, joy|turkish march|sonata facile|canon in d|the entertainer|maple leaf|swan lake|dance of the sugar|in the hall of|morning mood|träumerei|the happy farmer|la candeur|l'arabesque|arabesque no\. 1|liebestraum|la campanella|spring|the blue danube|lullaby|ave maria|sarabande|the wild horseman|old french song|solace)/i;
 const CHRISTMAS = /jingle|deck the hall|we wish you|holy night|christmas tree|\bmanger|three kings|\bcarol\b|silent night|joy to the world|first noel|herald angel|come, all ye|what child|greensleeves|god rest|wenceslas|bethlehem|angels we have|angels from the realms|holly and the ivy|days of christmas|midnight clear|emmanuel|royal david|bleak midwinter|lo, how a rose|christians sing|heaven above to earth|kontakion|knecht ruprecht|good christian/i;
 const slug = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[łŁ]/g, 'l').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -87,17 +89,54 @@ for (const s of json(`${mutopia}/mut.json`)) {
 }
 
 const scores = new Map(json(`${pdmx}/cand.json`).map((x) => [path.basename(x.path, '.json'), x]));
+// PDMX's own conversion sometimes writes a bar's first voice and then its second, as if one followed the other.
+// When the bars are exactly twice as long as they should be, the voices can be put back together.
+function unfold(notes, starts, time) {
+  const end = Math.max(...notes.map((n) => n.start + n.dur)), all = [...starts, end], lengths = all.slice(1).map((s, i) => s - all[i]);
+  if (starts.length < 4 || lengths.some((l) => l > 2 * time + 0.01) || lengths.filter((l) => Math.abs(l - 2 * time) < 0.01).length < lengths.length * 0.75) return;
+  const half = lengths.map((l, i) => (i === lengths.length - 1 && l > time ? time : l / 2)), fresh = half.map((_, i) => r3(half.slice(0, i).reduce((a, b) => a + b, 0)));
+  for (const n of notes) {
+    const bar = starts.findLastIndex((s) => s <= n.start + 0.01), at = n.start - starts[bar], low = at >= half[bar] - 0.01;
+    n.start = fresh[bar] + at - (low ? half[bar] : 0);
+  }
+  starts.splice(0, starts.length, ...fresh);
+}
+
+// hands.txt corrects the guess: "key from-to pitch" gives everything below that pitch to the left hand.
+const cuts = picks('hands.txt').map(({ key }) => key.split(' '));
+function shareHands(key, notes, starts) {
+  // Two voices on one key are one key press.
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const twin = notes.find((n, k) => k < i && !n.grace && !notes[i].grace && n.pitch === notes[i].pitch && Math.abs(n.start - notes[i].start) < 0.02);
+    if (twin) { twin.dur = Math.max(twin.dur, notes[i].dur); twin.both = true; notes.splice(i, 1); }
+  }
+  splitHands(notes);
+  for (const [, bars, pitch] of cuts.filter(([k]) => k === key)) {
+    const [from, to] = bars.split('-').map(Number);
+    for (const n of notes) {
+      const bar = starts.findLastIndex((s) => s <= n.start + 0.01) + 1;
+      // A key both voices share, or a note alone before the left hand has come in, belongs to the tune.
+      if (bar >= from && bar <= to) n.hand = n.pitch < Number(pitch) && !n.both && n.start >= (from === 1 ? opening(notes, Number(pitch)) : 0) ? 'L' : 'R';
+    }
+  }
+}
+// Where the accompaniment starts: the first note well below the cut.
+const opening = (notes, pitch) => Math.min(...notes.filter((n) => n.pitch < pitch - 3).map((n) => n.start));
+
 const r3 = (v) => Math.round(v * 1000) / 1000;
 for (const pick of picks('pdmx.txt')) {
   if (songs.some((s) => s.title === pick.title && s.by === pick.by)) continue; // Mutopia's has the real hands
   const [, x] = [...scores].find(([h]) => h.startsWith(pick.key)), j = json(`${pdmx}/x/PDMX/${x.path}`), q = j.resolution;
   const info = json(`${pdmx}/x/PDMX/${x.meta}`).data.score;
   const notes = j.tracks.flatMap((t) => t.notes).map((n) => ({ pitch: n.pitch, start: n.time / q, dur: n.duration / q, written: n.pitch_str, grace: n.is_grace }));
-  splitHands(notes);
-  const signs = j.time_signatures, beats = !signs.length ? null : (signs.length > 1 && signs[1].time < j.song_length / 4 ? signs[1] : signs[0]);
+  let signs = j.time_signatures;
+  const beats = !signs.length ? null : (signs.length > 1 && signs[1].time < j.song_length / 4 ? signs[1] : signs[0]);
   const end = Math.max(...notes.map((n) => n.start + n.dur)), starts = [...new Set(j.barlines.map((b) => r3(b.time / q)))].sort((a, b) => a - b).filter((b) => b < end - 0.01);
   const time = beats ? (beats.numerator * 4) / beats.denominator : 4;
-  starts.push(r3(Math.max(end, starts.at(-1) + (starts.length > 1 ? Math.min(time, end - starts.at(-1)) : time))));
+  unfold(notes, starts, time);
+  shareHands(pick.key, notes, starts);
+  const last = Math.max(...notes.map((n) => n.start + n.dur));
+  starts.push(r3(Math.max(last, starts.at(-1) + (starts.length > 1 ? Math.min(time, last - starts.at(-1)) : time))));
   const tempo = j.tempos[0], given = tempo && (tempo.qpm !== 120 || tempo.text);
   // PDMX's own conversion garbles some bars with several voices; their length then no longer fits the time signature.
   const wrong = starts.slice(1, -1).filter((s, i) => { const sign = signs.findLast((t) => t.time / q <= starts[i] + 0.01) || signs[0], want = sign ? (sign.numerator * 4) / sign.denominator : 4; return s - starts[i] > want + 0.02 || (i > 0 && s - starts[i] < want - 0.02); }).length;
@@ -119,7 +158,8 @@ for (const s of songs) {
   fs.writeFileSync(`${out}/${s.id}.json`, text);
   size += text.length;
 }
-const index = songs.map((s) => [s.id, s.title, s.by, s.also, s.level, s.bars, s.left ? 1 : 0, ...(CHRISTMAS.test(`${s.title} ${s.also}`) ? ['x'] : [])]);
+const index = songs.map((s) => [s.id, s.title, s.by, s.also, s.level, s.bars, s.left ? 1 : 0, tags(s)].filter((v, i) => i < 7 || v));
+function tags(s) { return (CHRISTMAS.test(`${s.title} ${s.also}`) ? 'x' : '') + (KNOWN.test(s.title) ? 'k' : ''); }
 fs.writeFileSync(`${out}/index.json`, `[\n${index.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
 fs.writeFileSync('/tmp/cat-report.txt', songs.map((s) => `${s.key.padEnd(12)} ${s.piece.hard.toFixed(2)} L${s.level} ${String(s.piece.bpm).padStart(3)}${s.piece.guessed ? '?' : ' '} beats ${s.piece.beats} bars ${s.bars} n ${s.piece.notes.length} odd ${s.odd.toFixed(2)} ${s.piece.repeats ? 'rep' : ''} | ${s.title} | ${s.by} | ${s.credit.licence}`).join('\n'));
 console.log(`${songs.length} pieces, ${(size / 1e6).toFixed(1)} MB. Left out ${refused.length}:\n${refused.join('\n')}`);

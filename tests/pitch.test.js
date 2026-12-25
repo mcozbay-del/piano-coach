@@ -65,3 +65,17 @@ test('never praises a wrong key', () => {
     assert.ok(!named(got).includes(wanted), `heard ${wanted} in ${wrong}`);
   }
 });
+
+test('knows talking from playing', () => {
+  // Vowels: a buzz whose pitch slides and swells, broken by short gaps.
+  const talk = new Float32Array(RATE * 6);
+  let phase = 0;
+  for (let i = 0; i < talk.length; i++) {
+    const t = i / RATE, syllable = Math.floor(t / 0.25), at = (t % 0.25) / 0.25;
+    phase += (2 * Math.PI * (130 + 25 * Math.sin(syllable * 2.3) + 45 * at)) / RATE;
+    for (let h = 1; h <= 12; h++) talk[i] += (0.12 / h ** 0.8) * Math.sin(Math.PI * at) ** 2 * Math.sin(h * phase);
+  }
+  const voices = listen(talk).filter((e) => e.type !== 'bump');
+  assert.ok(voices.length > 5 && voices.slice(2).filter((e) => e.voice).length >= (voices.length - 2) * 0.8, `${voices.map((e) => Number(e.voice))}`);
+  assert.ok(listen(render(line([60, 64, 67, 72, 71, 67, 65, 62, 60], 0.5, 0.45))).every((e) => !e.voice));
+});

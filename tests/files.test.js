@@ -6,11 +6,11 @@ import { splitHands } from '../js/score/hands.js';
 import { toSong as ownSong } from '../js/score/song.js';
 import { prepare, search } from '../js/search.js';
 import { toSong } from '../js/catalogue.js';
-import { atLevel, barOf } from '../js/songs.js';
+import { SONGS, atLevel, barOf } from '../js/songs.js';
 
 const rows = JSON.parse(fs.readFileSync(new URL('../library/index.json', import.meta.url)));
 const piece = (id) => JSON.parse(fs.readFileSync(new URL(`../library/${id}.json`, import.meta.url)));
-const index = rows.map(([id, title, by, also]) => prepare({ id, title, by, also }));
+const index = [...SONGS, ...rows.map(([id, title, by, also, , , , tags = '']) => ({ id, title, by, also, christmas: tags.includes('x'), known: tags.includes('k') }))].map(prepare);
 const first = (q) => search(index, q)[0]?.title;
 
 test('search forgives accents, Turkish letters and typing mistakes', () => {
@@ -22,6 +22,11 @@ test('search forgives accents, Turkish letters and typing mistakes', () => {
   ]) assert.equal(first(q), title, q);
   assert.match(search(index, 'şopen noktürn')[0].by, /Chopin/);
   assert.match(search(index, 'çaykovski')[0].by, /Tchaikovsky/);
+});
+test('search knows Christmas, and puts the best known pieces of a composer first', () => {
+  for (const q of ['noel şarkıları', 'yılbaşı', 'yılbaşı şarkısı', 'christmas songs', 'christmas']) assert.ok(search(index, q).length > 40, q);
+  assert.ok(search(index, 'satie').slice(0, 6).every((e) => /^G/.test(e.title)));
+  assert.deepEqual(['gnosien', 'kutsal gece', '9. senfoni', 'cingıl bels', 'auld lang syne'].map(first), ['Gnossienne No. 1', 'O Holy Night (full accompaniment)', 'Ode to Joy', 'Jingle Bells', 'Auld Lang Syne']);
 });
 test('search does not offer something else for a song it does not have', () => {
   for (const q of ['despacito', 'let it be beatles', 'river flows in you', 'imagine john lennon', 'interstellar']) assert.deepEqual(search(index, q).map((e) => e.title), [], q);

@@ -81,13 +81,13 @@ const deckLeft = 'C3+E3+G3/4 | C3+E3+G3 | G2+D3/2 C3+E3 | G2+D3/2 C3+E3';
 
 const source = [
   {
-    id: 'gnossienne', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', bpm: 72, beats: 4, free: true, start: 'easy',
+    id: 'gnossienne', also: 'Gnosyen', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', bpm: 72, beats: 4, free: true, start: 'easy',
     about: 'Slow and free. Four short themes that keep coming back.',
     credit: 'Notes follow the Mutopia Project edition by Knute Snortum (CC BY-SA 4.0), after Salabert, 1913.',
     right: gnossienneRight, left: gnossienneLeft,
   },
   {
-    id: 'wewish', group: 'Christmas songs', title: 'We Wish You a Merry Christmas', by: 'Traditional', bpm: 126, beats: 3,
+    id: 'wewish', also: 'Mutlu Noeller, Yılbaşı şarkısı', group: 'Christmas songs', title: 'We Wish You a Merry Christmas', by: 'Traditional', bpm: 126, beats: 3,
     about: 'A lively waltz, with bass and chord in the left hand.',
     right: 'r/2 D4~1/1 | G4~4/1 G4~4/.5 A4~5 G4~4 F#4~3 | E4~2/1 E4 E4 | A4~4/1 A4/.5 B4~5 A4~4 G4~3 | F#4~2/1 D4~1 D4 |'
       + 'B4~4/1 B4/.5 C5~5 B4~4 A4~3 | G4~2/1 E4~1 D4~1/.5 D4 | E4~2/1 A4~5 F#4~3 | G4~4/2 D4~1/1 |'
@@ -95,7 +95,7 @@ const source = [
     left: `r/3 | ${[...'GCADBexGGDADGGxg'].map((c) => waltz[c]).join(' | ')}`,
   },
   {
-    id: 'deck', group: 'Christmas songs', title: 'Deck the Halls', by: 'Traditional', bpm: 112, beats: 4,
+    id: 'deck', also: 'Fa la la', group: 'Christmas songs', title: 'Deck the Halls', by: 'Traditional', bpm: 112, beats: 4,
     about: 'Mostly steps up and down the scale.',
     right: `${deck} | ${deck} | D4~2/1.5 E4~3/.5 F4~4/1 D4~2 | E4~3/1.5 F4~4/.5 G4~5/1 D4~1 | E4~1/.5 F#4~2 G4~3/1 A4~1/.5 B4~2 C5~3/1 | B4~3/1 A4~2 G4~1/2 |`
       + 'G4~5/1.5 F4~4/.5 E4~3/1 D4~2 | C4~1/1 D4~2 E4~3 C4~1 | A4~5/.5 A4 A4 A4 G4~4/1.5 F4~3/.5 | E4~3/1 D4~2 C4~1/2',
@@ -107,28 +107,28 @@ const source = [
     right: 'C4~1/1 D4~2 E4~3 F4~4 | G4~5/2 G4/2 | G4~5/1 F4~4 E4~3 D4~2 | C4~1/2 C4/2 | C4~1/1 E4~3 D4~2 F4~4 | E4~3 G4~5 E4~3/2 | G4~5/1 E4~3 D4~2 D4 | C4~1/4',
   },
   {
-    id: 'ode', group: 'Easy tunes', title: 'Ode to Joy', by: 'Beethoven', bpm: 92, beats: 4,
+    id: 'ode', also: 'Symphony No. 9, 9. Senfoni, Dokuzuncu senfoni, Neşeye övgü, Ode an die Freude', group: 'Easy tunes', title: 'Ode to Joy', by: 'Beethoven', bpm: 92, beats: 4,
     about: 'The whole tune sits under five fingers.',
     right: 'E4~3/1 E4 F4~4 G4~5 | G4 F4~4 E4~3 D4~2 | C4~1 C4 D4~2 E4~3 | E4/1.5 D4~2/.5 D4/2 |'
       + 'E4~3/1 E4 F4~4 G4~5 | G4 F4~4 E4~3 D4~2 | C4~1 C4 D4~2 E4~3 | D4~2/1.5 C4~1/.5 C4/2',
     left: 'C3~5/4 | G3~1 | C3~5 | G3~1 | C3~5 | G3~1 | C3~5 | G3~1/2 C3~5',
   },
   {
-    id: 'twinkle', group: 'Easy tunes', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 88, beats: 4,
+    id: 'twinkle', also: 'Ah vous dirai-je maman, Daha dün annemizin', group: 'Easy tunes', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 88, beats: 4,
     about: 'Repeated notes and one stretch to the A.',
     right: `${twinkleA} | ${twinkleB} | ${twinkleB} | ${twinkleA}`,
     left: 'C3~5/4 | F3~2/2 C3~5 | F3~2 C3~5 | G3~1 C3~5 | C3~5 F3~2 | C3~5 G3~1 | C3~5 F3~2 | C3~5 G3~1 |'
       + 'C3~5/4 | F3~2/2 C3~5 | F3~2 C3~5 | G3~1 C3~5',
   },
   {
-    id: 'jingle', group: 'Christmas songs', title: 'Jingle Bells', by: 'J. L. Pierpont', bpm: 108, beats: 4,
+    id: 'jingle', also: 'One Horse Open Sleigh, Zil sesleri, Cıngıl bels', group: 'Christmas songs', title: 'Jingle Bells', by: 'J. L. Pierpont', bpm: 108, beats: 4,
     about: 'The chorus. Simple chords for the left hand.',
     right: `${jingle} E4~3/1 D4~2 D4 E4~3 | D4~2/2 G4~5 | ${jingle} G4~5/1 G4 F4~4 D4~2 | C4~1/4`,
     left: 'C3+E3+G3/4 | C3+E3+G3 | C3+E3+G3 | C3+E3+G3 | C3+F3+A3 | C3+E3+G3 | D3+F#3+A3 | G3+B3 |'
       + 'C3+E3+G3 | C3+E3+G3 | C3+E3+G3 | C3+E3+G3 | C3+F3+A3 | C3+E3+G3 | G3+B3 | C3+E3+G3',
   },
   {
-    id: 'silent', group: 'Christmas songs', title: 'Silent Night', by: 'F. X. Gruber', bpm: 84, beats: 3,
+    id: 'silent', also: 'Stille Nacht, Sessiz Gece, Douce nuit', group: 'Christmas songs', title: 'Silent Night', by: 'F. X. Gruber', bpm: 84, beats: 3,
     about: 'Slow and singing, with wider reaches.',
     right: `${silentC} | ${silentC} | D5~5/2 D5/1 | B4~3/3 | C5~4/2 C5/1 | G4~1/3 |`
       + `A4~2/2 A4/1 | C5~4/1.5 B4~3/.5 A4~2/1 | ${silentC} | A4~2/2 A4/1 | C5~4/1.5 B4~3/.5 A4~2/1 | ${silentC} |`
@@ -137,7 +137,7 @@ const source = [
       + 'G2~5 | G3~1 | C3~5 | C3 | C3~5 | G2~5 | C3~2 | C3~2',
   },
   {
-    id: 'minuet', group: 'Piano pieces', title: 'Minuet in G', by: 'C. Petzold', bpm: 104, beats: 3,
+    id: 'minuet', also: 'Menuet, Bach', group: 'Piano pieces', title: 'Minuet in G', by: 'C. Petzold', bpm: 104, beats: 3,
     about: 'Both hands have a melody. First half of the piece.',
     right: 'D5~5/1 G4~1/.5 A4~2 B4~3 C5~4 | D5~5/1 G4~1 G4 | E5~3/1 C5~1/.5 D5~2 E5~3 F#5~4 | G5~5/1 G4~1 G4 |'
       + 'C5~4/1 D5~5/.5 C5~4 B4~3 A4~2 | B4~3/1 C5~4/.5 B4~3 A4~2 G4~1 | F#4~2/1 G4~1/.5 A4~2 B4~3 G4~1 | A4~2/3 |'
@@ -147,7 +147,7 @@ const source = [
       + 'B3~2/2 A3~3/1 | G3~4 B3~2 G3~4 | C4~1/3 | B3~2/1 C4~1/.5 B3~2 A3~3 G3~4 | A3~2/2 F#3~4/1 | G3~3/2 B3~1/1 | C4~1 D4~1 D3~5 | G3~2/2 G2~5/1',
   },
   {
-    id: 'elise', level: 2, group: 'Piano pieces', title: 'Für Elise', by: 'Beethoven', bpm: 60, beats: 1.5,
+    id: 'elise', also: 'Fur Elise, Bagatelle', level: 2, group: 'Piano pieces', title: 'Für Elise', by: 'Beethoven', bpm: 60, beats: 1.5,
     about: 'The famous opening, passed between the hands.',
     right: 'r/1 E5~5/.25 D#5~4 | E5~5 D#5~4 E5~5 B4~2 D5~4 C5~3 | A4~1/.5 r/.25 C4~1 E4~2 A4~5 | B4~5/.5 r/.25 E4~1 G#4~2 B4~4 |'
       + 'C5~5/.5 r/.25 E4~1 E5~5 D#5~4 | E5~5 D#5~4 E5~5 B4~2 D5~4 C5~3 | A4~1/.5 r/.25 C4~1 E4~2 A4~5 | B4~5/.5 r/.25 E4~2 C5~5 B4~4 | A4~3/1.5',
@@ -155,7 +155,7 @@ const source = [
       + 'A2~5/.25 E3~2 A3~1 r/.75 | E2~5/.25 E3~2 G#3~1 r/.75 | A2~5/.25 E3~2 A3~1 r/.75',
   },
   {
-    id: 'prelude', level: 2, group: 'Piano pieces', title: 'Prelude in C, opening', by: 'J. S. Bach', bpm: 60, beats: 4,
+    id: 'prelude', also: 'Prelüd, Well-Tempered Clavier, BWV 846', level: 2, group: 'Piano pieces', title: 'Prelude in C, opening', by: 'J. S. Bach', bpm: 60, beats: 4,
     about: 'One broken chord per bar. Learn the shape, then let it flow.',
     right: `${preludeRight} | D4+G4+B4/4`,
     left: `${preludeLeft} | G3~5/4`,

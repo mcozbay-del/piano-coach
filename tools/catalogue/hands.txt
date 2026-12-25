@@ -1,0 +1,3 @@
+# Corrections to guessed hands: key, bars, and the pitch below which the left hand plays.
+QmWjbVXhMRh 1-4 62
+QmSfyjtAAWK 1-16 65

@@ -118,7 +118,7 @@ export class Input {
     for (const e of events) {
       if (e.type === 'bump') { this.send({ type: 'maybe', lag: e.lag + MIC_DELAY }); continue; }
       this.lastHeard = performance.now();
-      this.send({ type: 'on', pitch: e.midi, lag: e.lag + MIC_DELAY, sure: e.type === 'note', struck: e.midi != null || e.tonal > 0.75, chords: false, source: 'mic' });
+      this.send({ type: 'on', pitch: e.midi, lag: e.lag + MIC_DELAY, sure: e.type === 'note', struck: !e.voice && (e.midi != null || e.tonal > 0.75), chords: false, source: 'mic' });
     }
   }
 

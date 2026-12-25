@@ -1,7 +1,8 @@
 # hash | title | composer | other names
 QmYDY8DhnrW|O Christmas Tree|Traditional|O Tannenbaum, Çam ağacı, Oh Christmas Tree|96
 QmcWxcvn8uL|We Three Kings|J. H. Hopkins Jr.|We Three Kings of Orient Are
-QmUNjEGGj6W|O Holy Night (full accompaniment)|Adolphe Adam|Cantique de Noël, Minuit Chrétiens
+QmUNjEGGj6W|O Holy Night (full accompaniment)|Adolphe Adam|Cantique de Noël, Minuit Chrétiens, Kutsal gece
+QmbVdgkLoTr|Auld Lang Syne|Traditional Scottish|New Year song, Yılbaşı şarkısı, Yeni yıl|96
 QmQdQXLzxp1|Silent Night (easy)|Franz Xaver Gruber|Stille Nacht, Sessiz Gece, Douce nuit|84
 QmdeRHJfGbq|Joy to the World (easy)|G. F. Handel|Antioch|100
 QmRpJwjk8w2|The First Noel|Traditional|The First Nowell
@@ -23,8 +24,8 @@ QmaYPfaRcsG|Arirang|Traditional Korean|
 QmdqRxjvdBu|Üsküdar'a Gider İken|Traditional Turkish|Kâtibim, Katibim, Uskudara, Üsküdara giderken
 QmRX1gfijt3|La Marseillaise|Rouget de Lisle|French anthem, Fransız milli marşı|108
 QmUiDWgHsV5|Simple Gifts|Joseph Brackett|Lord of the Dance|100
-QmYLujmiUZX|Ode to Joy (two hands)|Ludwig van Beethoven|Symphony No. 9, Neşeye övgü, Ode an die Freude, An die Freude|108
-QmXSLQKVZPn|Ode to Joy (with chords)|Ludwig van Beethoven|Symphony No. 9, Neşeye övgü, Ode an die Freude, Hymn to Joy|108
+QmYLujmiUZX|Ode to Joy (two hands)|Ludwig van Beethoven|Symphony No. 9, 9. Senfoni, Dokuzuncu senfoni, Neşeye övgü, Ode an die Freude, An die Freude|108
+QmXSLQKVZPn|Ode to Joy (with chords)|Ludwig van Beethoven|Symphony No. 9, 9. Senfoni, Dokuzuncu senfoni, Neşeye övgü, Ode an die Freude, Hymn to Joy|108
 QmWjbVXhMRh|Canon in D (easy)|Johann Pachelbel|Pachelbel Kanon, Kanon re majör
 Qma2zg3CCYs|Canon in D|Johann Pachelbel|Pachelbel Kanon, Kanon re majör|60
 QmQxJ4tsA3X|Clair de Lune (beginner)|Claude Debussy|Ay ışığı, Moonlight|75
@@ -55,9 +56,9 @@ QmRFXS7DsDD|The Entertainer (easy)|Scott Joplin|Ragtime, The Sting
 QmdUCBWVQcx|Turkish March|W. A. Mozart|Türk Marşı, Rondo alla Turca, Alla Turca, K. 331, KV 331|120
 QmUbJapL68s|Air on the G String|J. S. Bach|Orkestra süiti, BWV 1068, Sol teli üzerine arya
 QmbCzDWtNSV|Santa Lucia|Carl Czerny|Neapolitan air
-QmbZwfRXiu5|Jingle Bells|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri
-QmThcMuLRLQ|Jingle Bells (easy)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri|160
-QmZC9163BxD|Jingle Bells (full version)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri
+QmbZwfRXiu5|Jingle Bells|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri, Cıngıl bels
+QmThcMuLRLQ|Jingle Bells (easy)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri, Cıngıl bels|160
+QmZC9163BxD|Jingle Bells (full version)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri, Cıngıl bels
 QmPKJEDFTSJ|Deck the Halls|Traditional|Deck the Hall|120
 Qmavwniavih|We Wish You a Merry Christmas|Traditional|Mutlu Noeller
 QmTmhaZWPcN|We Wish You a Merry Christmas (easy)|Traditional|Mutlu Noeller
@@ -74,7 +75,7 @@ QmcigtBkCsg|Maple Leaf Rag|Scott Joplin|Ragtime
 QmWQ1CT83xA|Original Rags|Scott Joplin|Ragtime
 QmPdy5cVQ2t|Sunflower Slow Drag|Joplin and Hayden|Ragtime
 QmbeTPuLm3F|The Easy Winners|Scott Joplin|Ragtime
-QmcziG7Tmxf|Ode to Joy (easy)|Ludwig van Beethoven|Symphony No. 9, Neşeye övgü, Ode an die Freude, Hymn to Joy|108
+QmcziG7Tmxf|Ode to Joy (easy)|Ludwig van Beethoven|Symphony No. 9, 9. Senfoni, Dokuzuncu senfoni, Neşeye övgü, Ode an die Freude, Hymn to Joy|108
 QmPWX8GtNUq|Gymnopédie No. 3|Erik Satie|Jimnopedi
 QmRBLhDuMdE|Gymnopédie No. 1|Erik Satie|Jimnopedi
 Qmbv98AfxUo|Son binocle|Erik Satie|Valses distinguées

@@ -206,3 +206,14 @@ test('waiting by microphone, the rest of one press is not judged as the next ste
   s.tick(1);
   assert.equal(s.noteOn(62, { chords: false })?.type, 'wrong');
 });
+
+test('by microphone, a sound that may be a voice never moves a chord on', () => {
+  const { s } = make(tiny, { mode: 'wait', hands: 'R' });
+  const mic = { chords: false, struck: false };
+  s.noteOn(60); s.noteOn(60);
+  for (const pitch of [64, 67, 70]) { s.noteOn(pitch, mic); s.noteOn(undefined, { ...mic, sure: false }); }
+  assert.equal(s.index, 2);
+  assert.equal(s.wrongs.length, 0);
+  s.noteOn(64, { chords: false });
+  assert.equal(s.index, 3);
+});
