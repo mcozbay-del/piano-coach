@@ -3,6 +3,9 @@
 
 import { extractPage } from './extract.js';
 import { readScore } from './read.js';
+import { Unreadable, fail } from './fail.js';
+import { readMidi } from './midi.js';
+import { readMusicXml } from './musicxml.js';
 
 const HOME = new URL('../../vendor/pdfjs/', import.meta.url);
 let library = null;
@@ -16,8 +19,14 @@ async function openPdf(bytes) {
   return { doc, OPS: pdf.OPS };
 }
 
-export class Unreadable extends Error {
-  constructor(why) { super(why); this.why = why; }
+// Looks at the first bytes, not the name: phones often lose the ending.
+export async function readFile(bytes, onPage) {
+  const head = String.fromCharCode(...bytes.subarray(0, 1024));
+  if (head.startsWith('MThd')) return { score: readMidi(bytes), kind: 'MIDI' };
+  if (head.startsWith('PK') || /<\?xml|<score-partwise|<!DOCTYPE score/.test(head.replaceAll('\0', ''))) return { score: await readMusicXml(bytes), kind: 'MusicXML' };
+  // A photo: JPEG, PNG, or the iPhone's HEIC.
+  if (head.startsWith('\xff\xd8') || head.startsWith('\x89PNG') || head.slice(4, 8) === 'ftyp') fail('scan');
+  return { ...(await readPdf(bytes, onPage)), kind: 'PDF' };
 }
 
 // why: 'offline' | 'locked' | 'broken' | 'long' | 'scan' | 'none'

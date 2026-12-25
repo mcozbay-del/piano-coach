@@ -1,0 +1,28 @@
+#(define dump-port #f)
+#(define dump-count 0)
+#(define dump-staves '())
+#(define (dump . xs) (if (not dump-port) (set! dump-port (open-output-file (getenv "DUMPFILE")))) (for-each (lambda (x) (display x dump-port) (display " " dump-port)) xs) (newline dump-port) (force-output dump-port))
+#(define (staff-no ctx) (let* ((st (ly:context-find ctx 'Staff)) (st (or st ctx)) (k (assq st dump-staves))) (if k (cdr k) (begin (set! dump-count (+ 1 dump-count)) (set! dump-staves (acons st dump-count dump-staves)) (dump "S" dump-count (ly:context-id st) (let ((g (ly:context-find ctx 'PianoStaff))) (if g "piano" "-")) (let ((i (ly:context-property st 'instrumentName))) (if (string? i) (string-delete #\space i) "-"))) dump-count))))
+#(define (note-dumper ctx)
+  (let ((ties '()))
+  (make-engraver
+   (acknowledgers
+    ((note-head-interface engraver grob source)
+      (let* ((ev (ly:grob-property grob 'cause)))
+       (if (ly:stream-event? ev)
+        (let* ((p (ly:event-property ev 'pitch)) (now (ly:context-current-moment ctx)) (len (ly:event-property ev 'length)) (arts (ly:event-property ev 'articulations)))
+         (if (and (ly:pitch? p) (ly:moment? len))
+          (dump "N" (staff-no (ly:translator-context source)) (ly:pitch-semitones p) (ly:pitch-notename p) (ly:pitch-alteration p) (ly:moment-main now) (ly:moment-grace now) (ly:moment-main len) (ly:moment-grace len) (if (any (lambda (a) (ly:in-event-class? a 'tie-event)) (if (list? arts) arts '())) "T" "-") (let ((f (filter (lambda (a) (ly:in-event-class? a 'fingering-event)) (if (list? arts) arts '())))) (if (pair? f) (let ((d (ly:event-property (car f) 'digit))) (if (number? d) d "-")) "-"))))))))
+    ((tie-interface engraver grob source) (if (ly:spanner? grob) (set! ties (cons (cons grob (staff-no (ly:translator-context source))) ties)))))
+   ((stop-translation-timestep engraver)
+     (for-each (lambda (t) (let* ((h (ly:spanner-bound (car t) RIGHT)) (ev (if (ly:grob? h) (ly:grob-property h 'cause) #f)) (p (if (ly:stream-event? ev) (ly:event-property ev 'pitch) #f)))
+       (dump "T" (cdr t) (if (ly:pitch? p) (ly:pitch-semitones p) "?") (ly:moment-main (ly:context-current-moment ctx))))) ties)
+     (set! ties '())))))
+#(define (bar-dumper ctx)
+  (let ((last #f) (begun #f))
+  (make-engraver
+   ((process-music engraver)
+     (if (not begun) (begin (set! begun #t) (dump "SCORE")))
+     (let ((b (ly:context-property ctx 'currentBarNumber)) (mp (ly:context-property ctx 'measurePosition)) (ts (ly:context-property ctx 'timeSignatureFraction)) (tw (ly:context-property ctx 'tempoWholesPerMinute)) (rp (ly:context-property ctx 'repeatCommands)))
+      (dump "B" b (ly:moment-main (ly:context-current-moment ctx)) (if (ly:moment? mp) (ly:moment-main mp) 0) (if (pair? ts) (/ (car ts) (cdr ts)) 0) (if (ly:moment? tw) (ly:moment-main tw) 0) (if (null? rp) "-" "R")))))))
+\layout { \context { \Score \consists #note-dumper \consists #bar-dumper } }

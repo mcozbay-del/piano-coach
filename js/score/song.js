@@ -2,18 +2,18 @@
 
 const DEFAULT_BPM = 80;
 
-export function toSong(score, { id, title }) {
+export function toSong(score, { id, title, kind = 'PDF' }) {
   const { bars } = score;
   const notes = tidy(score.notes.map((n) => ({
     pitch: n.pitch, written: n.written, start: round(n.start), dur: round(n.dur), hand: n.hand, finger: null,
-    bar: n.bar, page: n.page, x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10, ...(n.grace ? { grace: true } : {}),
+    ...(n.page == null ? {} : { page: n.page, x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10 }), ...(n.grace ? { grace: true } : {}),
   })));
   const song = {
-    id, own: true, title: title || score.title || 'Untitled', by: 'Your PDF',
+    id, own: true, title: title || score.title || 'Untitled', by: `Your ${kind}`, kind,
     bpm: score.bpm || DEFAULT_BPM, guessedBpm: !score.bpm, beatsPerBar: score.beatsPerBar, bars: bars.length,
     barStarts: [...bars.map((b) => round(b.start)), round(bars.at(-1).start + bars.at(-1).length)],
     sheet: bars.map(({ page, x0, x1, y0, y1, doubtful }) => ({ page, x0, x1, y0, y1, doubtful })),
-    free: bars.some((b) => b.free), repeats: Boolean(score.repeats),
+    free: bars.some((b) => b.free), guessedHands: Boolean(score.guessedHands), live: Boolean(score.live), repeats: Boolean(score.repeats),
     hasLeft: notes.some((n) => n.hand === 'L'), notes,
   };
   song.start = song.hasLeft ? 'easy' : 'full';

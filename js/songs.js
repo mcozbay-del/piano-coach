@@ -81,7 +81,7 @@ const deckLeft = 'C3+E3+G3/4 | C3+E3+G3 | G2+D3/2 C3+E3 | G2+D3/2 C3+E3';
 
 const source = [
   {
-    id: 'gnossienne', group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', bpm: 72, beats: 4, free: true, start: 'easy',
+    id: 'gnossienne', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', bpm: 72, beats: 4, free: true, start: 'easy',
     about: 'Slow and free. Four short themes that keep coming back.',
     credit: 'Notes follow the Mutopia Project edition by Knute Snortum (CC BY-SA 4.0), after Salabert, 1913.',
     right: gnossienneRight, left: gnossienneLeft,
@@ -147,7 +147,7 @@ const source = [
       + 'B3~2/2 A3~3/1 | G3~4 B3~2 G3~4 | C4~1/3 | B3~2/1 C4~1/.5 B3~2 A3~3 G3~4 | A3~2/2 F#3~4/1 | G3~3/2 B3~1/1 | C4~1 D4~1 D3~5 | G3~2/2 G2~5/1',
   },
   {
-    id: 'elise', group: 'Piano pieces', title: 'Für Elise', by: 'Beethoven', bpm: 60, beats: 1.5,
+    id: 'elise', level: 2, group: 'Piano pieces', title: 'Für Elise', by: 'Beethoven', bpm: 60, beats: 1.5,
     about: 'The famous opening, passed between the hands.',
     right: 'r/1 E5~5/.25 D#5~4 | E5~5 D#5~4 E5~5 B4~2 D5~4 C5~3 | A4~1/.5 r/.25 C4~1 E4~2 A4~5 | B4~5/.5 r/.25 E4~1 G#4~2 B4~4 |'
       + 'C5~5/.5 r/.25 E4~1 E5~5 D#5~4 | E5~5 D#5~4 E5~5 B4~2 D5~4 C5~3 | A4~1/.5 r/.25 C4~1 E4~2 A4~5 | B4~5/.5 r/.25 E4~2 C5~5 B4~4 | A4~3/1.5',
@@ -155,7 +155,7 @@ const source = [
       + 'A2~5/.25 E3~2 A3~1 r/.75 | E2~5/.25 E3~2 G#3~1 r/.75 | A2~5/.25 E3~2 A3~1 r/.75',
   },
   {
-    id: 'prelude', group: 'Piano pieces', title: 'Prelude in C, opening', by: 'J. S. Bach', bpm: 60, beats: 4,
+    id: 'prelude', level: 2, group: 'Piano pieces', title: 'Prelude in C, opening', by: 'J. S. Bach', bpm: 60, beats: 4,
     about: 'One broken chord per bar. Learn the shape, then let it flow.',
     right: `${preludeRight} | D4+G4+B4/4`,
     left: `${preludeLeft} | G3~5/4`,
@@ -165,7 +165,7 @@ const source = [
 export const SONGS = source.map(({ right, left, beats, ...rest }) => {
   const notes = [...parsePart(right, 'R', beats), ...(left ? parsePart(left, 'L', beats) : [])]
     .sort((a, b) => a.start - b.start || a.pitch - b.pitch);
-  return { start: left ? 'easy' : 'full', ...rest, beatsPerBar: beats, bars: right.split('|').length, notes, hasLeft: Boolean(left) };
+  return { level: 1, start: left ? 'easy' : 'full', ...rest, beatsPerBar: beats, bars: right.split('|').length, notes, hasLeft: Boolean(left) };
 });
 
 // Bars are usually all the same length. A song read from a page can bring its own

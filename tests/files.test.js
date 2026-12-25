@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { readMidi } from '../js/score/midi.js';
+import { splitHands } from '../js/score/hands.js';
+import { toSong as ownSong } from '../js/score/song.js';
+import { prepare, search } from '../js/search.js';
+import { toSong } from '../js/catalogue.js';
+import { atLevel, barOf } from '../js/songs.js';
+
+const rows = JSON.parse(fs.readFileSync(new URL('../library/index.json', import.meta.url)));
+const piece = (id) => JSON.parse(fs.readFileSync(new URL(`../library/${id}.json`, import.meta.url)));
+const index = rows.map(([id, title, by, also]) => prepare({ id, title, by, also }));
+const first = (q) => search(index, q)[0]?.title;
+
+test('search forgives accents, Turkish letters and typing mistakes', () => {
+  for (const [q, title] of [
+    ['fur elise', 'Für Elise'], ['FÜR ELİSE', 'Für Elise'], ['elise için', 'Für Elise'], ['ay ışığı sonatı', 'Moonlight Sonata, 1st movement'], ['AYIŞIĞI SONATI', 'Moonlight Sonata, 1st movement'],
+    ['moonligth sonata', 'Moonlight Sonata, 1st movement'], ['türk marşı', 'Turkish March'], ['turk marsi', 'Turkish March'], ['sessiz gece', 'Silent Night'], ['jingel bells', 'Jingle Bells'],
+    ['clair de lune', 'Clair de Lune'], ['jimnopedi', 'Gymnopédie No. 1'], ['kuğu gölü', 'Swan Lake theme'], ['iyi ki doğdun', 'Happy Birthday'], ['üsküdar', "Üsküdar'a Gider İken"],
+    ['nocturne op 9 no 2', 'Nocturne in E-flat, Op. 9 No. 2'], ['canon', 'Canon in D'], ['entertainer', 'The Entertainer'],
+  ]) assert.equal(first(q), title, q);
+  assert.match(search(index, 'şopen noktürn')[0].by, /Chopin/);
+  assert.match(search(index, 'çaykovski')[0].by, /Tchaikovsky/);
+});
+test('search does not offer something else for a song it does not have', () => {
+  for (const q of ['despacito', 'let it be beatles', 'river flows in you', 'imagine john lennon', 'interstellar']) assert.deepEqual(search(index, q).map((e) => e.title), [], q);
+});
+
+test('every song in the library is whole', () => {
+  assert.ok(rows.length >= 400);
+  assert.equal(new Set(rows.map((r) => r[0])).size, rows.length);
+  for (const [id, title, by, , level, bars, left] of rows) {
+    const p = piece(id), song = toSong({ id, title, by, left }, p);
+    assert.ok(title && by && [1, 2, 3].includes(level), id);
+    assert.equal(song.bars, bars, id);
+    assert.ok(p.credit.licence && p.credit.url.startsWith('https://'), id);
+    assert.ok(p.bpm >= 20 && p.bpm <= 330, `${id} ${p.bpm}`);
+    assert.ok(p.starts.every((s, i) => !i || s > p.starts[i - 1]), id);
+    for (const n of song.notes) assert.ok(n.pitch >= 21 && n.pitch <= 108 && n.dur > 0 && n.start >= 0 && /^[A-G](#{0,2}|b{0,2})$/.test(n.written) && barOf(song, n.start) < bars, `${id} ${JSON.stringify(n)}`);
+    assert.ok(atLevel(song, 'easy').notes.some((n) => n.hand === 'R'), id);
+  }
+});
+
+test('hands are shared like a pianist would', () => {
+  // Melody low in the right hand over chords, and a wide left hand.
+  const notes = [[43, 'L'], [50, 'L'], [60, 'R'], [60, 'R', 1], [36, 'L', 2], [43, 'L', 2], [48, 'L', 2], [64, 'R', 2], [67, 'R', 2], [67, 'R', 3]].map(([pitch, was, start = 0]) => ({ pitch, was, start, dur: 1 }));
+  splitHands(notes);
+  for (const n of notes) assert.equal(n.hand, n.was, JSON.stringify(n));
+});
+
+// ---------- MIDI ----------
+
+const number = (v) => { const b = [v & 127]; while (v >>= 7) b.unshift((v & 127) | 128); return b; };
+function midi(tracks) {
+  const word = (v) => [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255], out = [...'MThd'].map((c) => c.charCodeAt());
+  out.push(...word(6), 0, 1, 0, tracks.length, 1, 224); // 480 ticks a beat
+  for (const events of tracks) {
+    let at = 0;
+    const body = [...events].sort((a, b) => a[0] - b[0]).flatMap(([t, ...bytes]) => { const d = number(t - at); at = t; return [...d, ...bytes]; });
+    body.push(0, 0xff, 0x2f, 0);
+    out.push(...[...'MTrk'].map((c) => c.charCodeAt()), ...word(body.length), ...body);
+  }
+  return new Uint8Array(out);
+}
+const press = (pitch, start, dur, ch = 0) => [[start * 480, 0x90 | ch, pitch, 80], [(start + dur) * 480, 0x90 | ch, pitch, 0]];
+const meta = [[0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20], [0, 0xff, 0x58, 4, 3, 2, 24, 8]]; // 120 a minute, three beats
+
+test('a MIDI file with a track for each hand', () => {
+  const score = readMidi(midi([meta, [...press(72, 0, 1), ...press(74, 1, 0.5), ...press(76, 1.5, 0.5), ...press(77, 3, 3)], [...press(48, 0, 3), ...press(43, 3, 3)], press(36, 0, 1, 9)]));
+  assert.equal(score.bpm, 120);
+  assert.equal(score.beatsPerBar, 3);
+  assert.equal(score.bars.length, 2);
+  assert.equal(score.guessedHands, false);
+  const song = ownSong(score, { id: 'x', title: 'x', kind: 'MIDI' });
+  assert.deepEqual(song.notes.map((n) => [n.pitch, n.start, n.dur, n.hand]), [[48, 0, 3, 'L'], [72, 0, 1, 'R'], [74, 1, 0.5, 'R'], [76, 1.5, 0.5, 'R'], [43, 3, 3, 'L'], [77, 3, 3, 'R']]);
+});
+test('a MIDI file with everything in one track', () => {
+  const score = readMidi(midi([[...meta, ...press(72, 0, 1), ...press(48, 0, 3), ...press(52, 0, 3), ...press(74, 1, 1)]]));
+  assert.equal(score.guessedHands, true);
+  assert.deepEqual(score.notes.filter((n) => n.hand === 'L').map((n) => n.pitch).sort(), [48, 52]);
+});
+test('a damaged or empty MIDI file says so', () => {
+  assert.throws(() => readMidi(midi([meta])), { why: 'none' });
+  assert.throws(() => readMidi(new Uint8Array(20)), { why: 'broken' });
+});

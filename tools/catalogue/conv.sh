@@ -1,0 +1,10 @@
+# conv.sh <file.ly> <name>: runs LilyPond on a copy and leaves dump/<name>.txt. DUMPS is the folder that holds dump.ily, dump/ and log/.
+here=${DUMPS:-/home/user/mutopia}
+d=$(dirname "$1"); w=/tmp/ly-$2; rm -rf "$w"; cp -r "$d" "$w"; cd "$w" || exit 1; f=$(basename "$1")
+for x in *.ly *.ily; do [ -f "$x" ] || continue
+  iconv -f utf-8 -t utf-8 "$x" >/dev/null 2>&1 || { iconv -f latin1 -t utf-8 "$x" > x.tmp && mv x.tmp "$x"; }
+  grep -q '\\version *"2\.2[0-9]' "$x" || convert-ly -e "$x" >/dev/null 2>&1
+  sed -i -E "s/'MarkEvent/'AdHocMarkEvent/; s/\\\\applyMusic #unfold-repeats/\\\\unfoldRepeats/; s/#1\\\\tuplet/#1 \\\\tuplet/; s/-?\\\\deprecated(dim|cresc)/\\\\\1/; /override-auto-beam-setting/d; /^ *\\\\override Fingering.staff-padding = #'\(\)/d" "$x"
+done
+export DUMPFILE=$here/dump/$2.txt; rm -f "$DUMPFILE"
+timeout ${LIMIT:-100} lilypond -dbackend=null -dno-point-and-click -dinclude-settings="$here/dump.ily" -o out "$f" > "$here/log/$2.log" 2>&1; cd /; rm -rf "$w"

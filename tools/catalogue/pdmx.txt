@@ -1,0 +1,138 @@
+# hash | title | composer | other names
+QmYDY8DhnrW|O Christmas Tree|Traditional|O Tannenbaum, Çam ağacı, Oh Christmas Tree|96
+QmcWxcvn8uL|We Three Kings|J. H. Hopkins Jr.|We Three Kings of Orient Are
+QmUNjEGGj6W|O Holy Night (full accompaniment)|Adolphe Adam|Cantique de Noël, Minuit Chrétiens
+QmQdQXLzxp1|Silent Night (easy)|Franz Xaver Gruber|Stille Nacht, Sessiz Gece, Douce nuit|84
+QmdeRHJfGbq|Joy to the World (easy)|G. F. Handel|Antioch|100
+QmRpJwjk8w2|The First Noel|Traditional|The First Nowell
+QmZSA3nybQL|O Come, All Ye Faithful (easy)|J. F. Wade|Adeste Fideles|104
+QmQNqsspDfC|Greensleeves (easy)|Traditional|What Child Is This
+QmVUz4W1ofy|God Rest Ye Merry, Gentlemen (easy)|Traditional|God Rest You Merry
+QmbBRXDnfeo|The Twelve Days of Christmas|Traditional|12 Days of Christmas
+QmcAYpPLdEU|Amazing Grace (easy)|Traditional|
+QmVkWV8DMxr|Happy Birthday|Mildred and Patty Hill|İyi ki doğdun, Mutlu yıllar sana, Doğum günü şarkısı|100
+QmTJENYHPL1|Scarborough Fair (easy)|Traditional|
+QmSfyjtAAWK|Bella Ciao (short)|Traditional|Çav Bella|112
+QmTiYvbwr25|Frère Jacques|Traditional|Brother John, Are You Sleeping, Tembel çocuk|100
+QmR4UtTxvC5|Twinkle, Twinkle, Little Star (easy)|Traditional|Ah vous dirai-je maman, Daha dün annemizin, Alphabet song
+QmZf1jyQPt5|When the Saints Go Marching In (easy)|Traditional|
+QmRZfLDycQL|When the Saints Go Marching In|Traditional|
+QmfJrdHmDWN|Kalinka|Ivan Larionov|
+QmQ2V2JBKPs|Sakura|Traditional Japanese|Cherry Blossoms, Kiraz çiçekleri
+QmaYPfaRcsG|Arirang|Traditional Korean|
+QmdqRxjvdBu|Üsküdar'a Gider İken|Traditional Turkish|Kâtibim, Katibim, Uskudara, Üsküdara giderken
+QmRX1gfijt3|La Marseillaise|Rouget de Lisle|French anthem, Fransız milli marşı|108
+QmUiDWgHsV5|Simple Gifts|Joseph Brackett|Lord of the Dance|100
+QmYLujmiUZX|Ode to Joy (two hands)|Ludwig van Beethoven|Symphony No. 9, Neşeye övgü, Ode an die Freude, An die Freude|108
+QmXSLQKVZPn|Ode to Joy (with chords)|Ludwig van Beethoven|Symphony No. 9, Neşeye övgü, Ode an die Freude, Hymn to Joy|108
+QmWjbVXhMRh|Canon in D (easy)|Johann Pachelbel|Pachelbel Kanon, Kanon re majör
+Qma2zg3CCYs|Canon in D|Johann Pachelbel|Pachelbel Kanon, Kanon re majör|60
+QmQxJ4tsA3X|Clair de Lune (beginner)|Claude Debussy|Ay ışığı, Moonlight|75
+QmTjtmaXgH4|Gnossienne No. 3|Erik Satie|
+QmNN6zfcoxE|Nocturne in E-flat, Op. 9 No. 2 (easy)|Frédéric Chopin|Noktürn|80
+QmevtbMwT7d|Nocturne in C-sharp minor|Frédéric Chopin|Noktürn, Nocturne No. 20, The Pianist, Lento con gran espressione
+QmbhMmMyNWB|Prelude in E minor, Op. 28 No. 4|Frédéric Chopin|Prelüd
+QmQxkMSwQ4n|Prelude and Fugue in C minor, BWV 847|J. S. Bach|Well-Tempered Clavier
+QmeDoXZNneu|Prelude in C minor, BWV 999|J. S. Bach|Little Prelude|72
+QmTxZEKxW5o|Minuet in D minor, BWV Anh. 132|J. S. Bach|Menuet, Menuett, Anna Magdalena|108
+QmPgMNcBd5o|Swan Lake theme|P. I. Tchaikovsky|Kuğu Gölü, Lac des cygnes
+QmXXdTmXQW5|In the Hall of the Mountain King|Edvard Grieg|Dağ Kralının Salonunda, Peer Gynt
+QmasAcd9tbs|Arietta, Op. 12 No. 1|Edvard Grieg|Lyric Pieces, Lirik parçalar
+Qmcy9qtMnJQ|Spring (The Four Seasons)|Antonio Vivaldi|İlkbahar, Dört Mevsim, La primavera
+QmRGekqdmK9|Spring (The Four Seasons, easy)|Antonio Vivaldi|İlkbahar, Dört Mevsim, La primavera
+QmXMPm3vA26|Winter, Largo (The Four Seasons)|Antonio Vivaldi|Kış, Dört Mevsim, L'inverno
+QmUwUf26anb|The Blue Danube (medium)|Johann Strauss II|Mavi Tuna, An der schönen blauen Donau
+QmWdv6KowAA|Brahms' Lullaby|Johannes Brahms|Wiegenlied, Ninni, Cradle Song, Guten Abend gut Nacht
+QmZfHayYiHJ|Arabesque, Op. 100 No. 2|Friedrich Burgmüller|Arabesk
+QmSyaz4Tk1u|Ballade, Op. 100 No. 15|Friedrich Burgmüller|Balad
+Qmb3TdvE21a|Symphony No. 5 theme (easy)|Ludwig van Beethoven|Beşinci Senfoni, 5. Senfoni, Fifth Symphony, Fate
+QmQXkk3mMjv|Sonatina in C, Op. 36 No. 3|Muzio Clementi|Sonatin
+QmZebw69299|Sonatina in C, Op. 55 No. 1|Friedrich Kuhlau|Sonatin
+Qmd2zwg73vJ|Pomp and Circumstance|Edward Elgar|Land of Hope and Glory, Mezuniyet marşı, Graduation march
+QmQJXjY5JG4|La donna è mobile|Giuseppe Verdi|Rigoletto
+QmRSDnogXaX|Sarabande in D minor with variations|G. F. Handel|Zarabanda, HWV 437
+QmRFXS7DsDD|The Entertainer (easy)|Scott Joplin|Ragtime, The Sting
+QmdUCBWVQcx|Turkish March|W. A. Mozart|Türk Marşı, Rondo alla Turca, Alla Turca, K. 331, KV 331|120
+QmUbJapL68s|Air on the G String|J. S. Bach|Orkestra süiti, BWV 1068, Sol teli üzerine arya
+QmbCzDWtNSV|Santa Lucia|Carl Czerny|Neapolitan air
+QmbZwfRXiu5|Jingle Bells|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri
+QmThcMuLRLQ|Jingle Bells (easy)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri|160
+QmZC9163BxD|Jingle Bells (full version)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri
+QmPKJEDFTSJ|Deck the Halls|Traditional|Deck the Hall|120
+Qmavwniavih|We Wish You a Merry Christmas|Traditional|Mutlu Noeller
+QmTmhaZWPcN|We Wish You a Merry Christmas (easy)|Traditional|Mutlu Noeller
+QmZPcxaybG7|Carol of the Bells|M. Leontovych|Shchedryk, Çanların şarkısı|150
+QmaYc4JnkrT|Silent Night|Franz Xaver Gruber|Stille Nacht, Sessiz Gece, Douce nuit
+QmWdASpLQjf|Joy to the World (with interlude)|G. F. Handel|Antioch|100
+QmdNPGyM9Q7|Greensleeves|Traditional|What Child Is This|100
+QmSkevbtChM|O Come, O Come, Emmanuel|Traditional|Veni Emmanuel
+QmQYwvSgox8|Coventry Carol|Traditional|Lully, Lullay|90
+QmQnTd8DBif|Amazing Grace|Traditional|New Britain
+QmNYY8dWxKU|Danny Boy|Traditional|Londonderry Air
+QmRbzKhmjYe|The Entertainer (simplified)|Scott Joplin|Ragtime, The Sting
+QmcigtBkCsg|Maple Leaf Rag|Scott Joplin|Ragtime
+QmWQ1CT83xA|Original Rags|Scott Joplin|Ragtime
+QmPdy5cVQ2t|Sunflower Slow Drag|Joplin and Hayden|Ragtime
+QmbeTPuLm3F|The Easy Winners|Scott Joplin|Ragtime
+QmcziG7Tmxf|Ode to Joy (easy)|Ludwig van Beethoven|Symphony No. 9, Neşeye övgü, Ode an die Freude, Hymn to Joy|108
+QmPWX8GtNUq|Gymnopédie No. 3|Erik Satie|Jimnopedi
+QmRBLhDuMdE|Gymnopédie No. 1|Erik Satie|Jimnopedi
+Qmbv98AfxUo|Son binocle|Erik Satie|Valses distinguées
+QmPQf5V8hci|Für Elise (another edition)|Ludwig van Beethoven|Elise için, Elize, Fur Elise
+QmYg5Aw4cC4|Nocturne in E-flat, Op. 9 No. 2|Frédéric Chopin|Noktürn, Nocturne No. 2|66
+QmPkG1VhfKf|Nocturne No. 10|John Field|Noktürn
+QmdKexEC1Rt|Waltz in A minor|Frédéric Chopin|Vals, Valse, B. 150, KK IVb/11
+QmcLD5nSpk4|Waltz in C-sharp minor, Op. 64 No. 2|Frédéric Chopin|Vals, Valse
+QmYXweAByLp|Minute Waltz, Op. 64 No. 1|Frédéric Chopin|Dakika valsi, Valse du petit chien, Waltz in D-flat
+QmXuaSpKjt2|Cantabile in B-flat|Frédéric Chopin|
+QmeGXMTQpSb|Étude in C-sharp minor, Op. 10 No. 4|Frédéric Chopin|Etüt, Torrent
+Qmd9krjmxX9|Étude in F, Op. 10 No. 8|Frédéric Chopin|Etüt
+QmcgjQVzWTS|Winter Wind Étude, Op. 25 No. 11|Frédéric Chopin|Etüt, Kış rüzgarı
+QmV5V9W12c8|Prelude in D minor, Op. 28 No. 24|Frédéric Chopin|Prelüd
+QmPdXKTQYQ5|Prelude in C major, BWV 846|J. S. Bach|Well-Tempered Clavier, Do majör prelüd, Ave Maria
+QmTJYYLf7Pa|Fugue in C major, BWV 846|J. S. Bach|Well-Tempered Clavier, Füg
+QmV5AjjwA5g|Minuet in G major|Christian Petzold|Menuet, Menuett, Bach, BWV Anh. 114, Sol majör menuet, Anna Magdalena
+QmRoSjGbegn|Minuet in G minor|Christian Petzold|Menuet, Menuett, Bach, BWV Anh. 115, Sol minör menuet, Anna Magdalena
+QmZLB5s1pGD|Minuet in F major, BWV Anh. 113|J. S. Bach|Menuet, Menuett, Anna Magdalena|112
+QmbjiXNoTmL|Minuet in G, K. 15c|W. A. Mozart|Menuet
+QmQm27B2vFq|Musette in D|J. S. Bach|BWV Anh. 126, Anna Magdalena|84
+QmXCLRzgh3R|Polonaise in G minor, BWV Anh. 119|J. S. Bach|Polonez, Anna Magdalena
+QmZwC4zWei5|Two-Part Invention No. 8 in F|J. S. Bach|Envansiyon, BWV 779
+QmetJbrFpiN|Sleepers, Wake|J. S. Bach|Wachet auf, BWV 140|72
+QmdBfR996vf|Little Prelude in D minor, BWV 935|J. S. Bach|Prelüd
+QmUx9b8AB8e|Little Fugue in G minor, BWV 578|J. S. Bach|Füg
+QmazGU18uTq|Air|Henry Purcell|
+QmSFQPhud8f|Russian Air, Op. 107 No. 3|Ludwig van Beethoven|
+QmTGp6XWcEQ|Sonatina in F, 1st movement|Ludwig van Beethoven|Sonatin, Anh. 5
+QmetPJWpxk5|Sonatina in G|Ludwig van Beethoven|Sonatin, Anh. 5
+QmdYK53o4Rh|Sonatina in C, Op. 36 No. 1, 1st movement|Muzio Clementi|Sonatin
+Qmbs8bGTAq4|Sonatina in C, Op. 36 No. 1, 3rd movement|Muzio Clementi|Sonatin
+QmXaLndsVZv|Sonata facile, 1st movement|W. A. Mozart|Sonata No. 16, K. 545, Kolay sonat, Easy Sonata
+QmYf4ZSAidz|Aria in D minor, K. 32|Domenico Scarlatti|Sonata
+QmfHNutajk9|Sonata in A, K. 208|Domenico Scarlatti|
+QmUTPfE4U6g|School of Velocity, Op. 299 No. 1|Carl Czerny|Çabukluk okulu
+QmU9SDE1zj6|School of Velocity, Op. 299 No. 2|Carl Czerny|Çabukluk okulu
+QmfNvPgreRu|School of Velocity, Op. 299 No. 3|Carl Czerny|Çabukluk okulu
+QmU5vC1iEYF|March in D minor|Carl Czerny|Marş
+QmSZqC3s6dQ|Minuet in G minor, HWV 434|G. F. Handel|Menuet
+QmPJGvhNDcP|He Shall Feed His Flock (Messiah)|G. F. Handel|Mesih
+QmfKWGMd7CR|Italian Song, Op. 39 No. 15|P. I. Tchaikovsky|Album for the Young, İtalyan şarkısı
+QmNpKpq82DU|March: Song of the Lark (The Seasons)|P. I. Tchaikovsky|Mevsimler, Mart
+QmeZo3u8xQS|Spanish Dance (The Nutcracker)|P. I. Tchaikovsky|Fındıkkıran, Chocolate
+QmPUNHoPbos|Morning Mood|Edvard Grieg|Sabah, Peer Gynt, Morgenstimmung|90
+QmemjuhU2Ub|Elfin Dance, Op. 12 No. 4|Edvard Grieg|Lyric Pieces, Lirik parçalar
+Qme4QYAn916|Folk Melody, Op. 12 No. 5|Edvard Grieg|Lyric Pieces, Lirik parçalar
+QmPFQZeVnLp|Brahms' Lullaby (hymn setting)|Johannes Brahms|Wiegenlied, Ninni, Cradle Song
+QmcV1mc7NZy|Lullaby, K. 350|Traditional|Wiegenlied, Ninni, Mozart, Schlafe mein Prinzchen
+QmciYjkeJXr|Serenade, D. 957|Franz Schubert|Ständchen, Serenat, Schwanengesang
+QmYDb3m4xuB|Waltz in B-flat, D. 783 No. 7|Franz Schubert|Vals
+QmUAYToMDU5|Écossaise, D. 145 No. 4|Franz Schubert|
+QmUec2bY67J|Poetic Waltz No. 1|Enrique Granados|Valses poéticos, Vals
+QmW1oXTFH2t|La Caroline|C. P. E. Bach|
+QmdoCewBdgA|Kitty-Valse (Dolly Suite)|Gabriel Fauré|Vals
+QmTSjUYDn7Q|Nimrod (simplified)|Edward Elgar|Enigma Variations
+QmWjdKwxQPK|Für Elise (easy)|Ludwig van Beethoven|Elise için, Elize, Fur Elise
+QmaE8e3xCQZ|Summer, 3rd movement (The Four Seasons)|Antonio Vivaldi|Yaz, Dört Mevsim, L'estate, Fırtına
+QmXwmh1rwkP|Summer, 2nd movement (The Four Seasons)|Antonio Vivaldi|Yaz, Dört Mevsim, L'estate
+QmNW7hKXYfX|Summer, 1st movement (The Four Seasons)|Antonio Vivaldi|Yaz, Dört Mevsim, L'estate
+QmRmfgnq5qS|Sarabande|J.-P. Rameau|

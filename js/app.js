@@ -5,6 +5,8 @@ import { Input } from './input.js';
 import { Stage } from './stage.js';
 import { library } from './library.js';
 import { review, unsureBars } from './review.js';
+import { catalogue } from './catalogue.js';
+import { prepare as prepareSearch, search } from './search.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
@@ -31,7 +33,7 @@ const input = new Input(sound);
 const stage = new Stage($('#stage'), input);
 const name = (pitch) => noteName(pitch, settings.names === 'solfege' ? 'solfege' : 'letters', stage.spelling);
 
-const findSong = (id) => songById(id) || library.find(id);
+const findSong = (id) => songById(id) || library.find(id) || catalogue.find(id);
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let song = null, session = null, running = false, plan = null, chose = false, wakeLock = null, sheetClosed = null;
@@ -83,26 +85,72 @@ function drawHome() {
   $('#source .dot').classList.toggle('on', input.source !== 'screen');
   $('#source .go').textContent = chose || input.source !== 'screen' ? 'Change' : 'Set up';
 
-  const last = store.get('resume', null), lastSong = last && findSong(last.id);
+  const last = store.get('resume', null), lastSong = last && (findSong(last.id) || catalogue.entry(last.id));
   $('#resume').innerHTML = lastSong && last.bar > 0
     ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b>${escape(lastSong.title)}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
 
-  const row = (s, about) => {
-    const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
-    return `<button class="song" data-song="${s.id}">
-      <span class="text"><b>${escape(s.title)}</b><small>${about}</small></span>
-      ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
-  };
-  $('#own').innerHTML = library.songs.map((s) => {
-    const unsure = unsureBars(s).length;
-    return row(s, `From your PDF, ${s.bars} bars${unsure ? `. ${unsure} to check` : ''}`);
-  }).join('');
-  $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map((s) => row(s, `${s.by}. ${s.about}`)).join('')}`).join('');
+  $('#own').innerHTML = library.songs.length ? `<h2>My songs</h2>${library.songs.map(row).join('')}` : '';
+  $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map(row).join('')}`).join('');
+  drawFound();
+}
+
+function row(s) {
+  const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
+  return `<button class="song" data-song="${s.id}">
+    <span class="text"><b>${escape(s.title)}</b><small>${about(s)}</small></span>
+    ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
+}
+function about(s) {
+  if (s.own) { const unsure = unsureBars(s).length; return `From your ${s.kind || 'PDF'}, ${s.bars} bars${unsure ? `. ${unsure} to check` : ''}`; }
+  if (s.about) return `${s.by}. ${s.about}`;
+  return `${escape(s.by)}. ${DIFFICULTY[s.level]} as written, ${s.bars} bars`;
+}
+
+// ---------- search ----------
+
+const DIFFICULTY = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+const CHIPS = [['christmas', 'Christmas'], ['1', 'Easy'], ['2', 'Medium'], ['3', 'Hard']];
+const finder = $('#find');
+let chip = '', index = null, shown = 0;
+
+$('#chips').innerHTML = CHIPS.map(([v, text]) => `<button data-v="${v}" aria-pressed="false">${text}</button>`).join('');
+$('#chips').onclick = (e) => {
+  const v = e.target.closest('button')?.dataset.v;
+  if (!v) return;
+  chip = chip === v ? '' : v;
+  $('#chips').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === chip)));
+  shown = 40; drawFound();
+};
+finder.oninput = () => { shown = 40; drawFound(); };
+finder.onkeydown = (e) => { if (e.key === 'Enter') finder.blur(); };
+
+// Where else to look. Opens in a new tab; the app itself sends nothing.
+const webSearch = (words) => {
+  const q = encodeURIComponent(words);
+  return `<a class="linkish" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`${words} piano sheet music pdf`)}">Search the web</a>
+    <a class="linkish" target="_blank" rel="noopener" href="https://musescore.com/sheetmusic?text=${q}">Search MuseScore</a>`;
+};
+
+function drawFound() {
+  const words = finder.value.trim(), active = Boolean(words || chip);
+  $('#found').hidden = !active;
+  $('#start').hidden = active;
+  if (!active) return;
+  index ??= [...library.songs, ...SONGS, ...catalogue.entries].map(prepareSearch);
+  const wanted = (s) => !chip || (chip === 'christmas' ? s.christmas || s.group === 'Christmas songs' : s.level === Number(chip));
+  const hits = (words ? search(index, words) : index.map((p) => p.entry)).filter(wanted);
+  const elsewhere = words ? `<div class="elsewhere"><h3>${hits.length ? 'Not the one you mean?' : `“${escape(words)}” is not in the library`}</h3>
+    <p class="note">Do you have it as a file? Add a PDF, MIDI or MusicXML and I teach it to you. You can also look for one:</p>
+    <div class="actions"><button class="main" data-add>Add a file</button>${webSearch(words)}</div></div>` : '';
+  $('#found').innerHTML = `${hits.length ? `<p class="count" role="status">${hits.length === 1 ? '1 song' : `${hits.length} songs`}</p>` : ''}${hits.slice(0, shown).map(row).join('')}
+    ${hits.length > shown ? '<button class="song" data-more><span class="text"><b>Show more</b></span></button>' : ''}${elsewhere}`;
 }
 
 $('#home').addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (button?.dataset.song) openSong(button.dataset.song);
+  if (button && 'add' in button.dataset) addSong();
+  if (button && 'more' in button.dataset) { shown += 80; drawFound(); }
   if (button && 'resume' in button.dataset) {
     const last = store.get('resume', null);
     openSong(last.id, { mode: 'wait', hands: last.hands, level: last.level || 'full', from: last.bar });
@@ -113,20 +161,32 @@ segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; 
 segment($('#click'), settings.click, (v) => { settings.click = v; store.set('settings', settings); });
 stage.names = settings.names;
 
-// ---------- the player's own PDFs ----------
+// ---------- the player's own files ----------
 
 const PROBLEMS = {
-  scan: ['This is a scan or a photo', 'I can only read a PDF that a notation program made, such as MuseScore, LilyPond, Finale or Sibelius. If you found the piece online, look for a PDF where the page stays sharp however far you zoom in.'],
-  none: ['I found no piano music here', 'I looked for staves and notes on every page and found none I can use.'],
-  broken: ['I can\'t open this file', 'It is damaged or not a PDF. Try downloading it again.'],
+  scan: ['This is a scan or a photo', 'I can\'t read pictures of notes yet. Look for a PDF that stays sharp however far you zoom in, or for a MIDI or MusicXML file of the same piece.'],
+  none: ['I found no piano music here', 'The file opened, but it has no notes I can use.'],
+  broken: ['I can\'t open this file', 'It is damaged, or it is not a PDF, MIDI or MusicXML file. Try downloading it again.'],
   locked: ['This PDF needs a password', 'Save a copy without a password and add that one.'],
   long: ['This PDF is too long', 'I read up to 60 pages. Add one piece at a time.'],
   offline: ['I need the internet once', 'The part of the app that reads PDFs is not on this phone yet. Connect and try again.'],
-  error: ['Something went wrong while reading', 'This page is drawn in a way I don\'t know yet. Try a PDF from another program.'],
+  error: ['Something went wrong while reading', 'This file is written in a way I don\'t know yet. Try one from another program.'],
 };
 
-const picker = $('#pdf');
-$('#add').onclick = () => { sound.unlock(); picker.click(); };
+const picker = $('#file');
+$('#add').onclick = () => addSong();
+function addSong() {
+  sound.unlock();
+  const words = finder.value.trim();
+  const panel = openSheet(`<h2>Add a song</h2><p>Choose a file with the notes. It stays on this phone.</p>
+    <ul class="facts"><li><b>PDF</b> made by a notation program. Scans and photos don't work yet.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li></ul>
+    <div class="actions"><button class="main" data-do="pick">Choose a file</button>${words ? webSearch(words) : ''}<button class="quiet" data-do="close">Not now</button></div>`);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'pick') picker.click();
+    if (what === 'close') closeSheet();
+  };
+}
 picker.onchange = async () => {
   const file = picker.files[0];
   picker.value = '';
@@ -136,12 +196,12 @@ picker.onchange = async () => {
   waiting.onclick = (e) => { if (e.target.closest('[data-do]')) closeSheet(); };
   let why = null, added = null, doc = null, bytes = null;
   try {
-    const { readPdf } = await import('./score/load.js');
+    const { readFile } = await import('./score/load.js');
     const { toSong } = await import('./score/song.js');
     bytes = new Uint8Array(await file.arrayBuffer());
-    const read = await readPdf(bytes, (page, of) => { if (open) $('#reading').textContent = `Page ${page} of ${of}`; });
+    const read = await readFile(bytes, (page, of) => { if (open) $('#reading').textContent = `Page ${page} of ${of}`; });
     doc = read.doc;
-    added = { ...toSong(read.score, { id: `own-${Date.now()}`, title: read.score.title || file.name.replace(/\.pdf$/i, '') }), added: Date.now(), soloist: read.score.skippedStaves };
+    added = { ...toSong(read.score, { id: `own-${Date.now()}`, kind: read.kind, title: read.score.title || file.name.replace(/\.\w+$/, '') }), added: Date.now(), soloist: read.score.skippedStaves };
   } catch (e) { why = PROBLEMS[e.why] ? e.why : 'error'; if (why === 'error') console.error(e); }
   if (!open) { doc?.destroy?.(); return; }
   if (why) {
@@ -149,23 +209,27 @@ picker.onchange = async () => {
     panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); picker.click(); } };
     return;
   }
-  const kept = await library.save(added, bytes);
+  // Only a PDF has a page to compare with.
+  const kept = await library.save(added, added.kind === 'PDF' ? bytes : null);
+  index = null;
   drawHome();
   afterReading(added, kept, doc);
 };
 
 function afterReading(added, kept, doc) {
-  const unsure = unsureBars(added).length, most = unsure > added.bars / 2;
+  const paper = added.kind === 'PDF', unsure = unsureBars(added).length, most = unsure > added.bars / 2;
   const facts = [
-    unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}. Compare ${unsure === 1 ? 'it' : 'them'} with the page first.` : 'Every bar adds up. A wrong note can still slip through, so have a quick look.',
-    added.guessedBpm ? 'The page gives no speed in numbers, so I chose a calm one.' : '',
+    unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}. Compare ${unsure === 1 ? 'it' : 'them'} with the page first.` : paper ? 'Every bar adds up. A wrong note can still slip through, so have a quick look.' : '',
+    added.guessedHands && added.hasLeft ? 'The file does not say which hand plays what, so I shared the notes between the hands myself.' : '',
+    added.live ? 'This was recorded from somebody playing, so note lengths and bars are rough.' : '',
+    added.guessedBpm ? 'It gives no speed in numbers, so I chose a calm one.' : '',
     added.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
     added.soloist ? 'There is a voice or solo part above the piano. I took only the piano.' : '',
     kept ? '' : 'This browser would not store the song, so it is gone when you close the page.',
   ].filter(Boolean);
   const panel = openSheet(`<h2>${most ? 'I could read this only in part' : `${escape(added.title)}`}</h2><p>${added.bars} bars, ${added.notes.length} notes${added.hasLeft ? ', both hands' : ''}</p>
     <ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>
-    <div class="actions"><button class="main" data-do="${unsure ? 'check' : 'play'}">${unsure ? 'Check the notes' : 'Play it'}</button><button data-do="${unsure ? 'play' : 'check'}">${unsure ? 'Play it anyway' : 'Compare with the page'}</button></div>`);
+    <div class="actions"><button class="main" data-do="${unsure ? 'check' : 'play'}">${unsure ? 'Check the notes' : 'Play it'}</button>${paper ? `<button data-do="${unsure ? 'play' : 'check'}">${unsure ? 'Play it anyway' : 'Compare with the page'}</button>` : ''}</div>`);
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'play') { doc?.destroy?.(); openSong(added.id); }
@@ -202,6 +266,7 @@ function askRemove(mine) {
     if (what === 'no') setup();
     if (what !== 'yes') return;
     await library.remove(mine.id);
+    index = null;
     delete progress[mine.id]; store.set('progress', progress);
     if (store.get('resume', null)?.id === mine.id) store.set('resume', null);
     showHome();
@@ -298,8 +363,14 @@ function testKeys(kind, then) {
 
 // ---------- song setup ----------
 
-function openSong(id, preset = {}) {
+async function openSong(id, preset = {}) {
   sound.unlock();
+  if (!findSong(id)) {
+    try { await catalogue.open(id); } catch {
+      openSheet('<h2>I need the internet for this song</h2><p>Open it once while you are connected. After that it stays on this phone.</p><div class="actions"><button class="main">Close</button></div>').onclick = (e) => { if (e.target.closest('button')) closeSheet(); };
+      return;
+    }
+  }
   song = findSong(id);
   plan = { mode: 'wait', level: input.source === 'mic' && song.hasLeft ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
   document.body.classList.add('playing');
@@ -338,7 +409,7 @@ function setup() {
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
-    ${song.own ? '<div class="actions"><button data-do="check">Compare with the page</button><button class="quiet" data-do="remove">Remove song</button></div><p class="note">Finger numbers are only suggestions.</p>' : ''}
+    ${song.own ? `<div class="actions">${(song.kind || 'PDF') === 'PDF' ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div><p class="note">Finger numbers are only suggestions.</p>` : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
   const notes = {
@@ -684,6 +755,6 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-library.load().then(() => { if (!song) drawHome(); });
+for (const source of [library, catalogue]) source.load().catch(() => {}).then(() => { index = null; if (!song) drawHome(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 drawHome();

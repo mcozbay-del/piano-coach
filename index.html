@@ -22,14 +22,18 @@
     <p>It shows you the keys. You play them on your piano. It checks every note.</p>
   </header>
   <button id="source" class="source"><span class="dot"></span><span class="what"></span><span class="go">Change</span></button>
-  <div id="resume"></div>
-  <section>
-    <h2>Your own music</h2>
+  <search class="find">
+    <input id="find" type="search" placeholder="Search for a song" aria-label="Search for a song or composer" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <button id="add">Add a song</button>
+    <input id="file" type="file" hidden>
+  </search>
+  <div class="chips" id="chips" role="group" aria-label="Show only"></div>
+  <div id="found" hidden></div>
+  <div id="start">
+    <div id="resume"></div>
     <div id="own"></div>
-    <button id="add" class="song add"><span class="text"><b>Add a PDF of notes</b><small>From MuseScore, LilyPond or another notation program. Not a scan or photo. It stays on this phone.</small></span></button>
-    <input id="pdf" type="file" accept="application/pdf,.pdf" hidden>
-  </section>
-  <div id="songs"></div>
+    <div id="songs"></div>
+  </div>
   <section class="settings">
     <h2>Settings</h2>
     <div class="row"><span id="names-label">Names on the keys</span>

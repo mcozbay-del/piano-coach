@@ -43,8 +43,19 @@ p { margin: 0; }
 .song.next small { color: #55564f; }
 .song.next .best { color: #0d6b38; }
 
-.song.add { background: none; border: 2px dashed var(--line); }
-.song.add b { color: var(--right); }
+.find { display: flex; gap: 8px; margin-top: 12px; }
+.find input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 14px; min-height: 52px; appearance: none; -webkit-appearance: none; }
+.find input:focus { outline: 0; border-color: var(--right); }
+.find input::placeholder { color: var(--dim); opacity: 1; }
+.find button { flex: none; background: var(--text); color: var(--ink); font-weight: 650; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.chips button { background: none; border: 1px solid var(--line); padding: 6px 13px; border-radius: 22px; }
+.chips button[aria-pressed="true"] { background: var(--text); color: var(--ink); border-color: var(--text); font-weight: 650; }
+#found { margin-top: 16px; }
+#found .count { color: var(--dim); font-size: 15px; margin-bottom: 8px; }
+.linkish { display: flex; align-items: center; justify-content: center; text-align: center; background: var(--raised); color: var(--text); text-decoration: none; border-radius: 12px; min-height: 48px; padding: 8px 16px; flex: 1 1 40%; }
+.elsewhere { margin-top: 18px; padding: 16px; background: var(--card); border-radius: 16px; }
+.elsewhere .actions { margin-top: 12px; }
 .sheet-view { position: relative; margin-top: 12px; background: #fff; border-radius: 12px; overflow: hidden; display: grid; place-items: center; }
 .sheet-view > * { grid-area: 1 / 1; }
 .sheet-view canvas { display: block; }
