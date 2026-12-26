@@ -6,7 +6,7 @@ Shows you which keys to play and how long to hold them, and checks every note as
 
 | Input | Where it works | What it can check |
 |---|---|---|
-| Microphone | Safari on iPhone | Which key, and when. In chords and with both hands most notes, not all: in tests with recorded piano sounds 7 to 9 of 10 played right were confirmed, 7 to 8 of 10 wrong melody notes were caught, and the rest stays out of the score. It can't tell a note from the same note an octave away, or when you let go. |
+| Microphone | Safari on iPhone | Which key, and when. In chords and with both hands most notes, not all: in tests with recorded piano sounds about half (big chords) to 9 of 10 (a melody over a simple bass) of the notes played right were confirmed, 6 to 8 of 10 wrong melody notes were caught, and the rest stays out of the score. It also notices when one hand is not played at all. It can't tell a note from the same note an octave away, or when you let go. |
 | USB or Bluetooth MIDI | Browsers with Web MIDI. On iPhone that means an app such as MIDIWeb Browser, because Safari has none. | Everything: chords, both hands, how long each key is held. |
 
 When the microphone cannot tell which key was played, the app says so and does not count it.

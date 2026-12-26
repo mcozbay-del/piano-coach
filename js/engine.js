@@ -39,11 +39,12 @@ export class Session {
 
   reset() {
     this.state = new Map(); // note -> { status: 'hit' | 'missed', delta, unchecked }
-    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, done: false, maybe: false, skipped: false, unchecked: false });
+    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, faint: 0, done: false, maybe: false, skipped: false, unchecked: false });
     this.index = 0;
     this.holding = new Map(); // pitch -> { note, from, index }, from in seconds
     this.clock = 0;
     this.wrongs = []; // { pitch, bar, wanted }
+    this.silent = new Set(); // notes of a chord that left no trace in the sound
     this.nextOther = 0;
     this.lastBeat = null;
     this.finished = false;
@@ -138,7 +139,11 @@ export class Session {
     const ringing = this.steps.flatMap((s) => (s.start < step.start - 0.01 && s.start > step.start - 16 ? s.notes : [])).filter((n) => n.start + n.dur > step.start - slack).map((n) => n.pitch);
     for (const n of this.graces) if (Math.abs(n.start - step.start) < 0.7) ringing.push(n.pitch);
     const found = verify(sound, keys, ringing);
-    return new Map(step.notes.map((n) => [n, found[keys.indexOf(n.pitch)]]));
+    return new Map(step.notes.map((n) => {
+      const v = found[keys.indexOf(n.pitch)];
+      if (v === 'silent') this.silent.add(n); else if (v) this.silent.delete(n);
+      return [n, v === 'silent' ? null : v];
+    }));
   }
 
   // In time: judges what the sound tells about this step. True when nothing is left open.
@@ -159,7 +164,13 @@ export class Session {
   // An attack was heard that may or may not have been a key. In time, it is
   // enough to not call the note missed.
   maybe(lag = 0, sound = null) {
-    if (this.finished || this.mode !== 'time') return;
+    if (this.finished) return;
+    if (this.mode === 'wait') {
+      const step = this.current();
+      if (step && ++step.faint === 3) this.say({ type: 'faint' }); // keys are going down, but too softly
+      return;
+    }
+    if (this.mode !== 'time') return;
     const at = this.pos - lag * this.beatsPerSecond;
     const step = this.steps.find((s) => !s.done && Math.abs(at - s.start) / this.beatsPerSecond < this.window(s) && s.notes.some((n) => !this.state.has(n)));
     if (!step) return;
@@ -329,6 +340,15 @@ export class Session {
     return this.say({ type: 'wrong', pitch, wanted });
   }
 
+  // Was this hand left out? Many notes of a chord can't be checked, but of a hand that
+  // plays at least a quarter gets confirmed, and of a hand that rests next to nothing.
+  isAbsent(hand) {
+    const notes = this.steps.flatMap((s) => s.notes).filter((n) => n.hand === hand && this.state.has(n));
+    const heard = notes.filter((n) => this.state.get(n).status === 'hit' && !this.state.get(n).unchecked).length;
+    const gone = notes.filter((n) => this.silent.has(n) || this.state.get(n).status === 'missed').length;
+    return notes.length >= 4 && heard < notes.length * 0.13 && gone >= notes.length * 0.1;
+  }
+
   say(event) { this.emit(event); return event; }
 
   finish() {
@@ -347,7 +367,7 @@ export class Session {
   }
 
   result() {
-    const bars = new Map();
+    const bars = new Map(), byHand = { L: { right: 0, judged: 0, all: 0 }, R: { right: 0, judged: 0, all: 0 } };
     const add = (bar, what) => {
       const b = bars.get(bar) || { bar, wrong: 0, missed: 0, timing: 0 };
       b[what]++;
@@ -360,27 +380,30 @@ export class Session {
       for (const n of s.notes) {
         const st = this.state.get(n);
         if (!st) continue;
+        const hand = byHand[n.hand];
+        hand.all++;
         if (st.unchecked) { unchecked++; continue; }
-        judged++;
+        judged++; hand.judged++;
         if (st.status === 'missed') { missed++; add(this.barOf(n.start), 'missed'); continue; }
         if (st.timing === 'early') { early++; add(this.barOf(n.start), 'timing'); }
         if (st.timing === 'late') { late++; add(this.barOf(n.start), 'timing'); }
         if (st.held) held++;
         if (st.short) { short++; add(this.barOf(n.start), 'timing'); }
-        if (!slipped) right++;
+        if (!slipped) { right++; hand.right++; }
       }
     }
+    const quietHands = this.byMic && this.hands === 'B' ? ['L', 'R'].filter((h) => this.isAbsent(h)) : [];
     // In time, a wrong key costs as much as a missed note.
     const outOf = this.mode === 'time' ? judged + this.wrongs.length : judged;
     const enough = judged > 0 && judged >= unchecked; // too few checked notes make a meaningless score
     const weigh = (b) => b.wrong * 2 + b.missed * 2 + b.timing;
     const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
     return {
-      mode: this.mode, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
+      mode: this.mode, quietHands, byHand, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
       checked: judged + unchecked ? judged / (judged + unchecked) : 0,
-      accuracy: outOf && enough ? right / outOf : null, hard,
+      accuracy: outOf && enough && !quietHands.length ? right / outOf : null, hard,
       // Three separate answers. null means it was not checked.
-      onTime: this.mode === 'time' && right && enough ? 1 - (early + late) / right : null,
+      onTime: this.mode === 'time' && right && enough && !quietHands.length ? 1 - (early + late) / right : null,
       heldWell: held ? 1 - short / held : null,
     };
   }
@@ -388,10 +411,12 @@ export class Session {
 
 export const GOOD = 0.9;
 
-// How much of a session one microphone can vouch for, from 0 to 1.
+// How much of a session one microphone can vouch for, from 0 to 1. The shares are measured on
+// recordings, by how many keys go down together: the piano closest to a P-45, a little on the low side.
+const CONFIRMED = [1, 0.9, 0.62, 0.42];
 export function micShare(session) {
   const all = session.steps.reduce((t, s) => t + s.notes.length, 0);
-  return all ? session.steps.reduce((t, s) => t + (session.isMasked(s) ? s.notes.length * 0.7 : 1), 0) / all : 1; // 0.7 as measured on recordings
+  return all ? session.steps.reduce((t, s) => t + (session.isMasked(s) ? s.notes.length * CONFIRMED[Math.min(3, s.notes.length)] : 1), 0) / all : 1;
 }
 
 // What to work on: 'keys', 'time' or 'hold', whichever is weakest, or null when all are good.

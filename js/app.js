@@ -498,15 +498,15 @@ function setup() {
       const share = micShare(session);
       $('#turn', panel).hidden = !(stage.whiteWidth < 17 && innerHeight > innerWidth);
       note.textContent = byMic && share < 0.95 && plan.mode !== 'listen'
-        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes. The same note an octave away sounds right to it. ${plan.hands === 'B' ? 'Try one hand at a time.' : ''} ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
+        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes. It can't hear when a key is a whole octave off. A quiet room helps. ${plan.hands === 'B' ? 'Try one hand at a time.' : ''} ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
     }
   };
   segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
   if (song.hasLeft) {
-    segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; prepare(); refresh(); });
+    segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; plan.picked = true; prepare(); refresh(); });
     segment($('#level', panel), plan.level, (v) => {
       plan.level = v;
-      plan.hands = v === 'easy' || byMic ? 'R' : 'B';
+      if (!plan.picked) plan.hands = v === 'easy' || byMic ? 'R' : 'B';
       $('#hands', panel).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === plan.hands)));
       prepare(); refresh();
     });
@@ -634,7 +634,7 @@ function askForStep() {
   if (!together && step.notes[0].finger) parts.push(`finger ${step.notes[0].finger}`);
   if (together) parts.push('together');
   const even = step.notes.every((n) => n.dur === step.notes[0].dur);
-  parts.push(even ? lengthOf(step.notes[0]) : step.notes.map((n) => `${name(n.pitch)} ${lengthOf(n).slice(5)}`).join(', '));
+  parts.push(even ? lengthOf(step.notes[0]) : step.notes.map((n) => `${name(n.pitch)}: ${lengthOf(n).slice(5)}`).join(', '));
   const text = parts.join(', ');
   say(`Play ${what}`, text[0].toUpperCase() + text.slice(1));
 }
@@ -685,11 +685,15 @@ function onSession(e) {
     case 'partial': stage.flash(e.pitch, 'good'); say(`Hold it, and add ${list(e.wanted)}`, 'Press them together'); break;
     case 'unchecked':
       flash(e.notes, 'unsure');
-      say(e.notes.length > 1 ? 'Chord not checked' : 'Not sure about that one', 'I left it out of your score', 'unsure', 1200);
+      // Said once in a while. The mark on the keys shows the rest.
+      if (session.told) say(e.notes.length > 1 ? 'Heard, not checked' : 'Not sure about that one', '', 'unsure', 500);
+      else say(e.notes.length > 1 ? 'Chord not checked' : 'Not sure about that one', 'I left it out of your score', 'unsure', 1200);
+      session.told = true;
       break;
     case 'unsure':
-      say('I could not hear that clearly', session.mode === 'wait' ? 'Not counted as a mistake. Play it once more, on its own.' : 'Not counted as a mistake.', 'unsure');
+      say('I could not hear that clearly', session.mode === 'wait' ? 'Not counted as a mistake. Play it again, a little louder.' : 'Not counted as a mistake.', 'unsure');
       break;
+    case 'faint': say('That was very soft', 'Play a little louder, or turn the piano up', 'unsure'); break;
     case 'wrong': {
       const target = e.wanted.length === 1 ? e.wanted[0].pitch : null;
       const octave = target != null && (e.pitch - target) % 12 === 0;
@@ -703,7 +707,8 @@ function onSession(e) {
     case 'again': {
       save(e.result);
       const slips = e.result.wrong + e.result.missed + e.result.early + e.result.late + e.result.short;
-      say(slips ? `${slips} ${slips === 1 ? 'slip' : 'slips'}. Once more` : 'Clean! Once more', `Round ${e.pass + 1}`, slips ? '' : 'good', 1800);
+      if (e.result.quietHands.length) say(`I didn't hear the ${HANDS[e.result.quietHands[0]].toLowerCase()}`, `Round ${e.pass + 1}`, 'unsure', 2200);
+      else say(slips ? `${slips} ${slips === 1 ? 'slip' : 'slips'}. Once more` : 'Clean! Once more', `Round ${e.pass + 1}`, slips ? '' : 'good', 1800);
       stage.view = -1e9;
       break;
     }
@@ -756,30 +761,35 @@ function finished(result) {
   if (result.early) facts.push(plural(result.early, 'note early', 'notes early'));
   if (result.late) facts.push(plural(result.late, 'note late', 'notes late'));
   if (result.short) facts.push(plural(result.short, 'note let go too soon', 'notes let go too soon'));
-  if (result.unchecked) facts.push(`${plural(result.unchecked, 'note', 'notes')} I could not check, left out of the score`);
+  if (result.unchecked && plan.hands !== 'B') facts.push(`${plural(result.unchecked, 'note', 'notes')} I could not check, left out of the score`);
+  if (plan.hands === 'B') {
+    facts.unshift(...['R', 'L'].filter((h) => result.byHand[h].all && !result.quietHands.includes(h))
+      .map((h) => `${HANDS[h]}: ${result.byHand[h].right} of ${result.byHand[h].all} notes right${result.byHand[h].judged < result.byHand[h].all ? `, ${result.byHand[h].all - result.byHand[h].judged} not checked` : ''}`));
+  }
   const partly = result.checked < 0.9;
   const next = partly ? null : nextStep(result, whole);
   const range = repeat && (repeat.to - repeat.from === 1 ? `bar ${repeat.from + 1}` : `bars ${repeat.from + 1} to ${repeat.to}`);
   const map = Array.from({ length: plan.to - plan.from }, (_, i) => {
     const h = result.hard.find((x) => x.bar === plan.from + i);
     const slips = h ? h.wrong + h.missed : 0;
-    return `<span class="${slips > 1 ? 'many' : h ? 'some' : result.judged ? '' : 'none'}">${plan.from + i + 1}</span>`;
+    return `<span class="${slips > 1 ? 'many' : h ? 'some' : result.judged && !result.quietHands.length ? '' : 'none'}">${plan.from + i + 1}</span>`;
   }).join('');
   const weak = weakest(result);
   const keysFine = percent === 100 ? 'All the right keys' : 'Mostly the right keys';
-  const headline = percent == null ? 'You got to the end'
+  const quiet = result.quietHands.length === 1 ? HANDS[result.quietHands[0]].toLowerCase() : null;
+  const headline = quiet ? `I didn't hear the ${quiet}` : percent == null ? 'You got to the end'
     : partly && !weak && !result.hard.length ? `${result.judged} of ${result.judged + result.unchecked} notes checked, all right`
     : weak === 'time' ? `${keysFine}. Now on the beat`
       : weak === 'hold' ? `${keysFine}. Now hold them longer`
         : percent === 100 && !partly ? 'Every note right' : percent >= 85 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
   const slower = weak === 'time' && plan.speed > 0.5 ? { label: 'Again, slower', plan: { speed: plan.speed > 0.85 ? 0.85 : plan.speed > 0.7 ? 0.7 : 0.5 } } : null;
   const all = '<button data-do="again">Play it all again</button>';
-  const main = slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
+  const main = quiet ? `<button class="main" data-do="quiet">Only the ${quiet}</button>${all}` : slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
     : weak && repeat ? `<button class="main" data-do="repeat">Repeat ${range}</button>${all}`
       : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
         : '<button class="main" data-do="again">Play it again</button>';
   const cell = (value, label) => `<div><b>${value == null ? '–' : typeof value === 'string' ? value : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
-  const scores = percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${partly ? cell(`${result.right} of ${result.judged + result.unchecked}`, 'notes heard right, the others not checked') : cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
+  const scores = quiet ? `<p>So there is no score for both hands together. If you did play it, turn the piano up a little and put the phone closer.</p>` : percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${partly ? cell(`${result.right} of ${result.judged + result.unchecked}`, 'notes heard right, the others not checked') : cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
     result.mode === 'time' ? cell(result.onTime, 'on time') : ''}${cell(result.heldWell, result.heldWell == null ? 'hold length, not checked' : 'held long enough')}</div>`;
   const panel = openSheet(`<h2>${headline}</h2>
     ${scores}
@@ -790,6 +800,7 @@ function finished(result) {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'repeat') { Object.assign(plan, repeat, { loop: true, speed: plan.mode === 'time' ? Math.min(plan.speed, 0.7) : plan.speed }); start(); }
     if (what === 'again') { if (!whole) Object.assign(plan, { loop: false }); start(); }
+    if (what === 'quiet') { Object.assign(plan, { hands: result.quietHands[0] }); start(); }
     if (what === 'slower') { Object.assign(plan, slower.plan); start(); }
     if (what === 'next') { Object.assign(plan, next.plan); start(); }
     if (what === 'setup') setup();

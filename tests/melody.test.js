@@ -53,5 +53,24 @@ test('a wrong key inside a chord is named, the right ones are confirmed, an octa
   assert.deepEqual(chord([48, 55, 64, 72]).filter((v) => v?.heard), []);
   assert.ok(chord([48, 55, 64, 72]).filter((v) => v === 'right').length >= 3);
   assert.deepEqual(chord([48, 55, 65, 72])[2], { heard: 65 });
+  assert.deepEqual(chord([48, 55, 68, 72])[2], { heard: 68 });
   assert.equal(chord([48, 55, 76, 72])[2]?.heard, undefined);
+});
+test('with both hands chosen, a hand that is not played gets named and gives no score', () => {
+  const run = (hands) => {
+    const s = new Session(atLevel(songById('jingle'), 'medium'), { mode: 'time', hands: 'B', byMic: true, to: 8 });
+    const at = (step) => { while (s.pos < step.start) s.tick(0.01); };
+    for (const step of s.steps) {
+      at(step);
+      const pitches = step.notes.filter((n) => hands.includes(n.hand)).map((n) => n.pitch), binHz = 5.86, diff = new Float64Array(1000);
+      for (const p of pitches) for (let h = 1; h <= 8; h++) for (const d of [-1, 0, 1]) { const k = Math.round((midiToFreq(p) * h) / binHz) + d; if (k < 1000) diff[k] += (d ? 0.5 : 1) / h; }
+      if (pitches.length) s.noteOn(pitches[0], { sure: true, chords: false, sound: { diff, binHz } });
+    }
+    while (!s.finished) s.tick(0.05);
+    return s.result();
+  };
+  assert.deepEqual(run('LR').quietHands, []);
+  assert.ok(run('LR').accuracy > 0.9);
+  assert.deepEqual(run('R').quietHands, ['L']);
+  assert.equal(run('R').accuracy, null);
 });

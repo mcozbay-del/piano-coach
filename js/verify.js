@@ -24,6 +24,7 @@ export function evidence(sound, binHz, midi, others) {
   let sum = 0, share = 0;
   partialsOf(midi).forEach((f, i) => {
     if (rest.some((g) => Math.abs(g - f) < Math.max(binHz * 7, f * 0.012))) return; // they melt together
+    if (f * 0.0595 < binHz * 2.5) return; // so low that the next key would look the same here
     const reach = Math.max(1, Math.round((f * 0.006) / binHz)), mid = Math.round(f / binHz);
     let level = 0, at = mid;
     for (let k = mid - reach; k <= mid + reach; k++) if (sound[k] > level) { level = sound[k]; at = k; }
@@ -34,21 +35,28 @@ export function evidence(sound, binHz, midi, others) {
   return { level: share ? sum / share : 0, share };
 }
 
-const NEAR = [1, -1, 2, -2]; // an octave away sounds too much alike to judge
+const NEAR = [1, -1, 2, -2, 3, -3, 4, -4]; // an octave away sounds too much alike to judge
 
 // keys: what the song wants to be struck now. ringing: what may still sound from before.
-// Gives for every key 'right', { heard } when a neighbour was struck instead, or null when the sound does not tell.
-// The limits come from recordings of 48 pieces with two piano sounds, dry and in a room: no right note was blamed there.
+// Gives for every key 'right', { heard } when a neighbour was struck instead, 'silent' when
+// nothing of it is in the sound, or null when the sound does not tell.
+// The limits come from recordings made with several piano sounds, dry and in a room.
 export function verify({ diff, binHz }, keys, ringing = []) {
   const top = diff.reduce((a, b) => Math.max(a, b), 0), all = [...keys, ...ringing];
   if (!top) return keys.map(() => null);
-  return keys.map((key) => {
+  const found = keys.map((key) => {
     const own = evidence(diff, binHz, key, all), mine = own.level / top;
     if (own.share < 0.5) return null;
-    const near = NEAR.map((d) => ({ heard: key + d, ...evidence(diff, binHz, key + d, all) }))
-      .filter((n) => !all.includes(n.heard) && n.share > 0.8).map((n) => ({ heard: n.heard, level: n.level / top })).sort((a, b) => b.level - a.level)[0];
-    const other = near?.level ?? 0;
-    if (other > 0.08 && other > 3 * (mine + 0.01) && mine < 0.1) return { heard: near.heard };
-    return mine > 0.08 && other < mine / 3 ? 'right' : null;
+    const near = NEAR.filter((d) => !all.includes(key + d)).map((d) => {
+      const e = evidence(diff, binHz, key + d, all);
+      return { heard: key + d, level: e.level / top, share: e.share };
+    }).filter((n) => n.share > 0.8).sort((a, b) => b.level - a.level);
+    const other = near[0]?.level ?? 0, beside = near.find((n) => Math.abs(n.heard - key) < 3)?.level ?? 0;
+    if (other > 0.08 && other > 3 * (mine + 0.01) && mine < 0.1) return { heard: near[0].heard, clear: other - mine };
+    if (mine > 0.08 && beside < mine / 3 && other < mine) return 'right';
+    return mine < 0.02 ? 'silent' : null;
   });
+  // One wrong key disturbs its neighbours in the chord too, so only the clearest objection counts.
+  const clearest = Math.max(0, ...found.map((v) => v?.clear ?? 0));
+  return found.map((v) => (!v?.heard ? v : v.clear < clearest ? null : { heard: v.heard }));
 }
