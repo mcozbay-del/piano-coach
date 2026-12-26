@@ -166,7 +166,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     if (what === 'next') go(bar + 1);
     if (what === 'hear') play(inBar(), barStart(song, bar));
     if (what === 'done') onDone();
-    if (what === 'add') { if (view.hidden) add(null); else { adding = true; describe(); } }
+    if (what === 'add') { if (view.hidden) add(null); else { adding = true; describe(); view.scrollIntoView({ block: 'nearest' }); } }
     if (what === 'stop') { adding = false; time = null; octave = null; describe(); }
     if (what === 'octave') { octave = { hand: 'R', line: false }; describe(); }
     if (what === 'which') { const { key, value } = e.target.closest('[data-key]').dataset; octave[key] = key === 'line' ? value === 'true' : value; describe(); }
