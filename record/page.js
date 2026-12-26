@@ -9,7 +9,7 @@ import { speak } from '../js/words.js';
 import { LOW } from './check.js';
 import { RATE } from './decode.js';
 import { findBars, findBeats, momentsOf } from './beats.js';
-import { borderOf, draftSong, redraft } from './draft.js';
+import { borderOf, draftSong, moveBorder, redraft } from './draft.js';
 
 const STORE = 'piano-record-1', SHARED = 'piano-photo-1'; // the service worker leaves these alone; the second holds what the picture reader uses too
 const RUNNING = 'record-running';
@@ -17,7 +17,8 @@ const LONGEST = 6; // minutes
 const area = document.querySelector('#reader'), $ = (sel) => area.querySelector(sel);
 let settings = {};
 try { settings = JSON.parse(localStorage.getItem('pc.settings')) || {}; } catch { /* the phone's language then */ }
-speak(settings.language || (navigator.language?.startsWith('tr') ? 'tr' : 'en'));
+const language = settings.language || (navigator.language?.startsWith('tr') ? 'tr' : 'en');
+speak(language);
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const note = { get: () => { try { return JSON.parse(localStorage.getItem(RUNNING)); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem(RUNNING, JSON.stringify(v)) : localStorage.removeItem(RUNNING); } catch { /* private mode */ } } };
@@ -248,7 +249,7 @@ async function handsStep(song, bytes) {
     playing = some.map((n) => setTimeout(() => piano.play(n.pitch, Math.max(0.2, n.dur * beat)), (n.start - from) * beat * 1000));
     playing.push(setTimeout(() => { on = null; draw(); }, (Math.max(0, ...some.map((n) => n.start - from)) * beat + 1.5) * 1000));
   };
-  const name = (p) => `${noteName(p, (settings.names || (settings.language === 'tr' ? 'solfege' : 'letters')) === 'solfege' ? 'solfege' : 'letters')}${Math.floor(p / 12) - 1}`;
+  const name = (p) => `${noteName(p, (settings.names || (language === 'tr' ? 'solfege' : 'letters')) === 'solfege' ? 'solfege' : 'letters')}${Math.floor(p / 12) - 1}`;
   function draw() {
     area.innerHTML = `<h2>Are the hands right?</h2><p>A recording does not say which hand plays what, so I guess it. Listen to each hand alone. The right hand should sound like the tune.</p>
       <div class="actions"><button data-do="R">${on === 'R' ? 'Stop' : 'Right hand'}</button><button data-do="L">${on === 'L' ? 'Stop' : 'Left hand'}</button></div>
@@ -261,7 +262,7 @@ async function handsStep(song, bytes) {
       if (button?.dataset.by) {
         const by = Number(button.dataset.by);
         hush(); on = null;
-        made = redraft(made, by ? Math.max(21, Math.min(107, (made.split ?? borderOf(made.notes)) + by)) : null);
+        made = redraft(made, by ? moveBorder(made.notes, made.split ?? borderOf(made.notes), by) : null);
         draw();
       }
       if (what === 'ok') { hush(); await library.save(made, bytes); ready(made); }

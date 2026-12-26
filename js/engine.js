@@ -13,8 +13,8 @@ const SAME_TIME = 0.02; // beats
 
 export class Session {
   constructor(song, options = {}) {
-    const { mode = 'wait', byMic = false, hands = 'R', speed = 1, from = 0, to = song.bars, loop = false, emit = () => {} } = options;
-    Object.assign(this, { song, byMic, mode, hands, speed, from, to, loop, emit });
+    const { mode = 'wait', byMic = false, hands = 'R', speed = 1, from = 0, to = song.bars, loop = false, level = '', emit = () => {} } = options;
+    Object.assign(this, { song, byMic, mode, hands, speed, from, to, loop, level, emit });
     this.startBeat = barStart(song, from);
     this.endBeat = barStart(song, to);
     const inRange = song.notes.filter((n) => n.start >= this.startBeat - 1e-6 && n.start < this.endBeat - 1e-6);

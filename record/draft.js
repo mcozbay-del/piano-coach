@@ -42,6 +42,12 @@ export function borderOf(notes) {
   return Array.from({ length: 87 }, (_, i) => 21 + i).reduce((best, p) => (strays(p) < strays(best) ? p : best), 21);
 }
 
+// The next border up (by 1) or down (by -1) that gives at least one note to the other hand.
+export function moveBorder(notes, from, by) {
+  const keys = notes.map((n) => n.pitch), next = by > 0 ? Math.min(...keys.filter((p) => p > from)) : Math.max(...keys.filter((p) => p <= from)) - 1;
+  return Number.isFinite(next) ? next : from;
+}
+
 // The same recording again, with the left hand up to another key.
 export function redraft(song, split) {
   const { id, title, heard, at, mixed, added, took } = song;

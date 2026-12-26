@@ -696,8 +696,8 @@ function setup() {
     }
     if (b.dataset.split) {
       const by = Number(b.dataset.split), old = panel.scrollTop;
-      import('../record/draft.js').then(async ({ borderOf, redraft }) => {
-        const split = by ? Math.max(21, Math.min(107, (song.split ?? borderOf(song.notes)) + by)) : null;
+      import('../record/draft.js').then(async ({ borderOf, moveBorder, redraft }) => {
+        const split = by ? moveBorder(song.notes, song.split ?? borderOf(song.notes), by) : null;
         song = redraft(song, split);
         await library.save(song);
         prepare(); setup();

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { findBars, findBeats, momentsOf } from '../record/beats.js';
-import { draftSong, redraft } from '../record/draft.js';
+import { draftSong, moveBorder, redraft } from '../record/draft.js';
 import { LOW, PIANO, pianoShare } from '../record/check.js';
 import { soundType } from '../js/soundfile.js';
 
@@ -66,4 +66,10 @@ test('ringing and overtones do not count against a piano, a new voice does', () 
   const false_ = strokes.flatMap(([at, p]) => [{ start: at, pitch: p + 12 }, { start: at + 0.6, pitch: p }]), voice = Array.from({ length: 10 }, (_, i) => [8.8 + i, 70 + (i % 3), 0.2]);
   assert.equal(pianoShare([...piano, ...false_], piano, tone(strokes)), 1);
   assert.ok(pianoShare([...piano, ...voice.map(([start, pitch]) => ({ start, pitch }))], piano, tone([...strokes, ...voice])) < PIANO);
+});
+
+test('every tap on the border gives a note to the other hand', () => {
+  const notes = [43, 57, 62, 66, 78].map((pitch) => ({ pitch }));
+  assert.deepEqual([57, 58, 60, 66, 78].map((p) => moveBorder(notes, p, 1)), [62, 62, 62, 78, 78]);
+  assert.deepEqual([78, 66, 60, 43, 42].map((p) => moveBorder(notes, p, -1)), [77, 65, 56, 42, 42]);
 });

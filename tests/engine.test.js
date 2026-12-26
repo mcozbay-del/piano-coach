@@ -235,8 +235,8 @@ test('a song can change its speed on the way', () => {
 
 test('a hand left out for some bars is named with its bars and gives no score', () => {
   const song = { bpm: 60, beatsPerBar: 4, bars: 16, notes: Array.from({ length: 16 }, (_, b) => [0, 2].flatMap((o) => [{ pitch: 72, start: b * 4 + o, dur: 2, hand: 'R' }, { pitch: 45, start: b * 4 + o, dur: 2, hand: 'L' }])).flat() };
-  const played = (leftFrom, leftTo) => {
-    const { s } = make(song, { mode: 'time', hands: 'B', byMic: true });
+  const played = (leftFrom, leftTo, more = {}) => {
+    const { s } = make(song, { mode: 'time', hands: 'B', byMic: true, ...more });
     for (const n of song.notes) {
       const bar = n.start / 4;
       s.state.set(n, n.hand === 'L' && bar >= leftFrom && bar < leftTo ? { status: 'hit', unchecked: true } : { status: 'hit', timing: 'right' });
@@ -249,6 +249,11 @@ test('a hand left out for some bars is named with its bars and gives no score', 
   assert.equal(half.accuracy, null);
   assert.deepEqual(played(8, 9).quietBars, [], 'two notes can slip past the microphone');
   assert.equal(played(20, 20).accuracy, 1);
+  // Waiting, with every note as written, the song may have run ahead: only a doubt, and the score stays.
+  const full = played(8, 16, { mode: 'wait', level: 'full' }), medium = played(8, 16, { mode: 'wait', level: 'medium' });
+  assert.deepEqual([full.quietBars, full.maybeQuiet], [[], [{ hand: 'L', from: 8, to: 16 }]]);
+  assert.equal(full.accuracy, 1);
+  assert.deepEqual([medium.quietBars, medium.maybeQuiet, medium.accuracy], [[{ hand: 'L', from: 8, to: 16 }], [], null]);
 });
 
 test('waiting, a wrong key costs its own hand a point and not the other', () => {
