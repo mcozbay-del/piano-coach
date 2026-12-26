@@ -6,7 +6,7 @@ export function toSong(score, { id, title, kind = 'PDF' }) {
   const { bars } = score;
   const notes = tidy(score.notes.map((n) => ({
     pitch: n.pitch, written: n.written, start: round(n.start), dur: round(n.dur), hand: n.hand, finger: null,
-    ...(n.page == null ? {} : { page: n.page, x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10 }), ...(n.grace ? { grace: true } : {}),
+    ...(n.page == null ? {} : { page: n.page, x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10 }), ...(n.grace ? { grace: true } : {}), ...(n.clef ? { clef: n.clef } : {}), ...(n.ottava ? { ottava: n.ottava } : {}), ...(n.maybe ? { maybe: n.maybe } : {}),
   })));
   const song = {
     id, own: true, title: (title || score.title || 'Untitled').replaceAll('\ufb01', 'fi').replaceAll('\ufb02', 'fl'), by: `Your ${kind}`, kind,

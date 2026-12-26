@@ -46,7 +46,7 @@ export async function readMusicXml(bytes) {
   const piano = parts.findLast((p) => staves(p) === 2);
   const use = piano ? [piano] : parts.slice(-2), notes = [], bars = [];
   let beatsPerBar = 4;
-  const speeds = [];
+  const speeds = [], ottavas = []; // stretches under an 8va sign: { hand, from, to, by }
   use.forEach((part, partNumber) => {
     let start = 0, division = 1, beats = 4;
     const ties = new Map();
@@ -60,6 +60,12 @@ export async function readMusicXml(bytes) {
         }
         const tempo = Number((el.tagName === 'sound' ? el : el.querySelector('sound[tempo]'))?.getAttribute('tempo'));
         if (tempo && !partNumber) speeds.push([start + at, tempo]);
+        const eighth = el.querySelector('octave-shift');
+        if (eighth && piano) {
+          const hand = text(el, 'staff') === '2' ? 'L' : 'R', open = ottavas.findLast((o) => o.hand === hand && o.to === Infinity), type = eighth.getAttribute('type');
+          if (open) open.to = start + at;
+          if (type === 'down' || type === 'up') ottavas.push({ hand, from: start + at, to: Infinity, by: type === 'down' ? 1 : -1 });
+        }
         if (el.tagName === 'backup') at -= Number(text(el, 'duration')) / division;
         if (el.tagName === 'forward') at += Number(text(el, 'duration')) / division;
         if (el.tagName !== 'note' || el.querySelector('cue')) continue;
@@ -111,7 +117,7 @@ export async function readMusicXml(bytes) {
   if (alone && Math.min(...notes.map((n) => n.pitch)) < 55) splitHands(notes);
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
   return {
-    title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
+    ottavas, title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
     guessedHands: alone && notes.some((n) => n.hand === 'L'), skippedStaves: Boolean(piano) && parts.length > 1, repeats: Boolean(doc.querySelector('repeat')),
   };
 }

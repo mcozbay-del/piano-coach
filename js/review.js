@@ -3,7 +3,8 @@
 
 import { noteName, spellingOf, barStart } from './songs.js';
 import { suggestFingers, tidy } from './score/song.js';
-import { notesIn, barLength, usualLength, canLast, setBarLength, insertBar, removeBar, gaps, shift, addNote, TIMES, nextTime } from './score/fix.js';
+import { staffDrawing } from './score/staff.js';
+import { notesIn, barLength, usualLength, canLast, setBarLength, insertBar, removeBar, gaps, shift, addNote, moveOctave, settleOttava, TIMES, nextTime } from './score/fix.js';
 
 const LENGTHS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 const USUAL = [2, 3, 4]; // time signatures offered first
@@ -21,7 +22,7 @@ export const unsureBars = (song) => song.sheet.flatMap((b, i) => (b.doubtful ? [
 
 // panel: where to draw. pages: drawings of the PDF, or null when the file is gone.
 export function review(panel, song, pages, { style, play, onChange, onDone, again = null, bar: first = null }) {
-  let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, rare = false, adding = false, together = false, place = null, time = null;
+  let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, rare = false, adding = false, together = false, place = null, time = null, octave = null;
   const name = (p) => noteName(p, style, spellingOf(song));
   const inBar = () => notesIn(song, bar);
   const picture = song.kind === 'picture', open = () => song.sheet.flatMap((b, i) => (b.same ? [] : [i])); // a picture is compared bar by bar
@@ -29,6 +30,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     <h2>Compare with the page</h2>
     <p id="rv-where"></p>
     <div class="sheet-view" id="rv-view"><canvas></canvas><div id="rv-marks"></div></div>
+    <div id="rv-read"></div>
     <div class="actions tight"><button data-do="prev">‹ Bar before</button><button data-do="hear">Hear it</button><button data-do="next">Next bar ›</button></div>
     <div id="rv-note" class="field"></div>
     <div class="actions stay">${picture ? '<button class="main" data-do="same">Same as the page</button><button data-do="done">Finish later</button>' : '<button data-do="unsure"></button><button class="main" data-do="done">Done</button>'}</div>`;
@@ -51,7 +53,11 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     if (jump) {
       jump.hidden = !left.length;
       jump.textContent = box.doubtful ? 'This bar is right' : `Next unsure bar (${left.length})`;
-    } else $('[data-do=same]').textContent = box.same && !open().length ? 'Done' : 'Same as the page';
+    } else {
+      const empty = box.lost && !notes.length;
+      $('[data-do=same]').textContent = box.same && !open().length ? 'Done' : empty ? 'It is empty on the page too' : 'Same as the page';
+      $('[data-do=same]').classList.toggle('main', !empty);
+    }
     const area = $('#rv-note');
     view.classList.toggle('adding', adding);
     if (time) {
@@ -62,17 +68,33 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       return;
     }
     if (adding) { area.innerHTML = '<p class="note">Tap the page where the missing note is printed.</p><div class="actions tight"><button data-do="stop">Cancel</button></div>'; return; }
+    if (octave) {
+      const hands = ['R', 'L'].filter((h) => notes.some((n) => n.hand === h));
+      if (!hands.includes(octave.hand)) octave.hand = hands[0];
+      const pick = (key, list) => `<div class="seg">${list.map(([v, label]) => `<button data-do="which" data-key="${key}" data-value="${v}" aria-pressed="${String(octave[key]) === String(v)}">${label}</button>`).join('')}</div>`;
+      area.innerHTML = `<div class="label">Wrong octave</div>${hands.length > 1 ? pick('hand', [['R', 'Right hand'], ['L', 'Left hand']]) : ''}${pick('line', [[false, 'This bar'], [true, 'To the end of this line']])}
+        <div class="actions tight"><button data-do="stop">Finished</button><button data-do="octavedown">An octave lower</button><button data-do="octaveup">An octave higher</button></div>`;
+      return;
+    }
     if (!chosen) {
+      const asked = notes.find((n) => n.maybe);
+      if (asked) {
+        area.innerHTML = `<p class="note">Is there an 8${asked.maybe.by > 0 ? 'va sign above' : 'vb sign below'} the ${HANDS[asked.hand]} here? I was not sure. With it the notes sound an octave ${asked.maybe.by > 0 ? 'higher' : 'lower'}.</p>
+          <div class="actions tight"><button data-do="noeighth">No, as printed</button><button data-do="eighth">Yes, there is</button></div>`;
+        return;
+      }
       const usual = usualLength(song, bar), mine = barLength(song, bar), holes = box.rests || box.doubtful ? gaps(song, bar) : [];
       const facts = holes.map((g) => `${g.hand === 'R' ? 'Right' : 'Left'} hand: ${beats(g.length)} empty from beat ${beatName(g.at)}.`);
-      if (Math.abs(usual - mine) > 0.01) facts.unshift(`This bar lasts ${beats(mine)}, the bars around it ${beats(usual)}.`);
+      // The last bar gives back what the upbeat took.
+      const closing = bar === song.bars - 1 && Math.abs(mine + barLength(song, 0) - usual) < 0.01, off = !closing && Math.abs(usual - mine) > 0.01;
+      if (off) facts.unshift(`This bar lasts ${beats(mine)}, the bars around it ${beats(usual)}.`);
       area.innerHTML = `<p class="note">${notes.length ? 'If a note is wrong, tap it to correct it.' : 'I found no notes in this bar.'}</p>
         ${facts.length ? `<ul class="facts small">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
-        <div class="actions tight"><button data-do="add">Add a note</button>${Math.abs(usual - mine) > 0.01 && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}${again ? '<button data-do="time">Time signature</button>' : ''}${picture ? `<button data-do="insert">A bar is missing after this</button>${notes.length ? '' : '<button data-do="drop">Remove this bar</button>'}` : ''}</div>`;
+        <div class="actions tight"><button data-do="add">Add a note</button>${notes.length ? '<button data-do="octave">Wrong octave</button>' : ''}${off && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}${again ? '<button data-do="time">Time signature</button>' : ''}${picture ? `<button data-do="insert">A bar is missing after this</button>${notes.length ? '' : '<button data-do="drop">Remove this bar</button>'}` : ''}</div>`;
       return;
     }
     area.innerHTML = `<div class="label">${name(chosen.pitch)}, ${HANDS[chosen.hand]}, ${chosen.grace ? 'a quick grace note' : `from beat ${beatName(chosen.start - barStart(song, bar))}, ${beats(chosen.dur)}`}</div>
-      <div class="fixes"><button data-do="down">Lower</button><button data-do="up">Higher</button><button data-do="earlier">Earlier</button><button data-do="later">Later</button>
+      <div class="fixes"><button data-do="down">Lower</button><button data-do="up">Higher</button><button data-do="notedown">An octave lower</button><button data-do="noteup">An octave higher</button><button data-do="earlier">Earlier</button><button data-do="later">Later</button>
       ${chosen.grace ? '' : '<button data-do="shorter">Shorter</button><button data-do="longer">Longer</button>'}<button data-do="hand">Other hand</button><button data-do="remove">Remove</button></div>
       <label class="check"><input type="checkbox" data-do="together"${together ? ' checked' : ''}> Earlier and Later also move the notes after it</label>`;
   }
@@ -83,6 +105,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     const sheet = pages && await pages.page(box.page).catch(() => null);
     if (mine !== drawing || !panel.contains(view)) return;
     view.hidden = !sheet;
+    $('#rv-read').innerHTML = '';
     if (!sheet) return;
     const pad = 8, x0 = box.x0 - pad, x1 = box.x1 + pad;
     const y0 = Math.min(box.y0, ...notes.map((n) => n.y - 12)) - 6, y1 = Math.max(box.y1, ...notes.map((n) => n.y + 12)) + 6;
@@ -94,6 +117,10 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     const g = canvas.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(sheet, x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s, 0, 0, canvas.width, canvas.height);
+    if (picture && box.staves?.length && notes.length) {
+      const drawing = staffDrawing(notes.map((n) => ({ ...n, at: Math.round((n.x - x0) * zoom) })), box.staves, Math.round(w));
+      $('#rv-read').innerHTML = `<p class="note">The same bar as I read it:</p><div class="sheet-view">${drawing}</div>`;
+    }
     place = (x, y) => ({ x: x0 + x / zoom, y: y0 + y / zoom });
     const size = Math.max(9, Math.min(13, zoom * 4.6));
     marks.replaceChildren(...notes.map((n) => {
@@ -116,7 +143,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     onChange();
     draw();
   }
-  const go = (to) => { bar = Math.max(0, Math.min(song.bars - 1, to)); chosen = null; adding = false; time = null; draw(); };
+  const go = (to) => { bar = Math.max(0, Math.min(song.bars - 1, to)); chosen = null; adding = false; time = null; octave = null; draw(); };
   const add = (spot) => { adding = false; chosen = addNote(song, bar, spot); play([chosen], chosen.start); changed(); };
 
   // Fingers are wider than notes: take the note nearest to the touch.
@@ -140,7 +167,11 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     if (what === 'hear') play(inBar(), barStart(song, bar));
     if (what === 'done') onDone();
     if (what === 'add') { if (view.hidden) add(null); else { adding = true; describe(); } }
-    if (what === 'stop') { adding = false; time = null; describe(); }
+    if (what === 'stop') { adding = false; time = null; octave = null; describe(); }
+    if (what === 'octave') { octave = { hand: 'R', line: false }; describe(); }
+    if (what === 'which') { const { key, value } = e.target.closest('[data-key]').dataset; octave[key] = key === 'line' ? value === 'true' : value; describe(); }
+    if ((what === 'octaveup' || what === 'octavedown') && moveOctave(song, bar, octave.hand, what === 'octaveup' ? 1 : -1, octave.line)) { play(inBar(), barStart(song, bar)); changed(); }
+    if (what === 'eighth' || what === 'noeighth') { settleOttava(song, inBar().find((n) => n.maybe).maybe.id, what === 'eighth'); changed(); }
     if (what === 'time') { time = nextTime(song.times?.findLast(([b]) => b <= bar)?.[1] ?? song.beatsPerBar, 0); rare = !USUAL.includes(time); describe(); }
     if (what === 'usual') { time = Number(e.target.closest('[data-beats]').dataset.beats); describe(); }
     if (what === 'rare') { rare = true; describe(); }
@@ -174,6 +205,10 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       chosen.pitch = Math.max(21, Math.min(108, chosen.pitch + (what === 'up' ? 1 : -1)));
       delete chosen.written;
       play([chosen], chosen.start); changed();
+    }
+    if (what === 'notedown' || what === 'noteup') {
+      const to = chosen.pitch + (what === 'noteup' ? 12 : -12);
+      if (to >= 21 && to <= 108) { chosen.pitch = to; delete chosen.ottava; delete chosen.maybe; play([chosen], chosen.start); changed(); }
     }
     if (what === 'shorter' || what === 'longer') {
       const next = what === 'longer' ? LENGTHS.find((l) => l > chosen.dur + 0.01) : LENGTHS.findLast((l) => l < chosen.dur - 0.01);

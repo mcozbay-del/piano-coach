@@ -1,11 +1,11 @@
 // Keeps the app working without internet. Fresh files win whenever there is a
 // connection; the saved copy is only the fallback.
-const CACHE = 'piano-coach-v13';
+const CACHE = 'piano-coach-v14';
 const SAMPLES = ['C', 'Ds', 'Fs', 'A'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((o) => `samples/${n}${o}.mp3`));
 const FILES = [
   './', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/engine.js', 'js/input.js', 'js/mic-worklet.js', 'js/pitch.js', 'js/verify.js', 'js/songs.js', 'js/sound.js', 'js/stage.js', 'js/library.js', 'js/review.js', 'js/catalogue.js', 'js/search.js', 'js/words.js', 'library/index.json',
-  'js/score/extract.js', 'js/score/fail.js', 'js/score/fix.js', 'js/score/hands.js', 'js/score/midi.js', 'js/score/musicxml.js', 'js/score/known.js', 'js/score/load.js', 'js/score/read.js', 'js/score/picture.js', 'js/score/shapes.js', 'js/score/song.js',
+  'js/score/extract.js', 'js/score/fail.js', 'js/score/fix.js', 'js/score/hands.js', 'js/score/midi.js', 'js/score/musicxml.js', 'js/score/known.js', 'js/score/load.js', 'js/score/read.js', 'js/score/picture.js', 'js/score/shapes.js', 'js/score/song.js', 'js/score/staff.js',
   ...SAMPLES,
 ];
 

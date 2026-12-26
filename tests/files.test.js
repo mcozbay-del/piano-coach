@@ -1,9 +1,10 @@
 import { placeBars } from '../js/score/picture.js';
+import { writtenOn } from '../js/score/staff.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readMidi, findUpbeat } from '../js/score/midi.js';
-import { setFirstBar, shift, nextTime, insertBar, removeBar, addNote } from '../js/score/fix.js';
+import { setFirstBar, shift, nextTime, insertBar, removeBar, addNote, moveOctave, settleOttava } from '../js/score/fix.js';
 import { splitHands } from '../js/score/hands.js';
 import { toSong as ownSong } from '../js/score/song.js';
 import { prepare, search } from '../js/search.js';
@@ -167,4 +168,26 @@ test('two bars read as one are parted at the printed bar line', () => {
   const read = placeBars(score, { staves: [{ system: 0, top: 100, bottom: 140, x0: 100, x1: 1100 }], symbols: [], bars: { 0: [300, 700] } }, 1200);
   assert.deepEqual(read.bars.map((b) => [b.start, b.length, Boolean(b.lost)]), [[0, 1, false], [1, 4, false], [5, 4, false]]);
   assert.deepEqual(read.notes.map((n) => [n.start, n.bar]), [[0, 0], [1, 1], [2, 1], [3, 1], [5, 2]]);
+});
+test('an 8va sign the reader was not sure of leaves the notes as printed and is asked about', () => {
+  const make = (sure) => placeBars({
+    bars: [{ start: 0, length: 4, doubtful: false }], beatsPerBar: 4, ottavas: [{ hand: 'R', from: 0, to: 4, by: 1 }],
+    notes: [{ pitch: 76, written: 'E', start: 0, dur: 1, bar: 0, hand: 'R', x: 200, y: 140 }, { pitch: 79, written: 'G', start: 1, dur: 1, bar: 0, hand: 'R', x: 300, y: 130 }],
+  }, { staves: [{ system: 0, top: 100, bottom: 140, x0: 100, x1: 1100, gap: 10 }], symbols: [[195, 90, sure, 'octaveShift'], [200, 140, 0.95, 'note'], [300, 130, 0.95, 'note']], bars: {} }, 1200);
+  const sure = make(0.92), unsure = make(0.6);
+  assert.deepEqual([sure.notes.map((n) => n.pitch), sure.bars[0].doubtful], [[76, 79], false]);
+  assert.deepEqual([unsure.notes.map((n) => n.pitch), unsure.bars[0].doubtful], [[64, 67], true]);
+  assert.equal(sure.bars[0].staves[0].clef, 30);
+  const song = ownSong(unsure, { id: 'x', title: 'x', kind: 'picture' });
+  assert.deepEqual(song.notes.map((n) => writtenOn(n).white - 30), [0, 2]); // the lowest line and the one above
+  settleOttava(song, 0, true);
+  assert.deepEqual([song.notes.map((n) => n.pitch), song.notes.map((n) => writtenOn(n).white - 30)], [[76, 79], [0, 2]]);
+  assert.ok(moveOctave(song, 0, 'R', -1));
+  assert.deepEqual([song.notes.map((n) => n.pitch), song.notes.map((n) => writtenOn(n).white - 30)], [[64, 67], [0, 2]]);
+});
+test('a repeat sign right after the clef adds no bar', () => {
+  const note = (bar, x) => ({ pitch: 64, written: 'E', start: bar * 4, dur: 1, bar, hand: 'R', x, y: 140 });
+  const score = { bars: [0, 1].map((i) => ({ start: i * 4, length: 4, doubtful: false })), notes: [note(0, 300), note(1, 700)], beatsPerBar: 4 };
+  const read = placeBars(score, { staves: [{ system: 0, top: 100, bottom: 140, x0: 100, x1: 1100, gap: 10 }], symbols: [[222, 120, 0.9, 'repeatStart'], [300, 140, 0.9, 'note'], [700, 140, 0.9, 'note']], bars: { 0: [220, 500] } }, 1200);
+  assert.equal(read.bars.length, 2);
 });

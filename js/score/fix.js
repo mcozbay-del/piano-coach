@@ -93,6 +93,22 @@ export function shift(song, note, later, all) {
   return true;
 }
 
+// Moves what one hand plays by an octave, in this bar or from here to the end of its line of music.
+export function moveOctave(song, bar, hand, by, toLineEnd = false) {
+  const { line, page, y0 } = song.sheet[bar], same = (b) => (line == null ? b.page === page && b.y0 === y0 : b.line === line);
+  let last = bar;
+  while (toLineEnd && last + 1 < song.bars && same(song.sheet[last + 1])) last++;
+  const mine = song.notes.filter((n) => { const b = barOf(song, n.start + (n.grace ? 0.13 : 0)); return n.hand === hand && b >= bar && b <= last; });
+  if (!mine.length || mine.some((n) => n.pitch + 12 * by < 21 || n.pitch + 12 * by > 108)) return false;
+  for (const n of mine) { n.pitch += 12 * by; delete n.ottava; delete n.maybe; }
+  return true;
+}
+
+// The 8va sign the reader was not sure of is there after all, or it is not.
+export function settleOttava(song, id, there) {
+  for (const n of song.notes) if (n.maybe?.id === id) { if (there) { n.pitch += 12 * n.maybe.by; n.ottava = n.maybe.by; } delete n.maybe; }
+}
+
 // Puts a note where somebody touched the page. Its line gives the pitch, its place between the other notes the time.
 export function addNote(song, bar, spot = null) {
   const box = song.sheet[bar], from = barStart(song, bar), length = barLength(song, bar), mine = notesIn(song, bar).filter((n) => !n.grace);

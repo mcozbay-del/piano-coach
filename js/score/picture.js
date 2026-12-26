@@ -6,6 +6,7 @@ import { fail } from './fail.js';
 
 export const PAGE_WIDTH = 600; // the comparison screen measures pages in these units
 const SURE = 0.7;
+const EIGHTH = 0.83; // of 27 signs 8va that were read, the 5 false ones were all less sure than this, and 5 of the 22 real ones
 
 // found: { xml, staves: [{ system, x0, x1, top, bottom }], symbols: [[x, y, sureness, what]], bars: { system: [x of every printed bar line inside the line] } }, in pixels of the picture
 export async function pictureScore(found, width) {
@@ -25,15 +26,36 @@ export function placeBars(score, found, width) {
   const boxes = systems.flatMap((list, system) => [{
     x0: Math.min(...list.map((s) => s.x0)), x1: Math.max(...list.map((s) => s.x1)), y0: Math.min(...list.map((s) => s.top)), y1: Math.max(...list.map((s) => s.bottom)), printed: found.bars?.[system], staves: [...list].sort((a, b) => a.top - b.top),
   }]);
-  const away = (box, y) => Math.max(box.y0 - y, y - box.y1, 0);
-  const nearest = (y) => boxes.reduce((best, b, i) => (away(b, y) < away(boxes[best], y) ? i : best), 0);
+  // On a page that leans, a line of music is higher at one end than at the other.
+  const edge = (staff, x, low) => {
+    if (!staff.ends) return low ? staff.bottom : staff.top;
+    const [a, b] = low ? [staff.ends[1], staff.ends[3]] : [staff.ends[0], staff.ends[2]], t = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0] || 1)));
+    return a[1] + (b[1] - a[1]) * t;
+  };
+  const away = (box, x, y) => Math.max(edge(box.staves[0], x, false) - y, y - edge(box.staves.at(-1), x, true), 0);
+  const nearest = (x, y) => boxes.reduce((best, b, i) => (away(b, x, y) < away(boxes[best], x, y) ? i : best), 0);
+  // A repeat sign right after the clef stands where a bar begins. It ends none.
+  const at = (what) => found.symbols.filter(([, , , w]) => what.test(w)).map(([x, y]) => [x, nearest(x, y)]), sounds = at(/^(note|rest)/i), repeats = at(/^repeatStart/), size = middle(found.staves.map((s) => s.gap || 0));
+  boxes.forEach((box, l) => {
+    const first = box.printed?.[0], here = (list) => list.filter(([, i]) => i === l).map(([x]) => x);
+    if (first != null && !here(sounds).some((x) => x < first) && (first - box.x0 < size * 7 || here(repeats).some((x) => Math.abs(x - first) < size * 2))) box.printed = box.printed.slice(1);
+  });
   const sure = new Map(found.symbols.map(([x, y, p]) => [`${x},${y}`, p]));
+
+  // An 8va sign that is not there would put a whole line an octave too high. When the reader was not sure of it, the notes stay as printed and the learner is asked.
+  const eighths = found.symbols.filter(([, , , what]) => what === 'octaveShift');
+  (score.ottavas || []).forEach((o, id) => {
+    const under = notes.filter((n) => n.hand === o.hand && n.x != null && n.start > o.from - 0.13 && n.start < o.to - 0.01);
+    if (!under.length) return;
+    const far = ([x, y]) => Math.hypot(x - under[0].x, y - under[0].y), sign = [...eighths].sort((a, b) => far(a) - far(b))[0], sure = (sign?.[2] ?? 0) >= EIGHTH;
+    for (const n of under) if (sure) n.ottava = o.by; else { n.pitch -= 12 * o.by; n.maybe = { id, by: o.by }; }
+  });
 
   // On which line of music each bar is: most of its notes decide, and lines only go down the page.
   let line = 0;
   bars.forEach((bar, i) => {
     const votes = new Map();
-    for (const n of notes) if (n.bar === i && n.y != null) { const at = nearest(n.y); votes.set(at, (votes.get(at) || 0) + 1); }
+    for (const n of notes) if (n.bar === i && n.y != null) { const at = nearest(n.x, n.y); votes.set(at, (votes.get(at) || 0) + 1); }
     const most = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (most > line) line = most;
     bar.line = line;
@@ -63,19 +85,19 @@ export function placeBars(score, found, width) {
     const length = middle(mine.map((b) => b.length));
     return Array.from({ length: want }, (_, p) => mine[places.indexOf(p)] ?? { length, doubtful: true, lost: true, line: l, notes: [] });
   });
-  let at = 0;
+  let begin = 0;
   for (const [i, bar] of bars.entries()) {
-    for (const n of bar.notes) Object.assign(n, { start: n.start + at - bar.start, bar: i });
-    bar.start = at;
-    at += bar.length;
+    for (const n of bar.notes) Object.assign(n, { start: n.start + begin - bar.start, bar: i });
+    bar.start = begin;
+    begin += bar.length;
   }
 
   let worst = 0, least = Infinity;
   boxes.forEach((box, l) => {
     const mine = bars.filter((b) => b.line === l);
     if (!mine.length) return;
-    const strokes = found.symbols.filter(([, y, , what]) => what.toLowerCase().includes('barline') && nearest(y) === l).map(([x]) => x).sort((a, b) => a - b);
-    const xs = (bar) => bar.notes.filter((n) => n.x != null && nearest(n.y) === l).map((n) => n.x);
+    const strokes = found.symbols.filter(([x, y, , what]) => what.toLowerCase().includes('barline') && nearest(x, y) === l).map(([x]) => x).sort((a, b) => a - b);
+    const xs = (bar) => bar.notes.filter((n) => n.x != null && nearest(n.x, n.y) === l).map((n) => n.x);
     let edges = [box.x0];
     mine.slice(1).forEach((bar, k) => {
       const left = Math.max(edges.at(-1) + 1, ...xs(mine[k])), next = xs(bar), right = next.length ? Math.min(...next) : box.x1;
@@ -86,7 +108,7 @@ export function placeBars(score, found, width) {
     mine.forEach((bar, k) => {
       const seen = Math.min(1, ...bar.notes.filter((n) => n.x != null).map((n) => sure.get(`${n.x},${n.y}`) ?? 1)), rank = seen - (bar.doubtful ? 1 : 0) - (bar.lost ? 1 : 0);
       if (rank < least) { least = rank; worst = bars.indexOf(bar); }
-      if (seen < SURE) bar.doubtful = true;
+      if (seen < SURE || bar.notes.some((n) => n.maybe)) bar.doubtful = true;
       Object.assign(bar, { page: 0, x0: edges[k] * unit, x1: edges[k + 1] * unit, y0: box.y0 * unit, y1: box.y1 * unit });
     });
   });
@@ -99,14 +121,20 @@ export function placeBars(score, found, width) {
     const box = boxes[bar.line], gap = middle(found.staves.map((s) => s.gap || 0)), centre = (bar.x0 + bar.x1) / 2 / unit;
     if (!gap || !box) continue;
     bar.staves = ['R', 'L'].flatMap((hand) => {
-      const near = notes.filter((n) => n.hand === hand && n.x != null && n.written && nearest(n.y) === bar.line).sort((a, b) => Math.abs(a.x - centre) - Math.abs(b.x - centre)).slice(0, 7);
+      const near = notes.filter((n) => n.hand === hand && n.x != null && n.written && nearest(n.x, n.y) === bar.line).sort((a, b) => Math.abs(a.x - centre) - Math.abs(b.x - centre)).slice(0, 7);
       if (!near.length) return [];
-      const zero = middle(near.map((n) => n.y + (whiteOf(n) * gap) / 2)), staff = hand === 'R' ? box.staves[0] : box.staves.at(-1);
-      const [clef, bottom] = [30, 18].map((c) => [c, zero - (c * gap) / 2]).sort((a, b) => Math.abs(a[1] - staff.bottom) - Math.abs(b[1] - staff.bottom))[0];
+      const staff = hand === 'R' ? box.staves[0] : box.staves.at(-1), low = (n) => edge(staff, n.x, true);
+      // A clef can change within a line, so every note tells for itself which of the two it stands under.
+      const under = (n) => [30, 18].map((c) => [c, n.y + ((whiteOf(n) - 7 * (n.ottava || 0) - c) * gap) / 2]).sort((a, b) => Math.abs(a[1] - low(n)) - Math.abs(b[1] - low(n)))[0];
+      const own = bar.notes.filter((n) => n.hand === hand && n.x != null && n.written), clefs = (own.length ? own : near.slice(0, 1)).map((n) => under(n)[0]), clef = clefs.filter((c) => c === 30).length * 2 >= clefs.length ? 30 : 18;
+      const bottom = middle(near.map((n) => under(n)[1]));
+      own.forEach((n) => { if (under(n)[0] !== clef) n.clef = under(n)[0]; });
       return [{ hand, clef, key: signs, gap: gap * unit, bottom: bottom * unit }];
     });
   }
   for (const n of notes) if (n.x != null) Object.assign(n, { page: 0, x: n.x * unit, y: n.y * unit });
   for (const b of bars) delete b.notes;
-  return { ...score, bars, worst };
+  // Staves that are on the page but not in the notes.
+  const empty = boxes.filter((b, l) => !sounds.some(([, i]) => i === l)).reduce((t, b) => t + b.staves.length, 0), lost = (found.unread || 0) + empty;
+  return { ...score, bars, worst, staves: found.staves.length - empty, lost };
 }

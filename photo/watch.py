@@ -96,6 +96,41 @@ def bar_lines(grid, image):
     return [(a + b) / 2 for a, b in found if a - xs[0] > unit * 2 and xs[-1] - b > unit * 2]
 
 
+def unread_staves(staves, image):
+    """How many staves the page has besides the ones that were found. staves: for each found staff a list of
+    (x, y of its top line, gap between its lines). The page is cut into narrow upright strips; in each one, rows
+    are looked for where five evenly spaced thin lines lie, and a staff is a chain of them across half the page."""
+    height, width = image.shape
+    gap = float(np.median([g for s in staves for _, _, g in s]))
+    strip, dark, rows = int(gap * 7), 255 - image.astype(np.float32), np.arange(height)
+    left, right = int(min(s[0][0] for s in staves)), int(max(s[-1][0] for s in staves))
+    count = max(4, (right - left) // strip)
+    votes = []
+    for k in range(count):
+        x = left + (right - left) * k // count
+        ink, best = dark[:, x:x + strip].mean(axis=1), np.zeros(height)
+        for g in np.arange(gap * 0.88, gap * 1.13, max(0.25, gap * 0.02)):
+            at = lambda lines: np.interp(rows + lines * g, rows, ink)
+            thin = np.sort([at(i) - np.maximum(at(i - 0.35), at(i + 0.35)) for i in range(5)], axis=0)
+            best = np.maximum(best, thin[1])  # one of the five may be broken
+        votes.append((x + strip / 2, best))
+    tops = [([p[0] for p in s], [p[1] for p in s]) for s in staves]
+    known = [best[max(0, t - int(gap * 0.4)):t + int(gap * 0.4) + 1].max() for xs, ys in tops for x, best in votes if xs[0] <= x <= xs[-1] for t in [int(np.interp(x, xs, ys))]]
+    need, chains = max(2.0, float(np.median(known or [0])) * 0.35), []
+    for x, best in votes:
+        while best.max() >= need:
+            y = int(best.argmax())
+            best[max(0, y - int(gap * 4.5)):y + int(gap * 4.5)] = 0
+            if any(abs(np.interp(x, xs, ys) - y) < gap * 4.5 for xs, ys in tops):
+                continue
+            near = [c for c in chains if 0 < x - c[-1][0] < strip * 3.5 and abs(y - c[-1][1]) < gap * 1.2 + (x - c[-1][0]) * 0.12]
+            if near:
+                min(near, key=lambda c: abs(c[-1][1] - y)).append((x, y))
+            else:
+                chains.append([(x, y)])
+    return sum(len(c) >= count / 2 for c in chains)
+
+
 def read_page(path):
     from homr import main, music_xml_generator
     watch_decoder()
@@ -115,7 +150,9 @@ def read_page(path):
                 for half in (staff.split() or (staff,)) if staff.is_grandstaff else (staff,):
                     corners = [back((p.x, y)) for p in (half.grid[0], half.grid[-1]) for y in (p.y[0], p.y[-1])]
                     xs, ys = zip(*corners)
-                    extra['staves'].append({'system': system, 'x0': float(min(xs)), 'x1': float(max(xs)), 'top': float(min(ys)), 'bottom': float(max(ys)), 'gap': float(back((half.grid[0].x, half.grid[0].y[1]))[1] - back((half.grid[0].x, half.grid[0].y[0]))[1]), 'seen': seen_lines(half, image)})
+                    extra['staves'].append({'system': system, 'ends': [[float(v) for v in c] for c in corners], 'x0': float(min(xs)), 'x1': float(max(xs)), 'top': float(min(ys)), 'bottom': float(max(ys)), 'gap': float(back((half.grid[0].x, half.grid[0].y[1]))[1] - back((half.grid[0].x, half.grid[0].y[0]))[1]), 'seen': seen_lines(half, image)})
+        halves = [half for row in staffs for staff in row.staffs for half in ((staff.split() or (staff,)) if staff.is_grandstaff else (staff,))]
+        extra['unread'] = unread_staves([[(p.x, p.y[0], p.average_unit_size) for p in half.grid] for half in halves], gray)
         weak = [min(s['seen'][1:4]) for s in extra['staves']]
         extra['weak'] = float(np.median(weak))
         if check and extra['weak'] < 0.35:
