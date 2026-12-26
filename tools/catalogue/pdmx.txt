@@ -2,7 +2,6 @@
 QmYDY8DhnrW|O Christmas Tree|Traditional|O Tannenbaum, Çam ağacı, Oh Christmas Tree|96
 QmcWxcvn8uL|We Three Kings|J. H. Hopkins Jr.|We Three Kings of Orient Are
 QmUNjEGGj6W|O Holy Night (full accompaniment)|Adolphe Adam|Cantique de Noël, Minuit Chrétiens, Kutsal gece
-QmbVdgkLoTr|Auld Lang Syne|Traditional Scottish|New Year song, Yılbaşı şarkısı, Yeni yıl|96
 QmQdQXLzxp1|Silent Night (easy)|Franz Xaver Gruber|Stille Nacht, Sessiz Gece, Douce nuit|84
 QmdeRHJfGbq|Joy to the World (easy)|G. F. Handel|Antioch|100
 QmRpJwjk8w2|The First Noel|Traditional|The First Nowell
@@ -39,7 +38,6 @@ QmTxZEKxW5o|Minuet in D minor, BWV Anh. 132|J. S. Bach|Menuet, Menuett, Anna Mag
 QmPgMNcBd5o|Swan Lake theme|P. I. Tchaikovsky|Kuğu Gölü, Lac des cygnes
 QmXXdTmXQW5|In the Hall of the Mountain King|Edvard Grieg|Dağ Kralının Salonunda, Peer Gynt
 QmasAcd9tbs|Arietta, Op. 12 No. 1|Edvard Grieg|Lyric Pieces, Lirik parçalar
-Qmcy9qtMnJQ|Spring (The Four Seasons)|Antonio Vivaldi|İlkbahar, Dört Mevsim, La primavera
 QmRGekqdmK9|Spring (The Four Seasons, easy)|Antonio Vivaldi|İlkbahar, Dört Mevsim, La primavera
 QmXMPm3vA26|Winter, Largo (The Four Seasons)|Antonio Vivaldi|Kış, Dört Mevsim, L'inverno
 QmUwUf26anb|The Blue Danube (medium)|Johann Strauss II|Mavi Tuna, An der schönen blauen Donau
@@ -54,13 +52,11 @@ QmQJXjY5JG4|La donna è mobile|Giuseppe Verdi|Rigoletto
 QmRSDnogXaX|Sarabande in D minor with variations|G. F. Handel|Zarabanda, HWV 437
 QmRFXS7DsDD|The Entertainer (easy)|Scott Joplin|Ragtime, The Sting
 QmdUCBWVQcx|Turkish March|W. A. Mozart|Türk Marşı, Rondo alla Turca, Alla Turca, K. 331, KV 331|120
-QmUbJapL68s|Air on the G String|J. S. Bach|Orkestra süiti, BWV 1068, Sol teli üzerine arya
 QmbCzDWtNSV|Santa Lucia|Carl Czerny|Neapolitan air
 QmbZwfRXiu5|Jingle Bells|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri, Cıngıl bels
 QmThcMuLRLQ|Jingle Bells (easy)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri, Cıngıl bels|160
 QmZC9163BxD|Jingle Bells (full version)|J. L. Pierpont|One Horse Open Sleigh, Zil sesleri, Cıngıl bels
 QmPKJEDFTSJ|Deck the Halls|Traditional|Deck the Hall|120
-Qmavwniavih|We Wish You a Merry Christmas|Traditional|Mutlu Noeller
 QmTmhaZWPcN|We Wish You a Merry Christmas (easy)|Traditional|Mutlu Noeller
 QmZPcxaybG7|Carol of the Bells|M. Leontovych|Shchedryk, Çanların şarkısı|150
 QmaYc4JnkrT|Silent Night|Franz Xaver Gruber|Stille Nacht, Sessiz Gece, Douce nuit
@@ -101,7 +97,6 @@ QmXCLRzgh3R|Polonaise in G minor, BWV Anh. 119|J. S. Bach|Polonez, Anna Magdalen
 QmZwC4zWei5|Two-Part Invention No. 8 in F|J. S. Bach|Envansiyon, BWV 779
 QmetJbrFpiN|Sleepers, Wake|J. S. Bach|Wachet auf, BWV 140|72
 QmdBfR996vf|Little Prelude in D minor, BWV 935|J. S. Bach|Prelüd
-QmUx9b8AB8e|Little Fugue in G minor, BWV 578|J. S. Bach|Füg
 QmazGU18uTq|Air|Henry Purcell|
 QmSFQPhud8f|Russian Air, Op. 107 No. 3|Ludwig van Beethoven|
 QmTGp6XWcEQ|Sonatina in F, 1st movement|Ludwig van Beethoven|Sonatin, Anh. 5
@@ -125,7 +120,6 @@ QmemjuhU2Ub|Elfin Dance, Op. 12 No. 4|Edvard Grieg|Lyric Pieces, Lirik parçalar
 Qme4QYAn916|Folk Melody, Op. 12 No. 5|Edvard Grieg|Lyric Pieces, Lirik parçalar
 QmPFQZeVnLp|Brahms' Lullaby (hymn setting)|Johannes Brahms|Wiegenlied, Ninni, Cradle Song
 QmcV1mc7NZy|Lullaby, K. 350|Traditional|Wiegenlied, Ninni, Mozart, Schlafe mein Prinzchen
-QmciYjkeJXr|Serenade, D. 957|Franz Schubert|Ständchen, Serenat, Schwanengesang
 QmYDb3m4xuB|Waltz in B-flat, D. 783 No. 7|Franz Schubert|Vals
 QmUAYToMDU5|Écossaise, D. 145 No. 4|Franz Schubert|
 QmUec2bY67J|Poetic Waltz No. 1|Enrique Granados|Valses poéticos, Vals
