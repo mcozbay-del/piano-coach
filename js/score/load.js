@@ -80,6 +80,29 @@ export async function photo(blob) {
   } catch { fail('broken'); } finally { URL.revokeObjectURL(url); }
 }
 
+// How far the lines of music lean, in degrees, at the worst place on the page. Ink adds up in few rows when the rows follow the lines.
+export function lean(canvas) {
+  const w = 400, h = Math.round((w * canvas.height) / canvas.width), small = document.createElement('canvas');
+  small.width = w; small.height = h;
+  const g = small.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, 0, 0, w, h);
+  const { data } = g.getImageData(0, 0, w, h), ink = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 0; x < w; x++) { const v = (dy) => data[4 * ((y + dy) * w + x)]; ink[y * w + x] = Math.max(0, (v(-1) + v(1)) / 2 - v(0)); }
+  let worst = 0;
+  for (let part = 0; part < 4; part++) {
+    let best = 0, at = 0;
+    for (let angle = -12; angle <= 12; angle += 0.5) {
+      const rows = new Float32Array(h), slope = Math.tan((angle * Math.PI) / 180);
+      for (let y = Math.floor((part * h) / 4); y < ((part + 1) * h) / 4; y++) for (let x = 0; x < w; x++) { const to = Math.round(y - (x - w / 2) * slope); if (ink[y * w + x] && to >= 0 && to < h) rows[to] += ink[y * w + x]; }
+      const sharp = rows.reduce((s, v) => s + v * v, 0);
+      if (sharp > best * 1.02) { best = sharp; at = angle; }
+    }
+    if (best && Math.abs(at) > Math.abs(worst)) worst = at;
+  }
+  return worst;
+}
+
 // The one page of a song that was read from a picture.
 export class Picture {
   constructor(bytes) { this.bytes = bytes; this.canvas = null; this.scale = 1; }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readMidi, findUpbeat } from '../js/score/midi.js';
-import { setFirstBar, shift, nextTime } from '../js/score/fix.js';
+import { setFirstBar, shift, nextTime, insertBar, removeBar, addNote } from '../js/score/fix.js';
 import { splitHands } from '../js/score/hands.js';
 import { toSong as ownSong } from '../js/score/song.js';
 import { prepare, search } from '../js/search.js';
@@ -134,4 +134,37 @@ test('notes read from a picture get their bar, and the least sure bar is marked'
   assert.deepEqual([read.bars[0].x0, read.bars[0].x1, read.bars[1].x0], [50, 250, 250]); // the bar line between them, on a page 600 wide
   assert.deepEqual([read.bars[1].y0, read.bars[3].y0], [50, 250]);
   assert.deepEqual([read.notes[0].x, read.notes[0].y, read.notes[0].page], [100, 55, 0]);
+});
+test('a bar the reader lost comes back empty, in its place, and the rest stays in step', () => {
+  const note = (bar, x, pitch = 64, written = 'E', y = 140) => ({ pitch, written, start: bar * 4, dur: 1, bar, hand: 'R', x, y });
+  const make = () => ({ bars: [0, 1, 2].map((i) => ({ start: i * 4, length: 4, doubtful: false })), notes: [note(0, 200), note(1, 700), note(2, 900)], beatsPerBar: 4 });
+  const staves = [{ system: 0, top: 100, bottom: 140, x0: 100, x1: 1100, gap: 10 }], found = (lines) => ({ staves, symbols: [], bars: { 0: lines } });
+  const read = placeBars(make(), found([350, 600, 850]), 1200);
+  assert.deepEqual(read.bars.map((b) => [b.start, Boolean(b.lost)]), [[0, false], [4, true], [8, false], [12, false]]);
+  assert.deepEqual(read.notes.map((n) => n.start), [0, 8, 12]);
+  assert.equal(read.worst, 1);
+  // Bar lines that could not be seen take nothing away.
+  assert.equal(placeBars(make(), found([350]), 1200).bars.length, 3);
+  // Two bars read as one leave no clear place: the line is marked, nothing is moved.
+  const unclear = make(); unclear.notes[1].x = 210;
+  const kept = placeBars(unclear, found([350, 600, 850]), 1200);
+  assert.deepEqual([kept.bars.length, kept.bars.every((b) => b.doubtful)], [3, true]);
+  // A touch on the lost bar gives the note of that line: E on the lowest line, G on the one above.
+  const song = ownSong(read, { id: 'x', title: 'x', kind: 'picture' });
+  assert.equal(addNote(song, 1, { x: 200, y: 65 }).pitch, 67);
+});
+test('a bar can be put in and taken away again', () => {
+  const song = { bars: 2, barStarts: [0, 4, 8], beatsPerBar: 4, sheet: [{}, {}], tempos: [[0, 80], [4, 90]], notes: [{ pitch: 60, start: 0, dur: 1, hand: 'R' }, { pitch: 62, start: 4, dur: 1, hand: 'R' }] };
+  insertBar(song, 0);
+  assert.deepEqual([song.barStarts, song.notes[1].start, song.tempos, song.sheet.length], [[0, 4, 8, 12], 8, [[0, 80], [8, 90]], 3]);
+  assert.equal(removeBar(song, 0), false); // it has a note
+  assert.ok(removeBar(song, 1));
+  assert.deepEqual([song.barStarts, song.notes[1].start, song.bars], [[0, 4, 8], 4, 2]);
+});
+test('two bars read as one are parted at the printed bar line', () => {
+  const note = (start, x) => ({ pitch: 64, written: 'E', start, dur: 1, bar: start < 5 ? 0 : 1, hand: 'R', x, y: 140 });
+  const score = { bars: [{ start: 0, length: 5, doubtful: true }, { start: 5, length: 4, doubtful: false }], notes: [note(0, 200), note(1, 400), note(2, 450), note(3, 500), note(5, 800)], beatsPerBar: 4 };
+  const read = placeBars(score, { staves: [{ system: 0, top: 100, bottom: 140, x0: 100, x1: 1100 }], symbols: [], bars: { 0: [300, 700] } }, 1200);
+  assert.deepEqual(read.bars.map((b) => [b.start, b.length, Boolean(b.lost)]), [[0, 1, false], [1, 4, false], [5, 4, false]]);
+  assert.deepEqual(read.notes.map((n) => [n.start, n.bar]), [[0, 0], [1, 1], [2, 1], [3, 1], [5, 2]]);
 });

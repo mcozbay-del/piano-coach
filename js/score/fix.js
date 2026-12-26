@@ -25,6 +25,28 @@ export function setBarLength(song, bar, length) {
   for (const n of after) n.start = round(n.start + by);
 }
 
+// Puts an empty bar after this one, for a bar that was not read, and takes one away again.
+export function insertBar(song, bar) {
+  const at = barStart(song, bar + 1), length = usualLength(song, bar), box = song.sheet[bar];
+  move(song, at, length);
+  song.barStarts = [...song.barStarts.slice(0, bar + 1), at, ...song.barStarts.slice(bar + 1).map((s) => round(s + length))];
+  song.sheet.splice(bar + 1, 0, { ...box, doubtful: true, lost: true });
+  song.bars++;
+}
+export function removeBar(song, bar) {
+  if (song.bars < 2 || notesIn(song, bar).length) return false;
+  const length = barLength(song, bar), end = barStart(song, bar + 1);
+  move(song, end, -length);
+  song.barStarts = [...song.barStarts.slice(0, bar), ...song.barStarts.slice(bar + 1).map((s) => round(s - length))];
+  song.sheet.splice(bar, 1);
+  song.bars--;
+  return true;
+}
+function move(song, from, by) {
+  for (const n of song.notes) if (n.start > from - (n.grace ? 0.2 : 0.001)) n.start = round(n.start + by);
+  if (song.tempos) song.tempos = song.tempos.map(([at, v]) => [at > from - 0.001 && at > 0 ? round(at + by) : at, v]);
+}
+
 // Moves every bar line of a song whose bars all have the same length, so that the first bar has this many beats.
 export function setFirstBar(song, first) {
   const beats = song.beatsPerBar, end = Math.max(...song.notes.map((n) => n.start + n.dur)), starts = [0];

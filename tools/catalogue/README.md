@@ -15,4 +15,4 @@ Run `npm install` in this folder once. Then:
 
 Leave out: arrangements by a named person who is not the one that released them, and anything with a copyright notice.
 
-Every tie names the two notes it joins, so ties are never guessed. The staff says which hand plays, unless that hand could not do it: then a whole voice goes to the other hand. `hands.txt` corrects guessed hands. `build.mjs` also counts places that look wrong for one hand; a piece with many stays out, one with a few says "Notes not checked yet". `/tmp/cat-report.txt` and `/tmp/cat-odd.txt` list the counts and the unlikely speeds.
+Every tie names the two notes it joins, so ties are never guessed. The staff says which hand plays, unless that hand could not do it: then a whole voice goes to the other hand. `hands.txt` corrects guessed hands. `own/` holds simple versions put together from a score for voice and piano; they are listed at the end of `piano.json` with `own: true`. `build.mjs` also counts places that look wrong for one hand; a piece with many stays out, one with a few says "Notes not checked yet". `/tmp/cat-report.txt` and `/tmp/cat-odd.txt` list the counts and the unlikely speeds.

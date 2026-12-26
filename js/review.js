@@ -3,7 +3,7 @@
 
 import { noteName, spellingOf, barStart } from './songs.js';
 import { suggestFingers, tidy } from './score/song.js';
-import { notesIn, barLength, usualLength, canLast, setBarLength, gaps, shift, addNote, TIMES, nextTime } from './score/fix.js';
+import { notesIn, barLength, usualLength, canLast, setBarLength, insertBar, removeBar, gaps, shift, addNote, TIMES, nextTime } from './score/fix.js';
 
 const LENGTHS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 const USUAL = [2, 3, 4]; // time signatures offered first
@@ -24,23 +24,34 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
   let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, rare = false, adding = false, together = false, place = null, time = null;
   const name = (p) => noteName(p, style, spellingOf(song));
   const inBar = () => notesIn(song, bar);
+  const picture = song.kind === 'picture', open = () => song.sheet.flatMap((b, i) => (b.same ? [] : [i])); // a picture is compared bar by bar
   panel.innerHTML = `
     <h2>Compare with the page</h2>
     <p id="rv-where"></p>
     <div class="sheet-view" id="rv-view"><canvas></canvas><div id="rv-marks"></div></div>
     <div class="actions tight"><button data-do="prev">‹ Bar before</button><button data-do="hear">Hear it</button><button data-do="next">Next bar ›</button></div>
     <div id="rv-note" class="field"></div>
-    <div class="actions stay"><button data-do="unsure"></button><button class="main" data-do="done">Done</button></div>`;
+    <div class="actions stay">${picture ? '<button class="main" data-do="same">Same as the page</button><button data-do="done">Finish later</button>' : '<button data-do="unsure"></button><button class="main" data-do="done">Done</button>'}</div>`;
   const $ = (s) => panel.querySelector(s), view = $('#rv-view'), canvas = view.querySelector('canvas'), marks = $('#rv-marks');
+
+  function about(box) {
+    const line = song.sheet.filter((b) => b.line === box.line).length, rest = open().length;
+    return [
+      box.lost && !inBar().length ? 'I lost this bar. Put its notes in, or play it from the page.' : box.doubtful ? 'I am not sure I read this one right.' : '',
+      `Line ${box.line + 1}: ${line} ${line === 1 ? 'bar' : 'bars'}.`, rest ? `${rest} left to compare.` : 'All compared.',
+    ].filter(Boolean).join(' ');
+  }
 
   function describe() {
     const box = song.sheet[bar], notes = inBar(), left = unsureBars(song);
-    $('#rv-where').textContent = `Bar ${bar + 1} of ${song.bars}. ${song.kind === 'picture' ? 'Read from a picture, so compare every bar once. ' : ''}${box.doubtful ? 'I am not sure I read this one right.' : 'Blue is the right hand, orange the left.'}`;
+    $('#rv-where').textContent = `Bar ${bar + 1} of ${song.bars}. ${picture ? about(box) : box.doubtful ? 'I am not sure I read this one right.' : 'Blue is the right hand, orange the left.'}`;
     $('[data-do=prev]').disabled = bar === 0;
     $('[data-do=next]').disabled = bar === song.bars - 1;
     const jump = $('[data-do=unsure]');
-    jump.hidden = !left.length;
-    jump.textContent = box.doubtful ? 'This bar is right' : `Next unsure bar (${left.length})`;
+    if (jump) {
+      jump.hidden = !left.length;
+      jump.textContent = box.doubtful ? 'This bar is right' : `Next unsure bar (${left.length})`;
+    } else $('[data-do=same]').textContent = box.same && !open().length ? 'Done' : 'Same as the page';
     const area = $('#rv-note');
     view.classList.toggle('adding', adding);
     if (time) {
@@ -57,7 +68,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       if (Math.abs(usual - mine) > 0.01) facts.unshift(`This bar lasts ${beats(mine)}, the bars around it ${beats(usual)}.`);
       area.innerHTML = `<p class="note">${notes.length ? 'If a note is wrong, tap it to correct it.' : 'I found no notes in this bar.'}</p>
         ${facts.length ? `<ul class="facts small">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
-        <div class="actions tight"><button data-do="add">Add a note</button>${Math.abs(usual - mine) > 0.01 && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}${again ? '<button data-do="time">Time signature</button>' : ''}</div>`;
+        <div class="actions tight"><button data-do="add">Add a note</button>${Math.abs(usual - mine) > 0.01 && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}${again ? '<button data-do="time">Time signature</button>' : ''}${picture ? `<button data-do="insert">A bar is missing after this</button>${notes.length ? '' : '<button data-do="drop">Remove this bar</button>'}` : ''}</div>`;
       return;
     }
     area.innerHTML = `<div class="label">${name(chosen.pitch)}, ${HANDS[chosen.hand]}, ${chosen.grace ? 'a quick grace note' : `from beat ${beatName(chosen.start - barStart(song, bar))}, ${beats(chosen.dur)}`}</div>
@@ -139,6 +150,18 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       time = null;
       again(times).then(() => { bar = Math.min(bar, song.bars - 1); chosen = null; draw(); });
     }
+    if (what === 'same') {
+      const box = song.sheet[bar];
+      if (box.same && !open().length) { onDone(); return; }
+      box.same = true; box.doubtful = false;
+      onChange();
+      const rest = open();
+      if (!rest.length) { chosen = null; describe(); return; }
+      go(rest.find((b) => b > bar) ?? rest[0]);
+      if (inBar().length) play(inBar(), barStart(song, bar));
+    }
+    if (what === 'insert') { insertBar(song, bar); bar++; changed(); }
+    if (what === 'drop' && removeBar(song, bar)) { bar = Math.min(bar, song.bars - 1); changed(); }
     if (what === 'length') { setBarLength(song, bar, usualLength(song, bar)); changed(); }
     if (what === 'together') together = e.target.checked;
     if (what === 'unsure') {

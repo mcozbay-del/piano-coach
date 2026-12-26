@@ -28,7 +28,7 @@ export function toSong(entry, piece) {
   const printed = notes.map((n) => n.finger);
   suggestFingers(notes);
   notes.forEach((n, i) => { n.finger = printed[i] ?? n.finger; });
-  const { from, who, licence, url } = piece.credit;
+  const { from, who, licence, url, simple } = piece.credit;
   return {
     id: entry.id, title: entry.title, by: entry.by, bpm: piece.bpm, tempos: piece.tempos, beatsPerBar: piece.beats, bars: piece.starts.length - 1, barStarts: piece.starts,
     hasLeft: notes.some((n) => n.hand === 'L'), start: entry.left ? 'easy' : 'full', notes,
@@ -37,6 +37,7 @@ export function toSong(entry, piece) {
       piece.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
       piece.guessedBpm === 'recorded' ? 'The source gives no speed, so 100% is a typical speed on recordings.' : piece.guessedBpm ? 'The source gives no speed, so 100% is only my suggestion.' : '',
       piece.guessedHands ? 'The source does not say which hand plays what, so the hands are my best guess.' : '',
+      simple ? 'A simple version: the voice line over the bass, both from the score for voice and piano.' : '',
       `Notes from <a href="${escape(url)}" target="_blank" rel="noopener">${from === 'PDMX' ? 'MuseScore, through the PDMX collection' : 'the Mutopia Project'}</a>${who ? `, typed by ${escape(who)}` : ''}. ${escape(licence)}.`,
     ].filter(Boolean).join(' '),
   };

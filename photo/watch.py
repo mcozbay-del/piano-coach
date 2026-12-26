@@ -66,20 +66,56 @@ def seen_lines(staff, image):
     return [float(np.mean(f)) if f else 1.0 for f in found]
 
 
+def bar_lines(grid, image):
+    """Bar lines inside one line of music, seen straight in the picture: columns where ink runs from the top
+    line of the top staff to the bottom line of the bottom staff. The ends of the line are left out."""
+    if len(grid) < 3:
+        return []
+    height, width = image.shape
+    xs, top, bottom = (np.array(v) for v in ([p.x for p in grid], [p.y[0] for p in grid], [p.y[-1] for p in grid]))
+    unit = float(np.median([p.average_unit_size for p in grid]))
+    slope = np.polyfit(xs, (top + bottom) / 2, 1)[0]
+    columns = np.arange(int(xs[0]), int(xs[-1]))
+    down = np.linspace(0.02, 0.98, 160)[:, None]
+    above, below = np.interp(columns, xs, top)[None], np.interp(columns, xs, bottom)[None]
+    y = above + (below - above) * down
+    wide = np.pad(image, 1, constant_values=255)
+    near = np.minimum(np.minimum(wide[1:-1, :-2], wide[1:-1, 2:]), image)  # a line may wander one pixel
+    best = np.zeros(len(columns))
+    for lean in np.linspace(-0.06, 0.06, 7):
+        x = columns[None] - (slope + lean) * (y - (above + below) / 2)
+        seen = near[np.clip(np.round(y).astype(int), 0, height - 1), np.clip(np.round(x).astype(int), 0, width - 1)].astype(np.int16)
+        ink = (np.percentile(seen, 75) + np.percentile(seen, 2)) / 2 + 10
+        best = np.maximum(best, (seen < ink).mean(axis=0))
+    found = []
+    for column in columns[best >= 0.93]:
+        if found and column - found[-1][1] < unit * 1.6:  # a double line is one bar line
+            found[-1][1] = column
+        else:
+            found.append([column, column])
+    return [(a + b) / 2 for a, b in found if a - xs[0] > unit * 2 and xs[-1] - b > unit * 2]
+
+
 def read_page(path):
     from homr import main, music_xml_generator
     watch_decoder()
-    extra = {'staves': [], 'symbols': []}
+    extra = {'staves': [], 'symbols': [], 'bars': {}}
     plain = main.parse_staffs
 
     def parse(debug, staffs, image, *args, **kwargs):
         back = kwargs.get('page_to_input_image') or (lambda p: p)
+        gray = image if image.ndim == 2 else image.mean(axis=2).astype(np.uint8)
         for system, row in enumerate(staffs):
+            # Stems can be as long as one staff, so only two staves joined by their bar lines can be counted.
+            if len(row.staffs) == 1 and row.staffs[0].is_grandstaff:
+                grid = row.staffs[0].grid
+                xs, middle = [p.x for p in grid], [(p.y[0] + p.y[-1]) / 2 for p in grid]
+                extra['bars'][system] = [float(back((x, np.interp(x, xs, middle)))[0]) for x in bar_lines(grid, gray)]
             for staff in row.staffs:
                 for half in (staff.split() or (staff,)) if staff.is_grandstaff else (staff,):
                     corners = [back((p.x, y)) for p in (half.grid[0], half.grid[-1]) for y in (p.y[0], p.y[-1])]
                     xs, ys = zip(*corners)
-                    extra['staves'].append({'system': system, 'x0': float(min(xs)), 'x1': float(max(xs)), 'top': float(min(ys)), 'bottom': float(max(ys)), 'seen': seen_lines(half, image)})
+                    extra['staves'].append({'system': system, 'x0': float(min(xs)), 'x1': float(max(xs)), 'top': float(min(ys)), 'bottom': float(max(ys)), 'gap': float(back((half.grid[0].x, half.grid[0].y[1]))[1] - back((half.grid[0].x, half.grid[0].y[0]))[1]), 'seen': seen_lines(half, image)})
         weak = [min(s['seen'][1:4]) for s in extra['staves']]
         extra['weak'] = float(np.median(weak))
         if check and extra['weak'] < 0.35:

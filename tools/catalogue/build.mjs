@@ -148,7 +148,7 @@ for (const s of json(`${mutopia}/mut.json`)) {
   const by = pick.by || COMPOSERS[x.comp], same = by + s.notes.slice(0, 60).map((n) => n[0]).join();
   if (seen.has(same)) continue;
   seen.add(same);
-  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}` });
+  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}`, ...(x.own ? { simple: true } : {}) });
 }
 
 const scores = new Map(json(`${pdmx}/cand.json`).map((x) => [path.basename(x.path, '.json'), x]));

@@ -230,11 +230,12 @@ picker.onchange = async () => {
   afterReading(added, kept, doc);
 };
 
+const TILTED = 5; // degrees
 // Pictures are read on a page of their own (photo/), because that needs far more memory and a large download.
 async function readPicture(file, bytes) {
-  const { pdfLength, pdfPage, photo } = await import('./score/load.js');
+  const { pdfLength, pdfPage, photo, lean } = await import('./score/load.js');
   const pdf = String.fromCharCode(...bytes.subarray(0, 1024)).includes('%PDF'), pages = pdf ? await pdfLength(bytes) : 1;
-  let page = 1;
+  let page = 1, warned = false;
   const panel = openSheet(`<h2>This is a scan or a photo</h2><p>I can try to read one page of it. This is an early test, so compare the result with the page.</p>
     <ul class="facts"><li>The notes must be printed, not written by hand.</li><li>All five lines of every staff must be easy to see.</li><li>It takes a few minutes. The picture stays on this phone.</li></ul>
     ${pages > 1 ? `<div class="field"><div class="label">Which page?</div><div class="steppers"><div class="stepper"><button data-do="less" aria-label="Page before">−</button><output>1</output><button data-do="more" aria-label="Next page">+</button></div></div></div>` : ''}
@@ -248,6 +249,16 @@ async function readPicture(file, bytes) {
     button.disabled = true;
     try {
       const canvas = pdf ? await pdfPage(bytes, page) : await photo(new Blob([bytes])), title = file.name.replace(/\.\w+$/, '');
+      if (!warned && Math.abs(lean(canvas)) >= TILTED) {
+        warned = true;
+        canvas.width = 0;
+        button.disabled = false;
+        button.textContent = 'Read it anyway';
+        $('h2', panel).textContent = 'The page is tilted';
+        $('p', panel).textContent = 'I can lose whole bars when the lines lean this much. Hold the phone straight above the page and take the picture again.';
+        $('ul', panel).hidden = true;
+        return;
+      }
       const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92));
       canvas.width = 0;
       await library.hand({ bytes: new Uint8Array(await blob.arrayBuffer()), title: /^(image|img[_-]?\d*)$/i.test(title) ? '' : title });
