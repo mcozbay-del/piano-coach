@@ -7,7 +7,7 @@
 //         'listen' the app plays everything
 
 import { barStart, barOf, bpmAt } from './songs.js';
-import { verify } from './verify.js';
+import { fits, verify } from './verify.js';
 
 const SAME_TIME = 0.02; // beats
 
@@ -187,7 +187,7 @@ export class Session {
     if (this.finished || this.mode === 'listen') return null;
     return this.mode === 'wait'
       ? this.judgeWaiting(pitch, sure, chords, struck, sound)
-      : this.judgeInTime(pitch, lag, sure, chords, sound);
+      : this.judgeInTime(pitch, lag, sure, chords, struck, sound);
   }
 
   // Called with checkHold = true when the source can tell when a key goes up.
@@ -210,9 +210,13 @@ export class Session {
     if (this.mode === 'wait') this.current()?.held.delete(pitch);
   }
 
+  // The microphone may be unsure of a name, or an octave off, while the sound does fit the key the song wants.
+  isHeard(wanted, pitch, struck, sound) { return (struck && pitch === wanted) || Boolean(sound && fits(sound, wanted)); }
+
   judgeWaiting(pitch, sure, chords, struck, sound) {
     const step = this.current();
     if (!step) return null;
+    if (!chords && step.notes.length === 1 && this.isHeard(step.notes[0].pitch, pitch, struck, sound)) { pitch = step.notes[0].pitch; sure = true; }
     const fits = step.notes.some((n) => n.pitch === pitch);
     if (!fits && sure && this.isGrace(pitch, step.start)) return this.say({ type: 'grace', pitch });
     // After a step was let through unchecked, more of the same press can follow:
@@ -294,7 +298,7 @@ export class Session {
     return this.say({ type: 'skipped', notes: step.notes });
   }
 
-  judgeInTime(pitch, lag, sure, chords, sound) {
+  judgeInTime(pitch, lag, sure, chords, struck, sound) {
     const at = this.pos - lag * this.beatsPerSecond;
     if (sound && !chords && !(sure && this.isGrace(pitch, at))) {
       const step = this.steps.reduce((a, s) => (!a || Math.abs(s.start - at) < Math.abs(a.start - at) ? s : a), null), off = step && (at - step.start) / this.beatsPerSecond;
@@ -302,6 +306,11 @@ export class Session {
         const wrongs = this.wrongs.length;
         if (this.judgeSound(step, sound, off) || this.wrongs.length > wrongs) return null;
       }
+    }
+    if (!chords) {
+      const near = this.steps.filter((s) => s.notes.length === 1 && !this.state.has(s.notes[0]) && Math.abs(at - s.start) / this.beatsPerSecond <= this.window(s))
+        .sort((a, b) => Math.abs(at - a.start) - Math.abs(at - b.start))[0]?.notes[0];
+      if (near && this.isHeard(near.pitch, pitch, struck, sound)) { pitch = near.pitch; sure = true; }
     }
     let best = null;
     for (const s of this.steps) {

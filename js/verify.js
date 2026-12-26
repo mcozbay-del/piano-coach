@@ -5,7 +5,7 @@
 // each key has partials that no other expected key shares, and those are where
 // a mistake shows.
 
-import { midiToFreq } from './pitch.js';
+import { identify, midiToFreq } from './pitch.js';
 
 const PARTIALS = 12;
 
@@ -59,4 +59,16 @@ export function verify({ diff, binHz }, keys, ringing = []) {
   // One wrong key disturbs its neighbours in the chord too, so only the clearest objection counts.
   const clearest = Math.max(0, ...found.map((v) => v?.clear ?? 0));
   return found.map((v) => (!v?.heard ? v : v.clear < clearest ? null : { heard: v.heard }));
+}
+
+// Could this one key have made the sound, although it can't be named with certainty?
+// Knowing which key is wanted makes that a much easier question. A neighbour never passes.
+// An octave or a twelfth away most partials coincide, so the others have to be there too.
+// Measured with three piano sounds in a room, from loud to barely above the noise.
+export function fits({ diff, binHz }, key) {
+  const id = identify(diff, binHz), mine = id?.scores.find((s) => s.midi === key);
+  if (!mine || mine.explained < 0.3 || mine.explained < id.best.explained * 0.7) return false;
+  const level = (midi, others = []) => evidence(diff, binHz, midi, others).level / id.level;
+  return level(key, [key + 12]) > 0.04 && level(key, [key + 19]) > 0.1
+    && level(key) > 3 * Math.max(...[1, -1, 2, -2].map((d) => level(key + d)));
 }

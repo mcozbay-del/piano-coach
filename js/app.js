@@ -528,7 +528,7 @@ function testKeys(kind, then) {
     <h2>Play any three keys</h2>
     <p>${kind === 'mic' ? 'One at a time, on your piano. Speaker on, no headphones, phone close to it.' : 'One at a time, on your piano.'}</p>
     <div class="heard"><span></span><span></span><span></span></div>
-    ${kind === 'mic' ? '<div class="meter" aria-hidden="true"><i></i></div>' : ''}
+    ${kind === 'mic' ? '<div class="meter" aria-hidden="true"><i></i></div><p class="note" id="levels"></p>' : ''}
     <p class="note" id="hint" role="status">${kind === 'midi' && !input.device ? 'I see no piano yet. Connect it and I will find it.' : 'Waiting for the first key.'}</p>
     <div class="actions"><button data-do="other">Use something else</button><button class="main" data-do="ok" disabled>Continue</button></div>`,
   () => { off(); clearInterval(timer); });
@@ -544,15 +544,18 @@ function testKeys(kind, then) {
     box.classList.add('on');
     $('[data-do=ok]', panel).disabled = false;
     hint.textContent = heard.length < 3 ? 'Heard it. Is the name right? Play another.' : 'I can hear you well.';
-    if (heard.length === 3 && kind === 'mic' && peak < 0.02) hint.textContent = 'I can hear you, but only just. Turn the piano up or move the phone closer.';
-    if (heard.length === 3 && kind === 'mic' && peak >= 0.02 && input.noise > 0.008) hint.textContent = 'I can hear you, but the room is noisy. Talking or music nearby can be taken for notes.';
-    if (heard.length === 3) setTimeout(() => { if (panel.contains(hint)) done(); }, kind === 'mic' && (peak < 0.02 || input.noise > 0.008) ? 5000 : 1300);
+    if (heard.length === 3 && faint()) hint.textContent = 'I can hear you, but only just. Turn the piano up or move the phone closer.';
+    if (heard.length === 3 && kind === 'mic' && !faint() && input.noise > 0.008) hint.textContent = 'I can hear you, but the room is noisy. Talking or music nearby can be taken for notes.';
+    if (heard.length === 3) setTimeout(() => { if (panel.contains(hint)) done(); }, kind === 'mic' && (faint() || input.noise > 0.008) ? 5000 : 1300);
   });
   let peak = 0;
+  const faint = () => kind === 'mic' && peak < input.noise * 10; // hardly louder than the room
   const timer = setInterval(() => {
     peak = Math.max(peak, input.level);
     const bar = $('.meter i', panel);
-    if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.sqrt(input.level) * 2.2).toFixed(3)})`;
+    if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(Math.max(input.level, 1e-6)) / 4.3)).toFixed(3)})`;
+    const levels = $('#levels', panel);
+    if (levels && input.peak) levels.textContent = `Loudest sound: ${Math.round(input.peak * 100000)}. Room: ${Math.round(input.noise * 100000)}.`;
     if (!heard.length && performance.now() - started > 9000) {
       hint.textContent = kind === 'mic'
         ? 'Nothing yet. If the bar does not move when you play, turn the piano up, unplug headphones, or move the phone closer.'

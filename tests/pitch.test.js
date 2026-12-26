@@ -43,6 +43,13 @@ test('counts repeated notes, and a held note only once', () => {
 test('a ringing note does not hide or fake the next one', () => {
   assert.deepEqual(named(listen(render(line([60, 64, 67, 65, 62], 0.5, 1.5)))), [60, 64, 67, 65, 62]);
 });
+test('hears a soft or distant piano as well as a loud one', () => {
+  const pitches = [65, 67, 71, 72, 75, 77, 79, 72, 71, 60, 55];
+  const audio = render(line(pitches, 0.8, 0.7)), top = audio.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  let seed = 3;
+  const hiss = Float32Array.from(audio, () => { seed = (seed * 16807) % 2147483647; return (seed / 1073741823 - 1) * 0.0001; });
+  for (const peak of [0.1, 0.01, 0.002]) assert.deepEqual(named(listen(audio.map((v, i) => (v / top) * peak + hiss[i]))), pitches, `peak ${peak}`);
+});
 test('never mistakes the octave', () => {
   const played = [60, 72, 60, 48, 60, 72, 84, 72];
   const events = listen(render(line(played, 0.6, 0.35)));

@@ -160,6 +160,8 @@ export function isSteady(sound, sampleRate) {
 }
 const SLIDE = 17, KEPT = 0.55, FADE = -1.8, SWELL = 1.3; // Hz, share, and two powers of two
 
+const QUIETEST = 0.00004, LEAST = 3, ROOM_UP = 0.005, SIDE = 5, ABOVE = 8, OVERTONES = [0, 12, 19, 24, 28, 31];
+
 export class PitchTracker {
   constructor(sampleRate) {
     this.sampleRate = sampleRate;
@@ -174,10 +176,13 @@ export class PitchTracker {
     this.pending = null;
     this.lastOnset = -1e9;
     this.level = 0;
+    this.loudest = 0;
+    this.lastFlux = 0;
     this.noise = 0.0008;
     this.quietBlocks = [];
     this.quietest = Infinity;
     this.blockCount = 0;
+    this.tones = [];      // the last spectra, for hearing soft notes
     this.voices = [];     // were the last attacks more like a voice than like a string?
   }
 
@@ -205,6 +210,7 @@ export class PitchTracker {
       while (this.count - this.analysed >= HOP) {
         this.analysed += HOP;
         this.detectAttack(this.analysed);
+        if (this.analysed % (HOP * 2) === 0) this.detectTone(this.analysed);
       }
       const e = this.resolve();
       if (e) {
@@ -238,7 +244,7 @@ export class PitchTracker {
       if (this.quietBlocks.length > 10) this.quietBlocks.shift();
       this.quietest = Infinity; this.blockCount = 0;
     }
-    this.noise = Math.max(0.0003, Math.min(0.02, 1.3 * Math.min(this.quietest, ...this.quietBlocks)));
+    this.noise = Math.max(QUIETEST, Math.min(0.02, 1.3 * Math.min(this.quietest, ...this.quietBlocks)));
 
     // The hammer's knock shows up high, where a ringing chord has little left.
     const high = Math.round((1500 * 2 * mag.length) / this.sampleRate);
@@ -257,10 +263,15 @@ export class PitchTracker {
     h.push(flux);
     if (h.length > 16) h.shift();
 
-    const loudEnough = end > this.sampleRate * 0.3 && this.level > Math.max(0.002, this.noise * 2.5);
+    const loudEnough = end > this.sampleRate * 0.3 && this.level > this.noise * 2.5;
     const sinceLast = (end - this.lastOnset) / this.sampleRate;
-    const plain = flux > median * 2.5 + 0.06 * base + 0.002, knock = highFlux > highBase * 0.55 + 0.002;
-    if (loudEnough && (plain || knock) && sinceLast > 0.085) {
+    this.loudest = Math.max(this.level, this.loudest * 0.97);
+    const least = Math.min(0.002, this.noise * LEAST + this.loudest * 0.02); // after a loud note its own wavering is no attack
+    const plain = flux > median * 2.5 + 0.06 * base + least, knock = highFlux > highBase * 0.55 + least;
+    if (sinceLast < 0.05) this.lastFlux = Math.max(this.lastFlux, flux);
+    const wavering = sinceLast < 0.15 && flux < this.lastFlux * 0.45; // the strings of a chord beat against each other
+    if (loudEnough && (plain || knock) && sinceLast > 0.085 && !wavering) {
+      this.lastFlux = flux;
       // A second attack while one is being analysed: judge the first with what we have.
       this.lastOnset = end;
       const onset = end - HOP;
@@ -269,18 +280,44 @@ export class PitchTracker {
     }
   }
 
+  // A soft or distant note has no knock that stands out from the room, but its few
+  // partials do rise far above what the room has at exactly those places.
+  detectTone(end) {
+    const size = this.shortWin, mag = spectrum(this.slice(end - size, size), 0, size), binHz = this.sampleRate / size;
+    const before = this.tones[0];
+    this.tones.push(mag);
+    if (this.tones.length > size / (HOP * 2)) this.tones.shift();
+    if (end < this.sampleRate * 0.3) return;
+    // What the room has at each place: falls quickly, rises slowly, so a held note does not count as room.
+    if (!this.room) this.room = mag.slice();
+    for (let i = 0; i < mag.length; i++) this.room[i] += (mag[i] - this.room[i]) * (mag[i] < this.room[i] ? 0.05 : ROOM_UP);
+    if (!before || this.pending || end - this.lastOnset < size) return;
+    const lo = Math.ceil(90 / binHz), hi = Math.floor(3000 / binHz);
+    let top = 0, rise = 0, near = 0;
+    for (let i = lo - SIDE; i < lo + SIDE; i++) near += this.room[i];
+    for (let i = lo; i < hi; i++) {
+      top = Math.max(top, mag[i]);
+      near += this.room[i + SIDE] - this.room[i - SIDE];
+      const around = Math.max(this.room[i], near / (2 * SIDE)), old = Math.max(before[i - 1], before[i], before[i + 1]);
+      if (mag[i] > around * ABOVE && mag[i] > old * 2.5) rise = Math.max(rise, mag[i] - old);
+    }
+    if (rise < top * 0.3 || rise < QUIETEST) return;
+    this.lastOnset = end;
+    this.pending = { onset: Math.max(0, end - (size * 5) / 8), soft: true };
+  }
+
   resolve() {
     if (this.cutShort) {
       const p = this.cutShort;
       this.cutShort = null;
       const length = p.limit - p.onset;
-      if (length >= this.sampleRate * 0.06) return this.judge(p.onset, this.shortWin, length);
+      if (length >= this.sampleRate * 0.06) return this.judge(p.onset, this.shortWin, length, p.soft);
     }
     const p = this.pending;
     if (!p) return null;
     const have = this.count - p.onset;
     if (!p.first && have >= this.shortWin) {
-      const e = this.judge(p.onset, this.shortWin, this.shortWin);
+      const e = this.judge(p.onset, this.shortWin, this.shortWin, p.soft);
       p.first = true;
       // Low keys sit close together in frequency, so they get a longer look.
       if (e && (e.midi === undefined || e.midi >= 53) && e.type === 'note') { this.pending = null; return e; }
@@ -288,12 +325,12 @@ export class PitchTracker {
     }
     if (p.first && have >= this.longWin) {
       this.pending = null;
-      return this.judge(p.onset, this.longWin, this.longWin);
+      return this.judge(p.onset, this.longWin, this.longWin, p.soft);
     }
     return null;
   }
 
-  judge(onset, size, length) {
+  judge(onset, size, length, soft = false) {
     const pad = size * 2;
     const after = spectrum(this.slice(onset, length), 0, length, pad);
     const before = spectrum(this.slice(onset - length, length), 0, length, pad);
@@ -309,10 +346,13 @@ export class PitchTracker {
     this.sound = { diff, binHz };
     if (gained < had * 0.004) return { type: 'bump', lag }; // a ringing note swelling, or a new one hidden under it
     const id = identify(diff, binHz);
-    if (!id || id.level < Math.max(0.0008, this.noise * 0.6)) return { type: 'bump', lag };
+    if (!id || id.level < this.noise * 0.6) return { type: 'bump', lag };
     const { best } = id;
-    const info = { midi: best.midi, lag, confidence: best.explained, cents: best.cents };
+    const info = { midi: best.midi, lag, confidence: best.explained, cents: best.cents, soft, gain: gained / had };
     this.debug = id;
+    // The overtones of a key swell for a while after it was struck. That is no new key.
+    if (soft && this.named?.at < onset && onset - this.named.at < this.sampleRate * 0.25 && OVERTONES.includes(best.midi - this.named.midi)) return { type: 'bump', lag };
+    this.named = { midi: best.midi, at: onset };
     if (best.explained < 0.45 || gained < had * 0.01) return { type: 'unsure', lag, tonal: tonality(diff) };
     // The same key struck again adds little that is new, so its picture is thinner.
     // It still counts when nothing else comes close.

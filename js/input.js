@@ -22,6 +22,7 @@ export class Input {
     this.device = '';
     this.mic = null;
     this.level = 0;
+    this.peak = 0; // the highest sample since startMic, before anything is done to it
     this.lastHeard = performance.now();
     this.muted = false; // true while the app itself is playing
   }
@@ -98,6 +99,7 @@ export class Input {
       const tracker = new PitchTracker(context.sampleRate);
       tap.port.onmessage = (e) => this.onAudio(e.data);
       stream.getAudioTracks()[0].onended = () => { this.stopMic(); this.source = 'screen'; this.send({ type: 'lost', device: 'The microphone' }); this.send({ type: 'status' }); };
+      this.peak = 0;
       this.mic = { stream, from, tap, silent, tracker };
     } catch (error) {
       stream?.getTracks().forEach((t) => t.stop());
@@ -110,6 +112,7 @@ export class Input {
 
   onAudio(samples) {
     if (!this.mic) return;
+    for (const v of samples) if (Math.abs(v) > this.peak) this.peak = Math.abs(v);
     const events = this.mic.tracker.push(samples);
     this.level = this.mic.tracker.level;
     this.noise = this.mic.tracker.noise;

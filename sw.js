@@ -1,6 +1,6 @@
 // Keeps the app working without internet. Fresh files win whenever there is a
 // connection; the saved copy is only the fallback.
-const CACHE = 'piano-coach-v23';
+const CACHE = 'piano-coach-v24';
 const SAMPLES = ['C', 'Ds', 'Fs', 'A'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((o) => `samples/${n}${o}.mp3`));
 const FILES = [
   './', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
