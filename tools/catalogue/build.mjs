@@ -98,7 +98,9 @@ function repair(key, p) {
       const before = p.notes.find((n) => n[0] === note[0] && Math.abs(n[1] + n[2] - at) < 0.02);
       before[2] = r3(before[2] + note[2]);
       p.notes = p.notes.filter((n) => n !== note);
-    } else { note[0] = Number(what); note[4] = extra; }
+    } else if (what === 'long') note[2] = Number(extra);
+    else if (what === 'late') { note[1] = r3(note[1] + Number(extra)); note[2] = r3(note[2] - Number(extra)); }
+    else { note[0] = Number(what); note[4] = extra; }
   }
   // An upbeat that has only a rest in it is no bar for a player.
   const [, first] = p.starts;
