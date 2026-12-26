@@ -485,7 +485,7 @@ function prepare() {
 }
 
 // A draft made from a recording: the recording to compare with, and what the learner can put right.
-const recordingFields = () => `<div class="field"><div class="label">The recording</div><audio id="recording" controls preload="metadata"></audio><p class="note">The app made these notes from the sound. Some can be wrong, so let your ear decide.</p></div>
+const recordingFields = () => `<div class="field"><div class="label">The recording</div><audio id="recording" controls preload="metadata"></audio><p class="note">The app made these notes from the sound. Some can be wrong, so let your ear decide.${song.mixed ? ' I may have heard something besides the piano. Check these notes with extra care.' : ''}</p></div>
     <div class="field"><div class="label">The left hand goes up to</div><div class="steppers"><div class="stepper"><button data-split="-1" aria-label="One key lower">−</button><output id="split"></output><button data-split="1" aria-label="One key higher">+</button></div>${song.split == null ? '' : '<button class="quiet" data-split="0">Automatic</button>'}</div><p class="note">A recording does not say which hand plays what, so I guess it.</p></div>
     <div class="field"><p class="note">${song.loose ? 'The beat is not set, so the song can only wait for you. One bar here is just four seconds of the recording.' : ''}</p><div class="actions"><button data-do="beat">${song.loose ? 'Set the beat' : 'Change the beat or the bars'}</button></div></div>`;
 

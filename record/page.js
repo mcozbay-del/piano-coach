@@ -153,7 +153,7 @@ async function listen(file, { careful = false, anyway = false } = {}) {
     const notes = answer.notes.filter((n) => n.end - n.start > 0.03).map((n) => ({ start: Math.round(n.start * 1000) / 1000, end: Math.round(n.end * 1000) / 1000, pitch: n.pitch, vel: n.vel }));
     if (notes.length < 12) { show('I heard almost no piano', 'Record closer to the piano, with its sound turned up, and try again.', [back]); return; }
     // Kept at once, so that nothing is lost if the page closes before the beat is settled.
-    const song = { ...draftSong(notes, null, { id: `own-${Date.now()}`, title: file.title || 'From a recording' }), heard: notes, at: null, added: Date.now(), took: Math.round((Date.now() - begun) / 1000) };
+    const song = { ...draftSong(notes, null, { id: `own-${Date.now()}`, title: file.title || 'From a recording' }), heard: notes, at: null, ...(answer.mixed ? { mixed: true } : {}), added: Date.now(), took: Math.round((Date.now() - begun) / 1000) };
     if (!await library.save(song, file.bytes)) { show('This browser would not store the song', 'Free some space on the phone and try again.', [back]); return; }
     await library.drop();
     settle(song, file.bytes);
@@ -179,6 +179,7 @@ function settle(song, bytes) {
     const made = redraft({ ...song, at }, song.split);
     await library.save(made, bytes);
     show('Your draft is ready', [`${made.notes.length} notes${at ? `, ${made.bars} bars` : ''}`, 'The app made this from the sound. A few notes, some lengths and the sharing between the hands can be wrong, so compare it with the recording. You can play that from the song\'s settings.',
+      made.mixed ? 'I may have heard something besides the piano. Check these notes with extra care.' : '',
       at ? '' : 'Without a beat the song can only wait for you: the right keys in the right order. You can set the beat later in the song\'s settings.'], [['Open the song', () => { location.href = `../#play=${song.id}`; }]]);
   };
   function draw() {

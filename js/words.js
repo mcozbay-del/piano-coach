@@ -34,6 +34,7 @@ export const TR = {
   'Reading the notes': 'Notalar okunuyor', 'Opening {}': '{} açılıyor', 'Page {} of {}': 'Sayfa {} / {}', 'Reading page {} of {}': 'Sayfa okunuyor: {} / {}', Cancel: 'Vazgeç', 'Choose another file': 'Başka dosya seç', Close: 'Kapat',
   'Photo or scan': 'Fotoğraf veya tarama', 'one page at a time.': 'her seferinde bir sayfa.', 'This is an early test.': 'Bu bir ilk deneme.',
   // notes from a recording
+  'I may have heard something besides the piano.': 'Piyanodan başka bir ses de duymuş olabilirim.', 'Check these notes with extra care.': 'Bu notaları daha dikkatli kontrol et.',
   'Recording': 'Kayıt', 'of a piano.': '(piyano).', 'Solo piano only.': 'Yalnızca tek başına piyano.', 'Songs with singing or a band won\'t work.': 'Şarkı söylenen veya grup çalan kayıtlar olmaz.',
   'This file is too large': 'Bu dosya çok büyük', 'Choose one under 200 MB.': '200 MB’tan küçük bir dosya seç.', 'For a recording, the sound alone is enough.': 'Kayıt için yalnızca ses yeterli.', 'This is a recording': 'Bu bir ses kaydı',
   'I can listen to it and write down the notes.': 'Kaydı dinleyip notalarını çıkarabilirim.', 'The result is a draft made by the app, so expect some mistakes.': 'Sonuç uygulamanın hazırladığı bir taslaktır, bazı yanlışlar olabilir.', 'Up to 6 minutes.': 'En fazla 6 dakika.', 'You help me with the beat: you listen and tell me if I got it right.': 'Vuruşu birlikte buluruz: sen dinler, doğru olup olmadığını söylersin.',

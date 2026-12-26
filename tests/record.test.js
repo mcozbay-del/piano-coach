@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { findBars, findBeats, momentsOf } from '../record/beats.js';
 import { draftSong, redraft } from '../record/draft.js';
+import { LOW, PIANO, pianoShare } from '../record/check.js';
 import { soundType } from '../js/soundfile.js';
 
 // Silent Night's opening, 3 beats a bar, played at 100 with small unevenness and a pickup-free start 0.8 s in.
@@ -56,4 +57,13 @@ test('sound files are known by their first bytes, and photos and notes are not s
 
 test('the download list matches the files', () => {
   for (const [name, size] of Object.entries(JSON.parse(fs.readFileSync(new URL('../record/files.json', import.meta.url))))) assert.equal(fs.statSync(new URL(`../record/${name}`, import.meta.url)).size, size, name);
+});
+
+test('ringing and overtones do not count against a piano, a new voice does', () => {
+  // One low key struck every second and left ringing; from 8 s on, a voice sings new notes between the strokes.
+  const tone = (list) => { const x = new Float32Array(20 * LOW); for (const [at, pitch, fade] of list) for (let i = Math.floor(at * LOW), k = 0; i < x.length && k < 2 * LOW; i++, k++) x[i] += 0.2 * Math.exp(-k / LOW / fade) * Math.min(1, k / 200) * Math.sin((2 * Math.PI * 440 * 2 ** ((pitch - 69) / 12) * k) / LOW); return x; };
+  const strokes = Array.from({ length: 19 }, (_, i) => [i + 0.3, i % 2 ? 48 : 55, 1.5]), piano = strokes.map(([start, pitch]) => ({ start, pitch }));
+  const false_ = strokes.flatMap(([at, p]) => [{ start: at, pitch: p + 12 }, { start: at + 0.6, pitch: p }]), voice = Array.from({ length: 10 }, (_, i) => [8.8 + i, 70 + (i % 3), 0.2]);
+  assert.equal(pianoShare([...piano, ...false_], piano, tone(strokes)), 1);
+  assert.ok(pianoShare([...piano, ...voice.map(([start, pitch]) => ({ start, pitch }))], piano, tone([...strokes, ...voice])) < PIANO);
 });

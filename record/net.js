@@ -1,7 +1,7 @@
 // Runs the networks apart from the page, so that the page stays alive.
 import * as ort from '../photo/ort/ort.wasm.min.mjs';
 import { RATE, hear, prepare } from './decode.js';
-import { LOW, PIANO, anyNotes, pianoShare } from './check.js';
+import { LOW, PIANO, SURE, anyNotes, pianoShare } from './check.js';
 
 const here = (path) => new URL(path, import.meta.url).href;
 const bytes = async (path) => { const r = await fetch(here(path)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.arrayBuffer(); };
@@ -22,17 +22,18 @@ onmessage = async ({ data: { sound, low, threads, anyway } }) => {
     const alone = async (notes, seconds) => {
       const any = await open('any'), found = await anyNotes(low.subarray(0, Math.floor(seconds * LOW)), async (cut) => { const o = await run(any, { data: cut, shape: [1, cut.length, 1] }); return { note: o[any.outputNames.find((n) => n.endsWith(':1'))], onset: o[any.outputNames.find((n) => n.endsWith(':2'))] }; });
       await any.release();
-      return pianoShare(found, notes.filter((n) => n.start < seconds));
+      return pianoShare(found, notes.filter((n) => n.start < seconds), low);
     };
-    let other = false;
+    let other = false, mixed = Boolean(anyway);
     const notes = await hear(sound, tables, { piano: async (x) => (await run(piano, x)).ctx, score: (x) => run(score, x), heads: (x) => run(heads, x) }, async (part, parts, soFar) => {
       postMessage({ part, parts });
       if (anyway || part !== Math.min(CHECK, parts)) return true;
       const share = await alone(soFar(), Math.min(sound.length / RATE, part * 14 - 2));
       postMessage({ share });
       other = share != null && share < PIANO;
+      mixed = share != null && share < SURE;
       return !other;
     });
-    postMessage(other ? { other } : { notes });
+    postMessage(other ? { other } : { notes, mixed });
   } catch (e) { postMessage({ failed: String(e?.message || e) }); }
 };
