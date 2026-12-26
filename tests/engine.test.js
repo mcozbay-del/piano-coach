@@ -250,3 +250,11 @@ test('a hand left out for some bars is named with its bars and gives no score', 
   assert.deepEqual(played(8, 9).quietBars, [], 'two notes can slip past the microphone');
   assert.equal(played(20, 20).accuracy, 1);
 });
+
+test('waiting, a wrong key costs its own hand a point and not the other', () => {
+  const song = { bpm: 60, beatsPerBar: 4, bars: 1, barStarts: [0, 4], notes: [{ pitch: 48, start: 0, dur: 1, hand: 'L' }, { pitch: 72, start: 0, dur: 1, hand: 'R' }] };
+  const s = new Session(song, { mode: 'wait', hands: 'B', emit: () => {} });
+  s.noteOn(74); s.noteOn(72); s.noteOn(48);
+  const r = s.result();
+  assert.deepEqual([r.byHand.L.right, r.byHand.R.right, r.right, r.wrong], [1, 0, 1, 1]);
+});

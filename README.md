@@ -24,6 +24,7 @@ When a song is not there, “Add a song” takes a file, and two links look for 
 - **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct, move, add or remove notes there. It also says where a hand has nothing written and when a bar is shorter than its neighbours.
 
 - **Photo or scan** (early test): one page at a time, read on the phone by [homr](https://github.com/liebharc/homr) after a single download of about 154 MB. The result is a draft. The app opens it beside the picture, at the bar it is least sure of, and asks you to compare every bar. Pages whose staff lines can't be seen are refused.
+- **Recording of a piano** (early test): up to 6 minutes, solo piano only, heard on the phone by [Transkun](https://github.com/Yujia-Yan/Transkun) after a single download of about 47 MB. When singing or other instruments are heard it stops. The player confirms the beat and the bars by ear or by tapping along. The result is a draft, with the recording beside it to compare.
 
 The file and your corrections stay on the phone.
 
@@ -38,7 +39,7 @@ npm start     # then open http://localhost:8080
 npm test
 ```
 
-There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/verify.js` checks a chord's sound against the keys the song wants, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `photo/` is the page that reads pictures: homr's Python runs in Pyodide (`py.js`, `reader.py`, `watch.py`), its networks in ONNX Runtime (`net.js`), and `js/score/picture.js` turns the result into notes. The two share memory, so `sw.js` adds the headers that isolate that page. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
+There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/verify.js` checks a chord's sound against the keys the song wants, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `photo/` is the page that reads pictures: homr's Python runs in Pyodide (`py.js`, `reader.py`, `watch.py`), its networks in ONNX Runtime (`net.js`), and `js/score/picture.js` turns the result into notes. The two share memory, so `sw.js` adds the headers that isolate that page. `record/` turns a recording into notes: `decode.js` and `check.js` run the networks in a worker (`net.js`), `beats.js` guesses the beat and the bars, `draft.js` makes the song. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
 
 ## Not tested yet
 
@@ -48,7 +49,7 @@ A real iPhone and a real piano in a room. The microphone path is tested with syn
 
 ## Credits
 
-Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0, to read pictures. Its trained networks are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything in `photo/` is listed in [photo/LICENSES.md](photo/LICENSES.md).
+Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0, to read pictures. Its trained networks are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything in `photo/` is listed in [photo/LICENSES.md](photo/LICENSES.md). Transkun (MIT) and Basic Pitch (Apache 2.0) hear recordings; see [record/LICENSES.md](record/LICENSES.md).
 
 PDF files are opened with [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla, Apache License 2.0, in `vendor/pdfjs`. Its decoders for scanned pages (JBIG2 and CCITT from PDFium, JPEG 2000 from OpenJPEG, colours from qcms) are in `vendor/pdfjs/wasm` with their licences. The symbol shapes in `js/score/known.js` are measured from Bravura, Leland, Petaluma, Leipzig, Finale Maestro, Gootville and Emmentaler.
 

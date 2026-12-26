@@ -8,6 +8,7 @@ import { review, unsureBars, beats } from './review.js';
 import { setFirstBar, TIMES, nextTime } from './score/fix.js';
 import { catalogue } from './catalogue.js';
 import { prepare as prepareSearch, search } from './search.js';
+import { soundType } from './soundfile.js';
 import { speak, titleIn } from './words.js';
 import { HANDS, barsText, endText, stepText } from './report.js';
 
@@ -182,11 +183,18 @@ const PROBLEMS = {
   none: ['I found no piano music here', 'The file opened, but it has no notes I can use.'],
   broken: ['I can\'t open this file', 'It is damaged, or it is not a PDF, MIDI or MusicXML file. Try downloading it again.'],
   locked: ['This PDF needs a password', 'Save a copy without a password and add that one.'],
+  store: ['This browser would not store the song', 'Free some space on the phone and try again.'],
   long: ['This PDF is too long', 'I read up to 60 pages. Add one piece at a time.'],
   offline: ['I need the internet once', 'The part of the app that reads PDFs is not on this phone yet. Connect and try again.'],
+  large: ['This file is too large', 'Choose one under 200 MB. For a recording, the sound alone is enough.'],
   blank: ['This page is empty', 'Nothing is drawn on it. Choose another page or file. If you can see notes on it elsewhere, take a screenshot and add that picture.'],
   error: ['Something went wrong while reading', 'This file is written in a way I don\'t know yet. Try one from another program.'],
 };
+
+function problem(why) {
+  const panel = openSheet(`<h2>${PROBLEMS[why][0]}</h2><p>${PROBLEMS[why][1]}</p><div class="actions"><button class="main" data-do="other">Choose another file</button><button data-do="close">Close</button></div>`);
+  panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); picker.click(); } };
+}
 
 const picker = $('#file');
 $('#add').onclick = () => addSong();
@@ -194,7 +202,7 @@ function addSong() {
   sound.unlock();
   const words = finder.value.trim();
   const panel = openSheet(`<h2>Add a song</h2><p>Choose a file with the notes. It stays on this phone.</p>
-    <ul class="facts"><li><b>PDF</b> made by a notation program.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li><li><b>Photo or scan</b>, one page at a time. This is an early test.</li></ul>
+    <ul class="facts"><li><b>PDF</b> made by a notation program.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li><li><b>Photo or scan</b>, one page at a time. This is an early test.</li><li><b>Recording</b> of a piano. Solo piano only. Songs with singing or a band won't work. This is an early test.</li></ul>
     <div class="actions"><button class="main" data-do="pick">Choose a file</button>${words ? webSearch(words) : ''}<button class="quiet" data-do="close">Not now</button></div>`);
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
@@ -206,31 +214,43 @@ picker.onchange = async () => {
   const file = picker.files[0];
   picker.value = '';
   if (!file) return;
+  if (file.size > 200e6) { problem('large'); return; }
   let open = true;
   const waiting = openSheet(`<h2>Reading the notes</h2><p id="reading" role="status">Opening ${escape(file.name)}</p><div class="actions"><button class="quiet" data-do="close">Cancel</button></div>`, () => { open = false; });
   waiting.onclick = (e) => { if (e.target.closest('[data-do]')) closeSheet(); };
   let why = null, added = null, doc = null, bytes = null;
   try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+    if (soundType(bytes)) { if (open) readRecording(file, bytes); return; }
     const { readFile } = await import('./score/load.js');
     const { toSong } = await import('./score/song.js');
-    bytes = new Uint8Array(await file.arrayBuffer());
     const read = await readFile(bytes, (page, of) => { if (open) $('#reading').textContent = `Page ${page} of ${of}`; });
     doc = read.doc;
     added = { ...toSong(read.score, { id: `own-${Date.now()}`, kind: read.kind, title: read.score.title || file.name.replace(/\.\w+$/, '') }), added: Date.now(), soloist: read.score.skippedStaves };
   } catch (e) { why = PROBLEMS[e.why] || e.why === 'scan' ? e.why : 'error'; if (why === 'error') console.error(e); }
   if (!open) { doc?.destroy?.(); return; }
   if (why === 'scan') { readPicture(file, bytes); return; }
-  if (why) {
-    const panel = openSheet(`<h2>${PROBLEMS[why][0]}</h2><p>${PROBLEMS[why][1]}</p><div class="actions"><button class="main" data-do="other">Choose another file</button><button data-do="close">Close</button></div>`);
-    panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); picker.click(); } };
-    return;
-  }
+  if (why) { problem(why); return; }
   // Only a PDF has a page to compare with.
   const kept = await library.save(added, added.kind === 'PDF' ? bytes : null);
   index = null;
   drawHome();
   afterReading(added, kept, doc);
 };
+
+// A recording is listened to on a page of its own too (record/).
+function readRecording(file, bytes) {
+  const panel = openSheet(`<h2>This is a recording</h2><p>I can listen to it and write down the notes. The result is a draft made by the app, so expect some mistakes.</p>
+    <ul class="facts"><li>Solo piano only. Songs with singing or a band won't work.</li><li>Up to 6 minutes. It stays on this phone.</li><li>You help me with the beat: you listen and tell me if I got it right.</li></ul>
+    <div class="actions"><button class="main" data-do="listen">Find the notes</button><button data-do="other">Choose another file</button><button class="quiet" data-do="close">Not now</button></div>`);
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'close') closeSheet();
+    if (what === 'other') { closeSheet(); picker.click(); }
+    if (what !== 'listen') return;
+    try { await library.hand({ bytes, sound: true, title: file.name.replace(/\.\w+$/, '') }); location.href = 'record/'; } catch (e2) { console.error(e2); problem('store'); }
+  };
+}
 
 const TILTED = 5; // degrees
 // Pictures are read on a page of their own (photo/), because that needs far more memory and a large download.
@@ -441,7 +461,7 @@ async function openSong(id, preset = {}) {
     }
   }
   song = findSong(id);
-  plan = { mode: 'wait', level: input.source === 'mic' && song.hasLeft ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
+  plan = { mode: 'wait', level: input.source === 'mic' && song.hasLeft && song.kind !== 'recording' ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
   document.body.classList.add('playing');
   $('#home').hidden = true;
   $('#play').hidden = false;
@@ -464,13 +484,18 @@ function prepare() {
   drawWhere();
 }
 
+// A draft made from a recording: the recording to compare with, and what the learner can put right.
+const recordingFields = () => `<div class="field"><div class="label">The recording</div><audio id="recording" controls preload="metadata"></audio><p class="note">The app made these notes from the sound. Some can be wrong, so let your ear decide.</p></div>
+    <div class="field"><div class="label">The left hand goes up to</div><div class="steppers"><div class="stepper"><button data-split="-1" aria-label="One key lower">−</button><output id="split"></output><button data-split="1" aria-label="One key higher">+</button></div>${song.split == null ? '' : '<button class="quiet" data-split="0">Automatic</button>'}</div><p class="note">A recording does not say which hand plays what, so I guess it.</p></div>
+    <div class="field"><p class="note">${song.loose ? 'The beat is not set, so the song can only wait for you. One bar here is just four seconds of the recording.' : ''}</p><div class="actions"><button data-do="beat">${song.loose ? 'Set the beat' : 'Change the beat or the bars'}</button></div></div>`;
+
 function setup() {
   if (!song) { drawHome(); return; }
   const byMic = input.source === 'mic';
   prepare();
   const panel = openSheet(`
     <h2 data-as-is>${escape(titleOf(song))}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
-    <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button><button data-v="time">Keep time</button></div><p class="note" id="mode-note"></p></div>
+    <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button>${song.loose ? '' : '<button data-v="time">Keep time</button>'}</div><p class="note" id="mode-note"></p></div>
     ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">As written</button></div><p class="note" id="level-note"></p></div>
     <div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B">Both</button></div><p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p></div>` : ''}
     <div class="field" id="speed-field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
@@ -479,9 +504,22 @@ function setup() {
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
     ${song.own ? `<div class="actions">${['PDF', 'picture'].includes(song.kind || 'PDF') ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div>
-    ${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
+    ${song.kind === 'recording' ? recordingFields() : ''}${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
+  if (song.kind === 'recording') {
+    const id = song.id, audio = $('#recording', panel);
+    library.file(id).then((bytes) => {
+      if (!bytes || !audio.isConnected) return;
+      const url = URL.createObjectURL(new Blob([bytes], { type: soundType(bytes) }));
+      audio.src = url;
+      const before = sheetClosed, muted = input.muted;
+      audio.onplay = () => { input.muted = true; };
+      audio.onpause = () => { input.muted = muted; };
+      sheetClosed = () => { before?.(); audio.pause(); input.muted = muted; audio.removeAttribute('src'); URL.revokeObjectURL(url); };
+    });
+    $('#split', panel).textContent = song.split == null ? 'Automatic' : `${noteName(song.split, settings.names === 'solfege' ? 'solfege' : 'letters')}${Math.floor(song.split / 12) - 1}`;
+  }
   const notes = {
     listen: 'I play it. Watch which keys light up.',
     wait: `The song stops until you play the right key.${input.source === 'mic' ? ' The microphone can\'t tell how long you hold it.' : ''}`,
@@ -540,6 +578,19 @@ function setup() {
       Object.assign(plan, { from: 0, to: song.bars });
       prepare(); refresh();
     }
+    if (b.dataset.split) {
+      const by = Number(b.dataset.split), old = panel.scrollTop;
+      // From the guess, start at the border that changes the fewest notes.
+      const strays = (p) => song.notes.filter((n) => (n.pitch <= p) !== (n.hand === 'L')).length, border = () => Array.from({ length: 87 }, (_, i) => 21 + i).reduce((best, p) => (strays(p) < strays(best) ? p : best), 21);
+      const split = by ? Math.max(21, Math.min(107, (song.split ?? border()) + by)) : null;
+      import('../record/draft.js').then(async ({ redraft }) => {
+        song = redraft(song, split);
+        await library.save(song);
+        prepare(); setup();
+        panel.scrollTop = old;
+      });
+    }
+    if (b.dataset.do === 'beat') location.href = `record/#beat=${song.id}`;
     if (b.dataset.do === 'home') showHome();
     if (b.dataset.do === 'check') checkNotes(song, () => { prepare(); setup(); });
     if (b.dataset.do === 'remove') askRemove(song);
@@ -825,6 +876,8 @@ for (const source of [library, catalogue]) source.load().catch(() => {}).then(()
   index = null;
   if (!song) drawHome();
   // The picture reader comes back with the song it made. It is a draft, so the comparison opens first.
+  const heard = source === library && library.find(location.hash.match(/^#play=(.+)$/)?.[1]);
+  if (heard) { history.replaceState(null, '', location.pathname); openSong(heard.id); return; }
   const made = source === library && library.find(location.hash.match(/^#read=(.+)$/)?.[1]);
   if (!made) return;
   history.replaceState(null, '', location.pathname);

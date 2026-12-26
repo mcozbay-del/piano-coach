@@ -163,3 +163,11 @@ details li { margin-bottom: 8px; }
 #reader h2 { margin-top: 0; }
 #reader progress { width: 100%; }
 #reader code { overflow-wrap: anywhere; }
+#recording { width: 100%; }
+.pad { width: 100%; min-height: 180px; font-size: 28px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#dots { display: flex; gap: 14px; justify-content: center; min-height: 40px; margin: 10px 0; }
+#dots i { width: 36px; height: 36px; border-radius: 50%; background: var(--line, #343a43); font-style: normal; display: grid; place-items: center; }
+#dots i.on { background: var(--right); color: var(--ink); }
+#reader .seg { background: #121417; }
+#reader .field { margin: 14px 0; }
+#reader { margin-top: 14px; }

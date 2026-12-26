@@ -39,7 +39,7 @@ export class Session {
 
   reset() {
     this.state = new Map(); // note -> { status: 'hit' | 'missed', delta, unchecked }
-    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, faint: 0, done: false, maybe: false, skipped: false, unchecked: false });
+    for (const s of this.steps) Object.assign(s, { held: new Set(), wrong: 0, unsure: 0, faint: 0, slips: new Set(), done: false, maybe: false, skipped: false, unchecked: false });
     this.index = 0;
     this.holding = new Map(); // pitch -> { note, from, index }, from in seconds
     this.clock = 0;
@@ -240,6 +240,8 @@ export class Session {
     if (!fits) {
       step.wrong++;
       const wanted = this.wanted();
+      // The slip belongs to the hand that has the nearest key still to play. The other hand keeps its point.
+      step.slips.add([...wanted].sort((a, b) => Math.abs(a.pitch - pitch) - Math.abs(b.pitch - pitch))[0]?.hand);
       this.wrongs.push({ pitch, bar: this.barOf(step.start), wanted: wanted[0]?.pitch });
       return this.say({ type: 'wrong', pitch, wanted });
     }
@@ -254,6 +256,7 @@ export class Session {
     // Twice the same objection could be my mistake, so nobody gets stuck here.
     if (wrong && step.wrong < 2) {
       step.wrong++;
+      step.slips.add(wrong[0].hand);
       this.wrongs.push({ pitch: wrong[1].heard, bar: this.barOf(step.start), wanted: wrong[0].pitch });
       return this.say({ type: 'wrong', pitch: wrong[1].heard, wanted: [wrong[0]] });
     }
@@ -355,17 +358,25 @@ export class Session {
   quietStretch(hand) {
     const seen = this.steps.flatMap((s) => s.notes).filter((n) => n.hand === hand && this.state.has(n)).map((n) => {
       const st = this.state.get(n);
-      return { bar: this.barOf(n.start), heard: st.status === 'hit' && !st.unchecked, gone: st.status === 'missed' || this.silent.has(n) };
+      return { at: n.start, bar: this.barOf(n.start), heard: st.status === 'hit' && !st.unchecked, gone: st.status === 'missed' || this.silent.has(n) };
     });
     let best = { sum: 0 }, sum = 0, from = 0;
     seen.forEach((n, i) => {
       sum += n.heard ? -4 : n.gone ? 1 : 0.35;
       if (sum <= 0) { sum = 0; from = i + 1; } else if (sum > best.sum) best = { sum, from, to: i };
     });
-    if (!best.sum || !seen.slice(best.from, best.to + 1).some((n) => n.gone)) return null;
+    if (!best.sum) return null;
+    // Waiting for the player, the song may move on before a slow player's key: one lost step there proves nothing.
+    let last = null, row = 0, most = 0;
+    for (const n of seen.slice(best.from, best.to + 1)) {
+      if (n.heard) row = 0; else if (n.gone && n.at !== last) { row++; last = n.at; }
+      most = Math.max(most, row);
+    }
+    const waits = this.mode === 'wait';
+    if (most < (waits ? 2 : 1)) return null;
     const rest = seen.filter((_, i) => i < best.from || i > best.to), usual = (rest.filter((n) => n.heard).length + 1) / (rest.length + 2);
     const doubt = best.sum * -Math.log(Math.max(0.05, 1 - usual)), a = seen[best.from].bar, b = seen[best.to].bar;
-    return doubt >= 9.5 || (doubt >= 5.5 && b - a >= 3) ? { hand, from: a, to: b + 1 } : null;
+    return doubt >= 9.5 || (doubt >= (waits ? 7.5 : 5.5) && b - a >= 3) ? { hand, from: a, to: b + 1 } : null;
   }
 
   say(event) { this.emit(event); return event; }
@@ -395,7 +406,6 @@ export class Session {
     for (const w of this.wrongs) add(w.bar, 'wrong');
     let right = 0, early = 0, late = 0, short = 0, held = 0, missed = 0, unchecked = 0, judged = 0;
     for (const s of this.steps) {
-      const slipped = this.mode === 'wait' && s.wrong > 0;
       for (const n of s.notes) {
         const st = this.state.get(n);
         if (!st) continue;
@@ -408,7 +418,7 @@ export class Session {
         if (st.timing === 'late') { late++; add(this.barOf(n.start), 'timing'); }
         if (st.held) held++;
         if (st.short) { short++; add(this.barOf(n.start), 'timing'); }
-        if (!slipped) { right++; hand.right++; }
+        if (this.mode !== 'wait' || !s.slips.has(n.hand)) { right++; hand.right++; }
       }
     }
     const quietHands = this.byMic && this.hands === 'B' ? ['L', 'R'].filter((h) => this.isAbsent(h)) : [];

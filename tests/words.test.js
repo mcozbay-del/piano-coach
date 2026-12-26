@@ -53,11 +53,20 @@ test('texts put together on the comparison and picture screens are Turkish', () 
 test('the fixed texts of the pages are Turkish', () => {
   // Every piece of text between two tags in the page and in the screens the code draws.
   // Names stay as they are, and so does the credit line, which has to be exactly this.
-  const asIs = ['Piano Coach', 'English', 'Türkçe', 'Do Re Mi', 'PDF', 'MIDI', 'MusicXML', 'MIDIWeb Browser', 'Uses homr (', '), licensed under AGPL-3.0. Its trained networks are licensed under', 'CC BY-SA 4.0', ', stored here with 16-bit weights.'];
-  const files = ['index.html', 'photo/index.html', 'js/app.js', 'js/review.js', 'photo/page.js'], missing = [];
+  const asIs = ['Piano Coach', 'English', 'Türkçe', 'Do Re Mi', 'PDF', 'MIDI', 'MusicXML', 'MIDIWeb Browser', 'Transkun', 'Basic Pitch', 'Uses homr (', '), licensed under AGPL-3.0. Its trained networks are licensed under', 'CC BY-SA 4.0', ', stored here with 16-bit weights.'];
+  const files = ['index.html', 'photo/index.html', 'record/index.html', 'js/app.js', 'js/review.js', 'photo/page.js', 'record/page.js'], missing = [];
   for (const file of files) {
     const source = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*data-as-is[^>]*>[^<]*/g, '');
     for (const [, text] of source.matchAll(/>([^<>`${}=;]*\p{L}{2}[^<>`${}=;]*)</gu)) { const t = text.replace(/\\'/g, '\'').replace(/&amp;/g, '&').trim(); if (/ |^\p{Lu}/u.test(t) && !asIs.includes(t) && !/[()?&[]{2}| \? '| - /.test(t) && turkish(t) == null) missing.push(`${file}: ${t}`); }
   }
   assert.deepEqual(missing, []);
+});
+
+test('what the recording page says is Turkish', () => {
+  // Its texts are plain strings handed to show(), so they are read from there, each with a number in place of what changes.
+  const source = fs.readFileSync(new URL('../record/page.js', import.meta.url), 'utf8');
+  const texts = [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|`([^`]*)`/g)].map((m) => (m[1] ?? m[2]).replace(/\\'/g, '\'').replace(/\$\{[^}]*\}/g, '7')).filter((t) => /^[“\p{Lu}][^<>]*\p{Ll}/u.test(t) && (/ /.test(t) || /^\p{Lu}\p{Ll}+$/u.test(t)) && !/^Content/.test(t));
+  assert.ok(texts.length > 40, `${texts.length}`);
+  for (const text of texts) clean(text);
+  assert.deepEqual(texts.filter((t) => turkish(t) == null), []);
 });

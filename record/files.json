@@ -1,0 +1,11 @@
+{
+ "../photo/ort/ort-wasm-simd-threaded.mjs": 24738,
+ "../photo/ort/ort-wasm-simd-threaded.wasm": 14848852,
+ "../photo/ort/ort.wasm.min.mjs": 53725,
+ "models/piano.onnx": 27460854,
+ "models/score.onnx": 265082,
+ "models/heads.onnx": 1712087,
+ "models/any.onnx": 230444,
+ "models/filters.f32": 1876884,
+ "models/windows.f32": 98304
+}
