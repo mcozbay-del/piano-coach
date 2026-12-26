@@ -177,8 +177,8 @@ $('#home').addEventListener('click', (e) => {
 });
 $('#source').onclick = () => soundCheck();
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; namesChosen = true; keep(); });
-const setCare = (v) => { settings.care = v; input.setCare(CARE[v]); $('#care').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); keep(); };
-segment($('#care'), settings.care, setCare);
+const setCare = (v, byTest = false) => { settings.care = v; settings.lowered = byTest && v === 'low'; input.setCare(CARE[v]); $('#care').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); keep(); };
+segment($('#care'), settings.care, (v) => setCare(v));
 $('#tune').onclick = () => tune(() => { closeSheet(); drawHome(); });
 segment($('#click'), settings.click, (v) => { settings.click = v; keep(); });
 segment($('#language'), settings.language, (v) => {
@@ -567,7 +567,15 @@ function testKeys(kind, then) {
 
 // ---------- setting the microphone ----------
 
-function offerTune() { if (input.source === 'mic' && session.mode === 'wait') $('#not-heard').hidden = false; }
+const offer = (text, stays = false) => { const button = $('#not-heard'); button.textContent = text; button.hidden = false; button.dataset.stays = stays ? 'yes' : ''; };
+function offerTune() { if (input.source === 'mic' && session.mode === 'wait') offer('Not heard? Set the microphone'); }
+// A noisy test turned the microphone down. The room may be quiet by now, so say it once a visit.
+let reminded = false;
+function remindLow() {
+  if (reminded || !settings.lowered || input.source !== 'mic' || session.mode === 'listen') return;
+  reminded = true;
+  offer('The microphone is set to Less. Measure again', true);
+}
 $('#not-heard').onclick = () => { if (!running) return; stop(); remember(); tune(paused); };
 
 // First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
@@ -575,7 +583,9 @@ async function tune(then) {
   if (input.source !== 'mic') {
     try { await sound.unlock(); await input.startMic(); chose = true; } catch (error) { soundCheck(then, explain('mic', error)); return; }
   }
-  let falseNotes = 0, misses = 0, first = 0, tried = 0, test = null;
+  let falseNotes = 0, misses = 0, first = 0, tried = 0, test = null, room = 0;
+  const levels = [], lowered = settings.lowered;
+  if (lowered) setCare('normal'); // that was for the noise of last time
   input.peak = 0;
   const panel = openSheet(`<h2>Set the microphone</h2>
     <p id="ask" class="ask" role="status">Be quiet for a moment. I listen to the room.</p>
@@ -583,12 +593,12 @@ async function tune(then) {
     <div class="meter" aria-hidden="true"><i></i></div><p class="note" id="levels"></p>
     <p class="note" id="hint"></p>
     <div class="actions"><button class="main" data-do="missed" hidden>I pressed it, nothing happened</button><button class="quiet" data-do="close">Cancel</button></div>`,
-  () => { off(); clearInterval(timer); clearTimeout(wait); });
+  () => { off(); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); });
   const ask = $('#ask', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel);
   const next = () => {
     const i = test.index;
     tried = 0;
-    if (i >= TEST_KEYS.length) { tuned(then, { falseNotes, misses, first }); return; }
+    if (i >= TEST_KEYS.length) { tuned(then, { falseNotes, first, room }); return; }
     ask.textContent = i % 2 ? `Play ${name(TEST_KEYS[i])}` : `Play ${name(TEST_KEYS[i])}, softly`;
     hint.textContent = 'The key is in the middle of the piano.';
   };
@@ -611,10 +621,11 @@ async function tune(then) {
     } else if (said?.type === 'wrong') hint.textContent = (said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.';
     else if (said?.type === 'unsure') miss('I heard something but could not tell which key.');
   });
-  const timer = setInterval(() => drawLevels(panel), 60);
+  const timer = setInterval(() => { if (!test) levels.push(input.level); drawLevels(panel, room); }, 60);
   const wait = setTimeout(() => {
     test = new Session(TEST_SONG, { mode: 'wait', byMic: true });
-    if (falseNotes > 1) setCare(advise(settings.care, { falseNotes, misses: 0 }));
+    room = levels.sort((a, b) => a - b)[levels.length >> 1] || 0; // the usual level, talking included
+    if (falseNotes > 1) setCare(advise(settings.care, { falseNotes, misses: 0 }), true);
     missed.hidden = false;
     next();
   }, 3500);
@@ -628,13 +639,14 @@ async function tune(then) {
   };
 }
 
-function drawLevels(panel) {
+// room: its usual level, where that was measured. Without it only the quietest moment is known.
+function drawLevels(panel, room) {
   const bar = $('.meter i', panel), levels = $('#levels', panel);
   if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(Math.max(input.level, 1e-6)) / 4.3)).toFixed(3)})`;
-  if (levels && input.peak) levels.textContent = `Loudest sound: ${Math.round(input.peak * 100000)}. Room: ${Math.round(input.noise * 100000)}.`;
+  if (levels && input.peak) levels.textContent = `Loudest sound: ${Math.round(input.peak * 100000)}. ${room ? `Room: ${Math.round(room * 100000)}.` : `Quietest moment: ${Math.round(input.noise * 100000)}.`}`;
 }
 
-function tuned(then, { falseNotes, misses, first }) {
+function tuned(then, { falseNotes, first, room }) {
   const all = TEST_KEYS.length, good = first >= all - 1;
   const panel = openSheet(`<h2>${good ? 'I can hear you well' : 'I still miss some notes'}</h2>
     <p>${`Heard at the first press: ${first} of ${all}.`}</p>
@@ -644,8 +656,8 @@ function tuned(then, { falseNotes, misses, first }) {
     <div class="meter" aria-hidden="true"><i></i></div><p class="note" id="levels"></p>
     <p class="note">More also hears soft notes, but takes talking for notes more easily.</p>
     <div class="actions"><button class="main" data-do="done">Done</button><button data-do="again">Test again</button><button class="quiet" data-do="report">Save a sound report</button></div>`, () => clearInterval(timer));
-  const timer = setInterval(() => drawLevels(panel), 60);
-  segment($('#care-here', panel), settings.care, setCare);
+  const timer = setInterval(() => drawLevels(panel, room), 60);
+  segment($('#care-here', panel), settings.care, (v) => setCare(v));
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'done') then();
@@ -842,6 +854,7 @@ async function start() {
   await sound.unlock();
   if (plan.mode === 'listen') await sound.loading;
   resume();
+  remindLow();
   if (plan.mode === 'wait') askForStep();
   else say(plan.mode === 'listen' ? 'Listen and watch' : 'Get ready', '');
 }
@@ -951,7 +964,7 @@ function onSession(e) {
       break;
     }
     case 'right':
-      $('#not-heard').hidden = true;
+      if (!$('#not-heard').dataset.stays) $('#not-heard').hidden = true;
       flash(e.notes, 'good');
       if (session.mode === 'time') say('Right', '', 'good');
       else if (e.notes.length > 1) say(`Right, ${list(e.notes)}`, '', 'good', 700);

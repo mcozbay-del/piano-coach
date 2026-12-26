@@ -24,5 +24,5 @@ test('every sentence about the microphone is Turkish', () => {
   const source = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'), part = source.slice(source.indexOf('// ---------- setting the microphone'), source.indexOf('// The share sheet on a phone'));
   const texts = [...part.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1].replace(/<[^>]*>/g, '')).filter((t) => /^\p{Lu}[^<>]* [^<>]*$/u.test(t));
   assert.ok(texts.length > 10);
-  for (const text of [...texts, 'Play Do, softly', 'Heard at the first press: 4 of 5.', 'I heard Re.', 'I did not hear it. I listen more closely now. Play it again.', 'Loudest sound: 310. Room: 12.', 'Not heard? Set the microphone']) assert.notEqual(turkish(text) ?? text, text, text);
+  for (const text of [...texts, 'Play Do, softly', 'Heard at the first press: 4 of 5.', 'I heard Re.', 'I did not hear it. I listen more closely now. Play it again.', 'Loudest sound: 310. Room: 12.', 'Loudest sound: 310. Quietest moment: 4.', 'The microphone is set to Less. Measure again', 'Not heard? Set the microphone']) assert.notEqual(turkish(text) ?? text, text, text);
 });
