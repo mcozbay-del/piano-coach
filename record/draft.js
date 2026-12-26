@@ -50,8 +50,8 @@ export function moveBorder(notes, from, by) {
 
 // The same recording again, with the left hand up to another key.
 export function redraft(song, split) {
-  const { id, title, heard, at, mixed, added, took } = song;
-  return { ...draftSong(heard, at, { id, title, loose: !at, split }), heard, at, ...(mixed ? { mixed } : {}), added, took };
+  const { id, title, renamed, heard, at, mixed, added, took } = song;
+  return { ...draftSong(heard, at, { id, title, loose: !at, split }), heard, at, ...(mixed ? { mixed } : {}), ...(renamed ? { renamed } : {}), added, took };
 }
 
 // at: { beats: [seconds], perBar, first: which of them starts a bar }, or null when the beat is not known.

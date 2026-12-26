@@ -44,8 +44,8 @@ p { margin: 0; }
 .song.next .best { color: #0d6b38; }
 
 .find { display: flex; gap: 8px; margin-top: 12px; }
-.find input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 14px; min-height: 52px; appearance: none; -webkit-appearance: none; }
-.find input:focus { outline: 0; border-color: var(--right); }
+.find input, .name input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 8px 14px; min-height: 52px; appearance: none; -webkit-appearance: none; }
+.find input:focus, .name input:focus { outline: 0; border-color: var(--right); }
 .find input::placeholder { color: var(--dim); opacity: 1; }
 .find button { flex: none; background: var(--text); color: var(--ink); font-weight: 650; }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
@@ -68,6 +68,7 @@ p { margin: 0; }
 .fixes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 10px; }
 .fixes button { padding: 6px 2px; font-size: 15px; line-height: 1.15; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--dim); font-size: 15px; }
+.name { display: flex; margin: 12px 0; }
 .check input { margin: 0; min-height: 0; width: 22px; height: 22px; flex: none; accent-color: var(--right); }
 .facts.small { font-size: 15px; margin-top: 8px; }
 .actions.tight { margin-top: 10px; }

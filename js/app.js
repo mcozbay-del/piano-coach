@@ -99,7 +99,7 @@ function drawHome() {
 
   const last = store.get('resume', null), lastSong = last && (findSong(last.id) || catalogue.entry(last.id));
   $('#resume').innerHTML = lastSong && last.bar > 0
-    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b data-as-is>${escape(lastSong.title)}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
+    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b data-as-is>${escape(titleOf(lastSong))}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
 
   $('#own').innerHTML = library.songs.length ? `<h2>My songs</h2>${library.songs.map(row).join('')}` : '';
   $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map(row).join('')}`).join('');
@@ -112,11 +112,12 @@ $('#lost').onclick = (e) => {
   if (what === 'ok') { library.gone = 0; drawHome(); }
 };
 
-const titleOf = (s) => titleIn(s.title) || s.title;
+const translated = (s) => (s.renamed ? null : titleIn(s.title)); // a name the player typed stays as it is
+const titleOf = (s) => translated(s) || s.title;
 function row(s) {
   const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
   return `<button class="song" data-song="${s.id}">
-    <span class="text"><b data-as-is>${escape(titleOf(s))}</b><small>${titleIn(s.title) ? `<i data-as-is>${escape(s.title)}</i>. ` : ''}${about(s)}</small></span>
+    <span class="text"><b data-as-is>${escape(titleOf(s))}</b><small>${translated(s) ? `<i data-as-is>${escape(s.title)}</i>. ` : ''}${about(s)}</small></span>
     ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
 }
 function about(s) {
@@ -440,10 +441,10 @@ async function checkNotes(mine, then, doc = null, first = null) {
     bar: first,
     again: bytes && !picture && (async (times) => {
       const { readPdf } = await import('./score/load.js'), { toSong } = await import('./score/song.js');
-      const read = await readPdf(bytes.slice(), undefined, times), { id, title, added } = mine;
+      const read = await readPdf(bytes.slice(), undefined, times), { id, title, added, renamed } = mine;
       read.doc.destroy?.();
       for (const key of Object.keys(mine)) delete mine[key];
-      Object.assign(mine, toSong(read.score, { id, title }), { added, times });
+      Object.assign(mine, toSong(read.score, { id, title }), { added, times, renamed });
       await library.save(mine);
     }),
     onDone: () => { closeSheet(); drawHome(); if (corrected && !store.get('saved', 0)) offerBackup(then); else then(); },
@@ -458,6 +459,30 @@ function offerBackup(then) {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'save') saveSongs(then);
     if (what === 'later') { closeSheet(); then(); }
+  };
+}
+
+function askName(mine) {
+  const panel = openSheet(`<h2>Name of the song</h2><form class="name"><input type="text" maxlength="120" enterkeyhint="done" autocomplete="off" aria-label="Name of the song" value="${escape(mine.title)}"></form><p class="note" id="name-note" role="status"></p>
+    <div class="actions"><button data-do="no">Cancel</button><button class="main" data-do="save">Save</button></div>`), box = $('input', panel);
+  box.focus();
+  box.select();
+  const save = async () => {
+    const title = box.value.replace(/\s+/g, ' ').trim();
+    if (!title) { $('#name-note', panel).textContent = 'Type a name first.'; box.focus(); return; }
+    if (title !== mine.title) {
+      Object.assign(mine, { title, renamed: true });
+      if (!await library.save(mine)) { $('#name-note', panel).textContent = 'This browser would not store the name. Free some space on the phone and try again.'; return; }
+      index = null;
+      drawHome();
+    }
+    setup();
+  };
+  $('form', panel).onsubmit = (e) => { e.preventDefault(); save(); };
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'no') setup();
+    if (what === 'save') save();
   };
 }
 
@@ -751,7 +776,7 @@ function setup() {
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
-    ${song.own ? `<div class="actions">${['PDF', 'picture'].includes(song.kind || 'PDF') ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div>
+    ${song.own ? `<div class="actions">${['PDF', 'picture'].includes(song.kind || 'PDF') ? '<button data-do="check">Compare with the page</button>' : ''}<button data-do="rename">Rename</button><button class="quiet" data-do="remove">Remove song</button></div>
     ${song.kind === 'recording' ? recordingFields() : ''}${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
@@ -839,6 +864,7 @@ function setup() {
     if (b.dataset.do === 'beat') location.href = `record/#beat=${song.id}`;
     if (b.dataset.do === 'home') showHome();
     if (b.dataset.do === 'check') checkNotes(song, () => { prepare(); setup(); });
+    if (b.dataset.do === 'rename') askName(song);
     if (b.dataset.do === 'remove') askRemove(song);
     if (b.dataset.do === 'source') soundCheck(setup);
     if (b.dataset.do === 'start') start();
