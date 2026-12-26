@@ -1,0 +1,63 @@
+// No English may be left on the Turkish screens, also not inside texts that are put together from parts.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { TR, turkish } from '../js/words.js';
+import { endText, stepText } from '../js/report.js';
+import { noteName } from '../js/songs.js';
+
+const words = (text) => text.toLowerCase().match(/[\p{L}'’]{2,}/gu) || [];
+const turkishWords = new Set(Object.values(TR).flatMap(words)), englishWords = new Set(Object.keys(TR).flatMap(words).filter((w) => !turkishWords.has(w)));
+const left = (text) => words(turkish(text) ?? text).filter((w) => englishWords.has(w) && !['do', 're', 'mi', 'fa', 'la', 'si'].includes(w));
+const clean = (text) => assert.deepEqual(left(text), [], `“${text}” becomes “${turkish(text)}”`);
+
+test('the check itself notices half a translation', () => {
+  assert.ok(['hand', 'notes', 'right', 'checked', 'octave'].every((w) => englishWords.has(w)));
+  assert.deepEqual(left('Left hand: 3 pages were right'), ['pages', 'were', 'right'].filter((w) => englishWords.has(w)));
+});
+
+test('the end screen is Turkish for every kind of result', () => {
+  let tried = 0;
+  const ends = [null, 0.4, 0.7, 0.85, 0.95, 1], hand = (right, judged, all) => ({ right, judged, all });
+  for (const accuracy of ends) for (const onTime of [null, 0.5, 1]) for (const heldWell of [null, 0.5, 1]) for (const unchecked of [0, 1, 19]) for (const n of [0, 1, 7]) {
+    for (const hands of ['R', 'B']) for (const [quietHands, quietBars] of [[[], []], [['L'], []], [['R'], []], [[], [{ hand: 'L', from: 8, to: 16 }]], [[], [{ hand: 'R', from: 2, to: 3 }]]]) {
+      const judged = 28, result = {
+        mode: 'wait', accuracy, onTime, heldWell, unchecked, judged, right: Math.round(judged * (accuracy ?? 0)), checked: judged / (judged + unchecked), wrong: n, missed: n, early: n, late: n, short: n,
+        quietHands, quietBars, byHand: { R: hand(26, 28, 28 + unchecked), L: hand(0, 0, unchecked) }, hard: [],
+      };
+      const e = endText(result, { hands, byMic: true });
+      for (const text of [e.headline, e.why, ...e.facts, ...e.scores.flat(), ...(e.where ? [`Only the ${e.quiet}, ${e.where}`, `Repeat ${e.where}`] : [])]) if (text) clean(text);
+      if (unchecked === 19) assert.doesNotMatch([e.headline, ...e.scores.flat()].join(' '), /every note|all the right|100% right/i);
+      tried++;
+    }
+  }
+  assert.ok(tried > 1000);
+});
+
+test('what to play is Turkish, and left is never mistaken for the note Sol', () => {
+  const note = (pitch, hand, dur, finger) => ({ pitch, hand, dur, finger }), name = (p) => noteName(p, 'solfege');
+  const say = (notes, both = true) => { const { parts, more } = stepText({ notes }, both, name); for (const t of [...parts.map((p) => p.text), more]) clean(t); return parts.map((p) => turkish(p.text)).join(' | '); };
+  assert.equal(say([note(55, 'L', 2, 1), note(64, 'R', 2, 3)]), 'Sol el: Sol | Sağ el: Mi');
+  assert.equal(say([note(55, 'L', 0.5, 2)]), 'Sol çal');
+  for (const dur of [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5]) { say([note(48, 'L', dur, 1)]); say([note(48, 'L', dur), note(52, 'L', 1), note(67, 'R', 3)]); say([note(60, 'R', dur, 5)], false); }
+});
+
+test('texts put together on the comparison and picture screens are Turkish', () => {
+  for (const text of [
+    'Bar 15 of 39. I am not sure I read this one right. Line 4: 6 bars. 39 left to compare.', 'Bar 3 of 12. Line 1: 4 bars. 1 left to compare.', 'Left hand: ⅓ beat empty from beat 4⅔.', 'This bar lasts 3 beats, the bars around it 4 beats.',
+    'I play the right hand an octave higher than printed here, because of an 8va sign. If there is none on the page, tap Wrong octave.', 'I could read 4 staves. At least 1 more on this page is missing from the song.', 'I am not sure about 3 bars.', 'It took 41 seconds.', 'I am not sure about one bar.',
+    'Is there an 8va sign above the right hand here? I was not sure. With it the notes sound an octave higher.', 'Reading staff 3 of 12',
+  ]) clean(text);
+});
+
+test('the fixed texts of the pages are Turkish', () => {
+  // Every piece of text between two tags in the page and in the screens the code draws.
+  // Names stay as they are, and so does the credit line, which has to be exactly this.
+  const asIs = ['Piano Coach', 'English', 'Türkçe', 'Do Re Mi', 'PDF', 'MIDI', 'MusicXML', 'MIDIWeb Browser', 'Uses homr (', '), licensed under AGPL-3.0. Its trained networks are licensed under', 'CC BY-SA 4.0', ', stored here with 16-bit weights.'];
+  const files = ['index.html', 'photo/index.html', 'js/app.js', 'js/review.js', 'photo/page.js'], missing = [];
+  for (const file of files) {
+    const source = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*data-as-is[^>]*>[^<]*/g, '');
+    for (const [, text] of source.matchAll(/>([^<>`${}=;]*\p{L}{2}[^<>`${}=;]*)</gu)) { const t = text.replace(/\\'/g, '\'').replace(/&amp;/g, '&').trim(); if (/ |^\p{Lu}/u.test(t) && !asIs.includes(t) && !/[()?&[]{2}| \? '| - /.test(t) && turkish(t) == null) missing.push(`${file}: ${t}`); }
+  }
+  assert.deepEqual(missing, []);
+});

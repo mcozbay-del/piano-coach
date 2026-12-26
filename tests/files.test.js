@@ -175,7 +175,7 @@ test('an 8va sign the reader was not sure of leaves the notes as printed and is 
     notes: [{ pitch: 76, written: 'E', start: 0, dur: 1, bar: 0, hand: 'R', x: 200, y: 140 }, { pitch: 79, written: 'G', start: 1, dur: 1, bar: 0, hand: 'R', x: 300, y: 130 }],
   }, { staves: [{ system: 0, top: 100, bottom: 140, x0: 100, x1: 1100, gap: 10 }], symbols: [[195, 90, sure, 'octaveShift'], [200, 140, 0.95, 'note'], [300, 130, 0.95, 'note']], bars: {} }, 1200);
   const sure = make(0.92), unsure = make(0.6);
-  assert.deepEqual([sure.notes.map((n) => n.pitch), sure.bars[0].doubtful], [[76, 79], false]);
+  assert.deepEqual([sure.notes.map((n) => n.pitch), sure.bars[0].doubtful], [[76, 79], true], 'the end of the sign is easily missed, so the learner looks once');
   assert.deepEqual([unsure.notes.map((n) => n.pitch), unsure.bars[0].doubtful], [[64, 67], true]);
   assert.equal(sure.bars[0].staves[0].clef, 30);
   const song = ownSong(unsure, { id: 'x', title: 'x', kind: 'picture' });

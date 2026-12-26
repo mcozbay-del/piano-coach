@@ -2,7 +2,7 @@
 // every text that appears on the page is looked up here. {} stands for a part that changes and is
 // looked up by itself. A text of several sentences, or of parts with commas, is looked up piece by piece.
 
-const TR = {
+export const TR = {
   // home
   'Shows you which keys to play and checks every note as you play it.': 'Hangi tuşa basacağını gösterir ve çaldığın her notayı kontrol eder.',
   'It shows you the keys.': 'Tuşları gösterir.', 'You play them on your piano.': 'Sen piyanonda çalarsın.', 'It checks every note.': 'Her notayı kontrol eder.',
@@ -20,6 +20,9 @@ const TR = {
   'Wrong octave': 'Oktavı yanlış', 'This bar': 'Bu ölçü', 'To the end of this line': 'Satırın sonuna kadar', 'An octave lower': 'Bir oktav aşağı', 'An octave higher': 'Bir oktav yukarı', 'The same bar as I read it:': 'Aynı ölçü, benim okuduğum gibi:', 'It is empty on the page too': 'Sayfada da boş',
   'Is there an 8va sign above the right hand here?': 'Burada sağ elin üstünde 8va işareti var mı?', 'Is there an 8va sign above the left hand here?': 'Burada sol elin üstünde 8va işareti var mı?', 'Is there an 8vb sign below the right hand here?': 'Burada sağ elin altında 8vb işareti var mı?', 'Is there an 8vb sign below the left hand here?': 'Burada sol elin altında 8vb işareti var mı?',
   'I was not sure.': 'Emin olamadım.', 'With it the notes sound an octave higher.': 'Varsa notalar bir oktav tiz çalınır.', 'With it the notes sound an octave lower.': 'Varsa notalar bir oktav pes çalınır.', 'No, as printed': 'Hayır, basıldığı gibi', 'Yes, there is': 'Evet, var',
+  'Most of this page could not be read': 'Bu sayfanın çoğu okunamadı', 'Look for a sharper picture with more light, or a better scan, before you learn from this one.': 'Bundan çalışmadan önce daha net ve aydınlık bir fotoğraf ya da daha iyi bir tarama bul.',
+  'I play the right hand an octave higher than printed here, because of an 8va sign.': '8va işareti yüzünden burada sağ eli basılandan bir oktav tiz çalıyorum.', 'I play the left hand an octave higher than printed here, because of an 8va sign.': '8va işareti yüzünden burada sol eli basılandan bir oktav tiz çalıyorum.',
+  'I play the right hand an octave lower than printed here, because of an 8vb sign.': '8vb işareti yüzünden burada sağ eli basılandan bir oktav pes çalıyorum.', 'I play the left hand an octave lower than printed here, because of an 8vb sign.': '8vb işareti yüzünden burada sol eli basılandan bir oktav pes çalıyorum.', 'If there is none on the page, tap Wrong octave.': 'Sayfada böyle bir işaret yoksa “Oktavı yanlış”a dokun.',
   'Part of the page is missing': 'Sayfanın bir kısmı eksik', 'I could read {} staves.': '{} porte okuyabildim.', 'At least {} more on this page is missing from the song.': 'Sayfada en az {} porte daha var, şarkıda eksik.', 'At least {} more on this page are missing from the song.': 'Sayfada en az {} porte daha var, şarkıda eksik.', 'A sharper picture with more light may bring them back.': 'Daha net ve aydınlık bir resim bunları da okutabilir.',
   'Download cancelled': 'İndirmeyi iptal ettin', 'What has arrived is kept, so you can carry on from here.': 'İnen kısım duruyor, kaldığın yerden devam edebilirsin.',
   '1 song': '1 şarkı', '{} songs': '{} şarkı', 'Show more': 'Daha fazla göster', 'Not the one you mean?': 'Aradığın bu değil mi?', '“{}” is not in the library': '“{}” kütüphanede yok',
@@ -83,7 +86,7 @@ const TR = {
   'I can hear you, but only just.': 'Seni duyuyorum ama çok az.', 'Turn the piano up or move the phone closer.': 'Piyanonun sesini aç veya telefonu yaklaştır.', 'I can hear you, but the room is noisy.': 'Seni duyuyorum ama oda gürültülü.', 'Talking or music nearby can be taken for notes.': 'Yakındaki konuşma veya müzik nota sanılabilir.', 'Nothing yet.': 'Henüz bir şey yok.',
   'If the bar does not move when you play, turn the piano up, unplug headphones, or move the phone closer.': 'Çalarken çubuk oynamıyorsa piyanonun sesini aç, kulaklığı çıkar veya telefonu yaklaştır.', 'Check that the piano is on and the cable or Bluetooth is connected.': 'Piyanonun açık, kablonun veya Bluetooth’un bağlı olduğuna bak.',
   // song settings
-  'I need the internet for this song': 'Bu şarkı için internet gerekiyor', 'Open it once while you are connected.': 'İnternet varken bir kez aç.', 'After that it stays on this phone.': 'Sonra bu telefonda kalır.', How: 'Nasıl', Listen: 'Dinle', 'Wait for me': 'Beni bekle', 'Keep time': 'Tempolu', Level: 'Seviye', Full: 'Tam', Hand: 'El', Left: 'Sol', Right: 'Sağ', Both: 'İkisi', Speed: 'Hız', Bars: 'Ölçüler', From: 'İlk', To: 'Son',
+  'I need the internet for this song': 'Bu şarkı için internet gerekiyor', 'Open it once while you are connected.': 'İnternet varken bir kez aç.', 'After that it stays on this phone.': 'Sonra bu telefonda kalır.', How: 'Nasıl', Listen: 'Dinle', 'Wait for me': 'Beni bekle', 'Keep time': 'Tempolu', Level: 'Seviye', 'As written': 'Aslı', Hand: 'El', Left: 'Sol', Right: 'Sağ', Both: 'İkisi', Speed: 'Hız', Bars: 'Ölçüler', From: 'İlk', To: 'Son',
   'Both hands reach far here.': 'Burada iki el uzağa açılıyor.', 'Turn the phone sideways for bigger keys.': 'Daha büyük tuşlar için telefonu yan çevir.', 'Bar {}': 'Ölçü {}', 'Bar {} of {}': 'Ölçü {} / {}', 'Bar {}, not sure': 'Ölçü {}, emin değilim', 'Repeat these bars': 'Bu ölçüleri tekrarla', Once: 'Bir kez', 'Again and again': 'Durmadan', 'Remove song': 'Şarkıyı sil', 'Finger numbers are only suggestions.': 'Parmak numaraları yalnızca öneridir.',
   'First bar': 'İlk ölçü', 'A MIDI file doesn\'t always say where bars begin.': 'MIDI dosyası ölçülerin nerede başladığını her zaman söylemez.', 'Change this if the bar numbers and the strong click are off.': 'Ölçü numaraları ve kuvvetli vuruş kaymışsa bunu değiştir.', 'Other songs': 'Diğer şarkılar', Start: 'Başla',
   'I play it.': 'Ben çalarım.', 'Watch which keys light up.': 'Hangi tuşların yandığını izle.', 'The song stops until you play the right key.': 'Şarkı, sen doğru tuşa basana kadar bekler.', 'The microphone can\'t tell how long you hold it.': 'Mikrofon ne kadar basılı tuttuğunu anlayamaz.', 'The song keeps moving.': 'Şarkı durmadan ilerler.', 'I check your timing too.': 'Zamanlamana da bakarım.',
@@ -94,7 +97,7 @@ const TR = {
   'Notes from': 'Notaların kaynağı:', 'MuseScore, through the PDMX collection': 'PDMX koleksiyonu üzerinden MuseScore', 'the Mutopia Project': 'Mutopia Project', 'typed by {}.': 'yazan: {}.', 'Public domain.': 'Kamu malı.',
   // playing
   '‹ Songs': '‹ Şarkılar', 'Back to songs': 'Şarkılara dön', Skip: 'Atla', 'Skip this note': 'Bu notayı atla', Pause: 'Duraklat', 'No notes here': 'Burada nota yok', 'This hand rests in these bars.': 'Bu el bu ölçülerde susuyor.', 'Listen and watch': 'Dinle ve izle', 'Get ready': 'Hazırlan', Paused: 'Duraklatıldı', 'Carry on': 'Devam et', 'Start over': 'Baştan başla', 'Level and hands': 'Seviye ve eller',
-  'Play {}': '{} çal', 'finger {}': '{}. parmak', together: 'birlikte', 'left {}': 'sol {}', 'right {}': 'sağ {}', 'hold {}': '{} tut', '{} beats': '{} vuruş', '{}: {}': '{}: {}', '{} beat': '{} vuruş', 'a quarter beat': 'çeyrek vuruş', 'half a beat': 'yarım vuruş', 'bar {}': '{}. ölçü', 'bars {} to {}': '{}-{}. ölçüler',
+  'Play {}': '{} çal', 'finger {}': '{}. parmak', together: 'birlikte', 'Left hand: {}': 'Sol el: {}', 'Right hand: {}': 'Sağ el: {}', 'hold {}': '{} tut', '{} beats': '{} vuruş', '{} beat': '{} vuruş', 'a quarter beat': 'çeyrek vuruş', 'half a beat': 'yarım vuruş', 'bar {}': '{}. ölçü', 'bars {} to {}': '{}-{}. ölçüler',
   'Play the {} one octave to the right.': 'Bir oktav sağdaki {} notasını çal.', 'Play the {} one octave to the left.': 'Bir oktav soldaki {} notasını çal.', 'Play the {} further to the right.': 'Daha sağdaki {} notasını çal.', 'Play the {} further to the left.': 'Daha soldaki {} notasını çal.',
   '{} is the very next key to the right.': '{}, hemen sağdaki tuş.', '{} is the very next key to the left.': '{}, hemen soldaki tuş.', '{} is further to the right.': '{} daha sağda.', '{} is further to the left.': '{} daha solda.', '{} is one white key to the right.': '{}, bir beyaz tuş sağda.', '{} is one white key to the left.': '{}, bir beyaz tuş solda.', '{} is {} white keys to the right.': '{}, {} beyaz tuş sağda.', '{} is {} white keys to the left.': '{}, {} beyaz tuş solda.',
   'Right, {}': 'Doğru, {}', 'Right key, a bit early': 'Doğru tuş, biraz erken', 'Right key, a bit late': 'Doğru tuş, biraz geç', 'Hold {} longer': '{} notasını daha uzun tut', 'Keep the key down until its bar has passed': 'Çubuğu geçene kadar tuşu bırakma', 'Hold it, and add {}': 'Basılı tut ve {} ekle', 'Press them together': 'Birlikte bas',
@@ -104,18 +107,19 @@ const TR = {
   // the end
   'Your turn': 'Sıra sende', 'Now play {}.': 'Şimdi çal: {}.', 'The song waits for you at every key.': 'Şarkı her tuşta seni bekler.', 'Try it': 'Dene', 'Listen again': 'Yeniden dinle', '1 wrong key': '1 yanlış tuş', '{} wrong keys': '{} yanlış tuş', '1 note missed or skipped': '1 nota kaçtı veya atlandı', '{} notes missed or skipped': '{} nota kaçtı veya atlandı', '1 note early': '1 nota erken', '{} notes early': '{} nota erken', '1 note late': '1 nota geç', '{} notes late': '{} nota geç',
   '1 note let go too soon': '1 nota erken bırakıldı', '{} notes let go too soon': '{} nota erken bırakıldı', '1 note I could not check, left out of the score': '1 notayı kontrol edemedim, puana katmadım', '{} notes I could not check, left out of the score': '{} notayı kontrol edemedim, puana katmadım',
-  'You got to the end': 'Sona ulaştın', '{} of {} notes checked, all right': '{} / {} nota kontrol edildi, hepsi doğru', 'All the right keys.': 'Bütün tuşlar doğru.', 'Mostly the right keys.': 'Tuşların çoğu doğru.', 'Now on the beat': 'Şimdi tam vuruşta', 'Now hold them longer': 'Şimdi daha uzun tut', 'Every note right': 'Her nota doğru', 'Nearly there': 'Az kaldı', 'Good start': 'İyi başlangıç', 'Take it slowly': 'Yavaş yavaş',
+  'You got to the end': 'Sona ulaştın', 'All the right keys.': 'Bütün tuşlar doğru.', 'Mostly the right keys.': 'Tuşların çoğu doğru.', 'Now on the beat': 'Şimdi tam vuruşta', 'Now hold them longer': 'Şimdi daha uzun tut', 'Every note right': 'Her nota doğru', 'Nearly there': 'Az kaldı', 'Good start': 'İyi başlangıç', 'Take it slowly': 'Yavaş yavaş',
   'Again, slower': 'Yeniden, daha yavaş', 'Play it all again': 'Hepsini yeniden çal', 'Play it again': 'Yeniden çal', 'Repeat {}': 'Tekrarla: {}', 'I could check too few notes for a score.': 'Puan için çok az nota kontrol edebildim.', 'The microphone can\'t make out every note in chords or over a ringing bass.': 'Mikrofon akorlarda ve çınlayan basın üstünde her notayı ayırt edemez.', 'For a score, play one hand, or connect the piano with a USB cable.': 'Puan için tek elle çal ya da piyanoyu USB kablosuyla bağla.',
-  'I didn\'t hear the right hand': 'Sağ eli duymadım', 'I didn\'t hear the left hand': 'Sol eli duymadım', 'So there is no score for both hands together.': 'Bu yüzden iki el için birlikte puan yok.', 'If you did play it, turn the piano up a little and put the phone closer.': 'Çaldıysan piyanonun sesini biraz aç ve telefonu yaklaştır.',
-  'Only the right hand': 'Yalnız sağ el', 'Only the left hand': 'Yalnız sol el', 'Right hand: {} of {} notes right': 'Sağ el: {} / {} nota doğru', 'Left hand: {} of {} notes right': 'Sol el: {} / {} nota doğru', '{} not checked': '{} nota kontrol edilmedi',
-  'Heard, not checked': 'Duydum, kontrol edemedim', 'That was very soft': 'Çok hafif çaldın', 'Play a little louder, or turn the piano up': 'Biraz daha kuvvetli çal ya da piyanonun sesini aç', 'Play it again, a little louder.': 'Biraz daha kuvvetli, yeniden çal.',
-  '{} of {}': '{} / {}', 'notes heard right, the others not checked': 'nota doğru duyuldu, diğerleri kontrol edilmedi', 'right keys first time': 'ilk seferde doğru tuş', 'right keys': 'doğru tuş', 'on time': 'zamanında', 'hold length, not checked': 'tutma süresi, kontrol edilmedi', 'held long enough': 'yeterince uzun tutuldu',
+  'I didn\'t hear the right hand': 'Sağ eli duymadım', 'I didn\'t hear the left hand': 'Sol eli duymadım', 'I didn\'t hear the left hand in bars {} to {}': '{}-{}. ölçülerde sol eli duymadım', 'I didn\'t hear the right hand in bars {} to {}': '{}-{}. ölçülerde sağ eli duymadım', 'I didn\'t hear the left hand in bar {}': '{}. ölçüde sol eli duymadım', 'I didn\'t hear the right hand in bar {}': '{}. ölçüde sağ eli duymadım',
+  'A single note left out: the microphone usually can\'t hear that it is missing': 'Atlanan tek bir nota: mikrofon eksik olduğunu çoğu zaman duyamaz', 'So there is no score for both hands together.': 'Bu yüzden iki el için birlikte puan yok.', 'If you did play it, turn the piano up a little and put the phone closer.': 'Çaldıysan piyanonun sesini biraz aç ve telefonu yaklaştır.',
+  'Only the right hand': 'Yalnız sağ el', 'Only the left hand': 'Yalnız sol el', 'Right hand: {} of {} checked notes right': 'Sağ el: kontrol edilen {} notadan {} tanesi doğru', 'Left hand: {} of {} checked notes right': 'Sol el: kontrol edilen {} notadan {} tanesi doğru', 'Right hand: no note could be checked': 'Sağ el: hiçbir nota kontrol edilemedi', 'Left hand: no note could be checked': 'Sol el: hiçbir nota kontrol edilemedi', '{} not checked': '{} nota kontrol edilemedi', '{} notes not checked': '{} nota kontrol edilemedi', '1 note not checked': '1 nota kontrol edilemedi', 'checked notes right': 'kontrol edilen notalarda doğru', 'Well played': 'Güzel çaldın',
+  'That was very soft': 'Çok hafif çaldın', 'Play a little louder, or turn the piano up': 'Biraz daha kuvvetli çal ya da piyanonun sesini aç', 'Play it again, a little louder.': 'Biraz daha kuvvetli, yeniden çal.',
+  '{} of {}': '{} / {}', 'right keys first time': 'ilk seferde doğru tuş', 'right keys': 'doğru tuş', 'on time': 'zamanında', 'held long enough': 'yeterince uzun tutuldu',
   'Bars: green is clean, yellow has one slip or timing, red has more': 'Ölçüler: yeşil temiz, sarıda bir hata veya zamanlama sorunu var, kırmızıda daha fazla', 'Change settings': 'Ayarları değiştir', 'Now the whole song': 'Şimdi bütün şarkı', 'Now keep time, slowly': 'Şimdi tempolu, yavaşça', 'A little faster': 'Biraz daha hızlı', 'Now the left hand': 'Şimdi sol el', 'Now both hands': 'Şimdi iki el', 'Now as written': 'Şimdi yazıldığı gibi',
   'Falling notes above a piano keyboard': 'Piyano klavyesinin üstüne düşen notalar', 'Start one bar earlier': 'Bir ölçü önce başla', 'Start one bar later': 'Bir ölçü sonra başla', 'End one bar earlier': 'Bir ölçü önce bitir', 'End one bar later': 'Bir ölçü sonra bitir', 'Shorter first bar': 'Daha kısa ilk ölçü', 'Longer first bar': 'Daha uzun ilk ölçü',
 };
 // Songs that have a well-known Turkish name.
 const TITLES = {
-  'Silent Night': 'Sessiz Gece', 'O Holy Night (melody and bass)': 'Kutsal Gece (ezgi ve bas)', 'Happy Birthday': 'İyi ki Doğdun', 'Twinkle, Twinkle, Little Star': 'Daha Dün Annemizin', 'Moonlight Sonata': 'Ay Işığı Sonatı', 'Turkish March': 'Türk Marşı', 'Ode to Joy': 'Neşeye Övgü',
+  'First five keys': 'İlk beş tuş', 'Silent Night': 'Sessiz Gece', 'O Holy Night (melody and bass)': 'Kutsal Gece (ezgi ve bas)', 'Happy Birthday': 'İyi ki Doğdun', 'Twinkle, Twinkle, Little Star': 'Daha Dün Annemizin', 'Moonlight Sonata': 'Ay Işığı Sonatı', 'Turkish March': 'Türk Marşı', 'Ode to Joy': 'Neşeye Övgü',
   'The Blue Danube': 'Mavi Tuna', 'Swan Lake theme': 'Kuğu Gölü', 'Brahms\' Lullaby': 'Brahms’ın Ninnisi', 'In the Hall of the Mountain King': 'Dağ Kralının Salonunda', 'Morning Mood': 'Sabah', 'Jingle Bells': 'Zil Sesleri', 'O Holy Night': 'Kutsal Gece', 'Frère Jacques': 'Tembel Çocuk',
   'Spring (The Four Seasons)': 'İlkbahar (Dört Mevsim)', 'Bella Ciao': 'Çav Bella', 'Sakura': 'Kiraz Çiçekleri', 'O Christmas Tree': 'Çam Ağacı', 'Pathétique Sonata': 'Patetik Sonat', 'Pictures at an Exhibition, complete': 'Bir Sergiden Tablolar',
 };
@@ -129,7 +133,7 @@ export function titleIn(title) {
 }
 
 // Where Turkish puts the changing parts in another order.
-const ORDER = { 'Right hand: {} empty from beat {}.': [1, 0], 'Left hand: {} empty from beat {}.': [1, 0] };
+const ORDER = { 'Right hand: {} of {} checked notes right': [1, 0], 'Left hand: {} of {} checked notes right': [1, 0], 'Right hand: {} empty from beat {}.': [1, 0], 'Left hand: {} empty from beat {}.': [1, 0] };
 
 const exact = new Map(), patterns = [];
 for (const [en, tr] of Object.entries(TR)) {
@@ -159,19 +163,24 @@ function whole(text) {
   return null;
 }
 
-// The Turkish text, or null when nothing in it is known.
-export function turkish(text) {
+// Tries the text whole, then cut into sentences, then at its commas or colons, and keeps the way that leaves least in English.
+const CUTS = [[/(?<=[.?!]) (?=[\p{Lu}“(\d])/u, ' '], [/(?<=:) /, ' '], [/, /, ', ']];
+function best(text) {
   const done = whole(text) ?? (/[^.]\.$/.test(text) ? whole(text.slice(0, -1))?.concat('.') : null);
-  if (done) return done;
-  for (const [cut, join] of [[/(?<=[.?!:]) (?=[\p{Lu}“(\d])/u, ' '], [/, /, ', ']]) {
+  if (done) return { text: done, left: 0, known: true };
+  let found = { text, left: /\p{L}/u.test(text) ? 1 : 0, known: false };
+  for (const [cut, join] of CUTS) {
     const parts = text.split(cut);
     if (parts.length < 2) continue;
-    const mine = parts.map((p) => turkish(p));
-    if (mine.some((p) => p)) return mine.map((p, i) => p ?? parts[i]).join(join);
+    const mine = parts.map(best), left = mine.reduce((t, p) => t + p.left, 0), known = mine.some((p) => p.known);
+    if (known && (!found.known || left < found.left)) found = { text: mine.map((p) => p.text).join(join), left, known };
+    if (known && !left) break;
   }
-  return null;
+  return found;
 }
 
+// The Turkish text, or null when nothing in it is known.
+export function turkish(text) { const b = best(text); return b.known ? b.text : null; }
 let language = 'en', watcher = null;
 export const say = (text) => (language === 'tr' && turkish(text)) || text; // for text drawn on the canvas
 

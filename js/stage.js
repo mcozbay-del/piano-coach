@@ -167,9 +167,9 @@ export class Stage {
         const name = this.names === 'off' ? '' : noteName(n.pitch, this.names, this.spelling);
         if (st?.status === 'missed') g.fillText('✕', x + width / 2, bottom - 3);
         else {
-          this.fit(name, width - 2, size); g.fillText(name, x + width / 2, bottom - 3);
+          const used = this.label(name, x + width / 2, bottom - 3, width - 2, size, color, mine.filter((m) => m !== n && Math.abs(m.start - n.start) < 0.3).map((m) => m.pitch));
           g.font = `700 ${size}px ${FONT}`;
-          if (finger || (n.finger && !name)) g.fillText(n.finger, x + width / 2, bottom - (name ? size + 5 : 3));
+          if (finger || (n.finger && !name)) g.fillText(n.finger, x + width / 2, bottom - (name ? used + 5 : 3));
         }
       }
       g.restore();
@@ -179,6 +179,23 @@ export class Stage {
   fit(text, width, size) {
     const actual = this.g.measureText(text).width;
     if (actual > width) this.g.font = `700 ${Math.max(8, (size * width) / actual)}px ${FONT}`;
+  }
+
+  // A name that would be too small inside its narrow bar or key gets a label of its own, as wide as its neighbours allow.
+  label(text, x, base, room, size, color, beside) {
+    const { g } = this, big = 15;
+    g.font = `700 ${size}px ${FONT}`;
+    if (!text || size * Math.min(1, room / g.measureText(text).width) >= 12) { this.fit(text, room, size); g.fillText(text, x, base); return size; }
+    const near = beside.map((p) => this.keys.get(p)).filter(Boolean).map((k) => Math.abs(k.x + k.w / 2 - x)).filter((d) => d > 1);
+    g.font = `700 ${big}px ${FONT}`;
+    const full = g.measureText(text).width + 6, wide = Math.max(room, Math.min(full, ...near.map((d) => d - 1))), high = (big * wide) / full;
+    const at = Math.max(wide / 2, Math.min(this.w - wide / 2, x));
+    g.fillStyle = color;
+    g.beginPath(); g.roundRect(at - wide / 2, base - big - 1, wide, big + 3, 4); g.fill();
+    g.fillStyle = COLORS.ink;
+    g.font = `700 ${Math.max(8, Math.min(big, high))}px ${FONT}`;
+    g.fillText(text, at, base);
+    return big;
   }
 
   drawKeys(now) {
@@ -197,6 +214,7 @@ export class Stage {
       }
     }
     const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    const wide = []; // names of the keys to press, drawn over their neighbours
     const paint = (p, k) => {
       const height = k.black ? keyHeight * 0.62 : keyHeight;
       const n = lit.get(p);
@@ -215,12 +233,13 @@ export class Stage {
       const cx = k.x + k.w / 2, base = top + height - 8;
       const size = Math.min(22, Math.max(10, k.w * 0.56));
       g.textAlign = 'center'; g.textBaseline = 'bottom';
-      const mark = look === 'good' ? '✓' : look === 'bad' ? '✕' : look === 'unsure' ? '?' : '';
+      const mark = look === 'good' ? '✓' : look === 'bad' ? '✕' : look === 'unsure' ? '•' : '';
       g.fillStyle = COLORS.ink;
       if (mark || n) {
         g.font = `800 ${size}px ${FONT}`;
         const name = this.names === 'off' ? '' : noteName(p, this.names, this.spelling);
-        this.fit(name, k.w - 3, size); g.fillText(name, cx, base);
+        if (n && !look) wide.push([name, cx, base, k.w - 3, size, fill, [...lit.keys()].filter((q) => q !== p)]);
+        else { this.fit(name, k.w - 3, size); g.fillText(name, cx, base); }
         const second = mark || n?.finger;
         if (second) { g.font = `800 ${size * 1.15}px ${FONT}`; g.fillText(second, cx, base - size - 5); }
       } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || k.w >= 24)) {
@@ -232,6 +251,8 @@ export class Stage {
     };
     for (const [p, k] of this.keys) if (!k.black) paint(p, k);
     for (const [p, k] of this.keys) if (k.black) paint(p, k);
+    g.fillStyle = COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    for (const l of wide) this.label(...l);
     g.fillStyle = COLORS.text; g.globalAlpha = 0.5; g.fillRect(0, top - 1.5, this.w, 1.5); g.globalAlpha = 1;
   }
 }

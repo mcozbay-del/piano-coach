@@ -349,6 +349,25 @@ export class Session {
     return notes.length >= 4 && heard < notes.length * 0.13 && gone >= notes.length * 0.1;
   }
 
+  // The bars where this hand went unheard although it was heard elsewhere, or null. A few notes in a row can slip
+  // past the microphone, so a stretch counts when it covers four bars or is very long next to how well the
+  // hand is heard otherwise. The numbers were set on clean and half-played songs with two sampled pianos.
+  quietStretch(hand) {
+    const seen = this.steps.flatMap((s) => s.notes).filter((n) => n.hand === hand && this.state.has(n)).map((n) => {
+      const st = this.state.get(n);
+      return { bar: this.barOf(n.start), heard: st.status === 'hit' && !st.unchecked, gone: st.status === 'missed' || this.silent.has(n) };
+    });
+    let best = { sum: 0 }, sum = 0, from = 0;
+    seen.forEach((n, i) => {
+      sum += n.heard ? -4 : n.gone ? 1 : 0.35;
+      if (sum <= 0) { sum = 0; from = i + 1; } else if (sum > best.sum) best = { sum, from, to: i };
+    });
+    if (!best.sum || !seen.slice(best.from, best.to + 1).some((n) => n.gone)) return null;
+    const rest = seen.filter((_, i) => i < best.from || i > best.to), usual = (rest.filter((n) => n.heard).length + 1) / (rest.length + 2);
+    const doubt = best.sum * -Math.log(Math.max(0.05, 1 - usual)), a = seen[best.from].bar, b = seen[best.to].bar;
+    return doubt >= 9.5 || (doubt >= 5.5 && b - a >= 3) ? { hand, from: a, to: b + 1 } : null;
+  }
+
   say(event) { this.emit(event); return event; }
 
   finish() {
@@ -393,17 +412,19 @@ export class Session {
       }
     }
     const quietHands = this.byMic && this.hands === 'B' ? ['L', 'R'].filter((h) => this.isAbsent(h)) : [];
+    const quietBars = this.byMic && this.hands === 'B' && !quietHands.length ? ['L', 'R'].map((h) => this.quietStretch(h)).filter(Boolean) : [];
+    const unheard = quietHands.length || quietBars.length;
     // In time, a wrong key costs as much as a missed note.
     const outOf = this.mode === 'time' ? judged + this.wrongs.length : judged;
     const enough = judged > 0 && judged >= unchecked; // too few checked notes make a meaningless score
     const weigh = (b) => b.wrong * 2 + b.missed * 2 + b.timing;
     const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
     return {
-      mode: this.mode, quietHands, byHand, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
+      mode: this.mode, quietHands, quietBars, byHand, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
       checked: judged + unchecked ? judged / (judged + unchecked) : 0,
-      accuracy: outOf && enough && !quietHands.length ? right / outOf : null, hard,
+      accuracy: outOf && enough && !unheard ? right / outOf : null, hard,
       // Three separate answers. null means it was not checked.
-      onTime: this.mode === 'time' && right && enough && !quietHands.length ? 1 - (early + late) / right : null,
+      onTime: this.mode === 'time' && right && enough && !unheard ? 1 - (early + late) / right : null,
       heldWell: held ? 1 - short / held : null,
     };
   }

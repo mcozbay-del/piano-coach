@@ -108,7 +108,7 @@ export function placeBars(score, found, width) {
     mine.forEach((bar, k) => {
       const seen = Math.min(1, ...bar.notes.filter((n) => n.x != null).map((n) => sure.get(`${n.x},${n.y}`) ?? 1)), rank = seen - (bar.doubtful ? 1 : 0) - (bar.lost ? 1 : 0);
       if (rank < least) { least = rank; worst = bars.indexOf(bar); }
-      if (seen < SURE || bar.notes.some((n) => n.maybe)) bar.doubtful = true;
+      if (seen < SURE || bar.notes.some((n) => n.maybe || n.ottava)) bar.doubtful = true; // the end of an 8va is easily missed
       Object.assign(bar, { page: 0, x0: edges[k] * unit, x1: edges[k + 1] * unit, y0: box.y0 * unit, y1: box.y1 * unit });
     });
   });
@@ -136,5 +136,7 @@ export function placeBars(score, found, width) {
   for (const b of bars) delete b.notes;
   // Staves that are on the page but not in the notes.
   const empty = boxes.filter((b, l) => !sounds.some(([, i]) => i === l)).reduce((t, b) => t + b.staves.length, 0), lost = (found.unread || 0) + empty;
-  return { ...score, bars, worst, staves: found.staves.length - empty, lost };
+  // Piano music comes in pairs of staves. Where the pairs themselves fell apart, most of the notes are gone too.
+  const broken = boxes.filter((b) => b.staves.length !== 2).length, most = lost > 0 && (broken * 2 >= boxes.length || lost >= found.staves.length - empty);
+  return { ...score, bars, worst, staves: found.staves.length - empty, lost, most };
 }

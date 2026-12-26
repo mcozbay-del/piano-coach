@@ -92,8 +92,8 @@ async function read(picture, careful = false) {
     if (!await library.save(song, picture.bytes)) { show('This browser would not store the song', 'Free some space on the phone and try again.', [back]); return; }
     await library.drop();
     const took = song.readIn, unsure = song.sheet.filter((b) => b.doubtful).length;
-    const { staves, lost } = score, part = lost ? [`I could read ${staves} staves. At least ${lost} more on this page ${lost === 1 ? 'is' : 'are'} missing from the song.`, 'A sharper picture with more light may bring them back.'] : [];
-    show(lost ? 'Part of the page is missing' : 'Finished', [...part, `${song.bars} bars, ${song.notes.length} notes`, `It took ${took} seconds.`, unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}.` : '', 'A wrong note can still slip through, so compare every bar with the picture once.'].filter(Boolean), [['Compare with the page', () => { location.href = `../#read=${song.id}`; }]]);
+    const { staves, lost, most } = score, part = most ? ['Look for a sharper picture with more light, or a better scan, before you learn from this one.'] : lost ? [`I could read ${staves} staves. At least ${lost} more on this page ${lost === 1 ? 'is' : 'are'} missing from the song.`, 'A sharper picture with more light may bring them back.'] : [];
+    show(most ? 'Most of this page could not be read' : lost ? 'Part of the page is missing' : 'Finished', [...part, `${song.bars} bars, ${song.notes.length} notes`, `It took ${took} seconds.`, unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}.` : '', 'A wrong note can still slip through, so compare every bar with the picture once.'].filter(Boolean), [['Compare with the page', () => { location.href = `../#read=${song.id}`; }]]);
   } catch (e) {
     console.error(e, log);
     show('Something went wrong while reading', ['Send this line to the developer:', `<code data-as-is>${escape(`${stage || 'start'}: ${String(e?.message || e).trim().split('\n').at(-1).slice(0, 300)}`)}</code>`], [['Try again', () => begin(true)], back]);

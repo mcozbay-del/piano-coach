@@ -10,7 +10,7 @@ const LENGTHS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 const USUAL = [2, 3, 4]; // time signatures offered first
 const HANDS = { R: 'right hand', L: 'left hand' };
 export const beats = (v) => {
-  const known = { 0.125: '⅛', 0.25: '¼', 0.333: '⅓', 0.5: '½', 0.667: '⅔', 0.75: '¾' }, whole = Math.floor(v + 0.001), part = known[Math.round((v - whole) * 1000) / 1000];
+  const known = { 0.125: '⅛', 0.25: '¼', 0.333: '⅓', 0.5: '½', 0.667: '⅔', 0.75: '¾' }, whole = Math.floor(v + 0.001), near = Object.keys(known).find((k) => Math.abs(v - whole - k) < 0.012), part = known[near];
   const text = part ? `${whole || ''}${part}` : String(Math.round(v * 100) / 100);
   return `${text} ${v > 1 ? 'beats' : 'beat'}`;
 };
@@ -73,7 +73,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       if (!hands.includes(octave.hand)) octave.hand = hands[0];
       const pick = (key, list) => `<div class="seg">${list.map(([v, label]) => `<button data-do="which" data-key="${key}" data-value="${v}" aria-pressed="${String(octave[key]) === String(v)}">${label}</button>`).join('')}</div>`;
       area.innerHTML = `<div class="label">Wrong octave</div>${hands.length > 1 ? pick('hand', [['R', 'Right hand'], ['L', 'Left hand']]) : ''}${pick('line', [[false, 'This bar'], [true, 'To the end of this line']])}
-        <div class="actions tight"><button data-do="stop">Finished</button><button data-do="octavedown">An octave lower</button><button data-do="octaveup">An octave higher</button></div>`;
+        <div class="actions tight"><button data-do="stop">Finished</button><button data-do="octavedown">Lower</button><button data-do="octaveup">Higher</button></div>`;
       return;
     }
     if (!chosen) {
@@ -88,6 +88,8 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       // The last bar gives back what the upbeat took.
       const closing = bar === song.bars - 1 && Math.abs(mine + barLength(song, 0) - usual) < 0.01, off = !closing && Math.abs(usual - mine) > 0.01;
       if (off) facts.unshift(`This bar lasts ${beats(mine)}, the bars around it ${beats(usual)}.`);
+      const raised = ['R', 'L'].find((h) => notes.some((n) => n.hand === h && n.ottava)), by = raised && notes.find((n) => n.hand === raised && n.ottava).ottava;
+      if (raised) facts.unshift(`I play the ${HANDS[raised]} an octave ${by > 0 ? 'higher' : 'lower'} than printed here, because of an 8v${by > 0 ? 'a' : 'b'} sign. If there is none on the page, tap Wrong octave.`);
       area.innerHTML = `<p class="note">${notes.length ? 'If a note is wrong, tap it to correct it.' : 'I found no notes in this bar.'}</p>
         ${facts.length ? `<ul class="facts small">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
         <div class="actions tight"><button data-do="add">Add a note</button>${notes.length ? '<button data-do="octave">Wrong octave</button>' : ''}${off && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}${again ? '<button data-do="time">Time signature</button>' : ''}${picture ? `<button data-do="insert">A bar is missing after this</button>${notes.length ? '' : '<button data-do="drop">Remove this bar</button>'}` : ''}</div>`;
@@ -98,6 +100,8 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       ${chosen.grace ? '' : '<button data-do="shorter">Shorter</button><button data-do="longer">Longer</button>'}<button data-do="hand">Other hand</button><button data-do="remove">Remove</button></div>
       <label class="check"><input type="checkbox" data-do="together"${together ? ' checked' : ''}> Earlier and Later also move the notes after it</label>`;
   }
+
+  const showTool = () => { const el = $('#rv-note'); el.style.scrollMarginBottom = '90px'; el.scrollIntoView({ block: 'end' }); }; // clear of the bar at the bottom
 
   async function draw() {
     const mine = ++drawing, box = song.sheet[bar], notes = inBar().filter((n) => n.page === box.page);
@@ -132,6 +136,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
       tag.note = n;
       return tag;
     }));
+    if (octave) showTool();
   }
 
   function changed() {
@@ -168,7 +173,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     if (what === 'done') onDone();
     if (what === 'add') { if (view.hidden) add(null); else { adding = true; describe(); view.scrollIntoView({ block: 'nearest' }); } }
     if (what === 'stop') { adding = false; time = null; octave = null; describe(); }
-    if (what === 'octave') { octave = { hand: 'R', line: false }; describe(); }
+    if (what === 'octave') { octave = { hand: 'R', line: false }; describe(); showTool(); }
     if (what === 'which') { const { key, value } = e.target.closest('[data-key]').dataset; octave[key] = key === 'line' ? value === 'true' : value; describe(); }
     if ((what === 'octaveup' || what === 'octavedown') && moveOctave(song, bar, octave.hand, what === 'octaveup' ? 1 : -1, octave.line)) { play(inBar(), barStart(song, bar)); changed(); }
     if (what === 'eighth' || what === 'noeighth') { settleOttava(song, inBar().find((n) => n.maybe).maybe.id, what === 'eighth'); changed(); }

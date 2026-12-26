@@ -232,3 +232,21 @@ test('a song can change its speed on the way', () => {
   s.speed = 0.5; run(s, 1);
   assert.ok(Math.abs(s.pos - 9) < 0.1, `${s.pos}`);
 });
+
+test('a hand left out for some bars is named with its bars and gives no score', () => {
+  const song = { bpm: 60, beatsPerBar: 4, bars: 16, notes: Array.from({ length: 16 }, (_, b) => [0, 2].flatMap((o) => [{ pitch: 72, start: b * 4 + o, dur: 2, hand: 'R' }, { pitch: 45, start: b * 4 + o, dur: 2, hand: 'L' }])).flat() };
+  const played = (leftFrom, leftTo) => {
+    const { s } = make(song, { mode: 'time', hands: 'B', byMic: true });
+    for (const n of song.notes) {
+      const bar = n.start / 4;
+      s.state.set(n, n.hand === 'L' && bar >= leftFrom && bar < leftTo ? { status: 'hit', unchecked: true } : { status: 'hit', timing: 'right' });
+      if (s.state.get(n).unchecked && n.start % 4 === 0) s.silent.add(n);
+    }
+    return s.result();
+  };
+  const half = played(8, 16);
+  assert.deepEqual(half.quietBars, [{ hand: 'L', from: 8, to: 16 }]);
+  assert.equal(half.accuracy, null);
+  assert.deepEqual(played(8, 9).quietBars, [], 'two notes can slip past the microphone');
+  assert.equal(played(20, 20).accuracy, 1);
+});

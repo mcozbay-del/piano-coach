@@ -20,9 +20,9 @@ export function staffDrawing(notes, staves, width) {
   for (const staff of staves) {
     const flats = staff.key.some((k) => k < 0), mine = notes.filter((n) => n.hand === staff.hand).map((n) => ({ n, ...writtenOn(n, flats) }));
     const steps = mine.map((m) => m.white - (m.n.clef ?? staff.clef)), over = Math.max(2, ...steps.map((s) => s - 8 + 2)), under = Math.max(2, ...steps.map((s) => 2 - s));
-    const eighth = mine.some((m) => m.n.ottava), bottom = y + (eighth ? 12 : 0) + (over * gap) / 2 + 4 * gap, line = (at, x0, x1) => `<line x1="${x0}" x2="${x1}" y1="${at}" y2="${at}"/>`;
+    const eighth = mine.some((m) => m.n.ottava), bottom = y + (eighth ? 20 : 0) + (over * gap) / 2 + 4 * gap, line = (at, x0, x1) => `<line x1="${x0}" x2="${x1}" y1="${at}" y2="${at}"/>`;
     parts.push(`<g stroke="#777" stroke-width="1">${[0, 1, 2, 3, 4].map((k) => line(bottom - k * gap, 0, width)).join('')}</g>`);
-    if (eighth) parts.push(`<text x="4" y="${y + 11}" font-size="12" font-style="italic" fill="#333">8va</text>`);
+    if (eighth) parts.push(`<text x="4" y="${y + 16}" font-size="17" font-weight="700" font-style="italic" fill="#a3006d">8v${mine.find((m) => m.n.ottava).n.ottava > 0 ? 'a' : 'b'}</text><line x1="40" x2="${width - 2}" y1="${y + 11}" y2="${y + 11}" stroke="#a3006d" stroke-width="2" stroke-dasharray="6 5"/>`);
     const signs = new Map();
     for (const [i, m] of mine.entries()) {
       const at = bottom - (steps[i] * gap) / 2, x = m.n.at, colour = staff.hand === 'R' ? '#1668b8' : '#b35f00', ledger = [];

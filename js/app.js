@@ -1,5 +1,5 @@
 import { SONGS, songById, atLevel, noteName, isBlack, bpmAt } from './songs.js';
-import { Session, barsToRepeat, weakest, micShare } from './engine.js';
+import { Session, barsToRepeat, micShare } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
 import { Stage } from './stage.js';
@@ -9,6 +9,7 @@ import { setFirstBar, TIMES, nextTime } from './score/fix.js';
 import { catalogue } from './catalogue.js';
 import { prepare as prepareSearch, search } from './search.js';
 import { speak, titleIn } from './words.js';
+import { HANDS, barsText, endText, stepText } from './report.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
@@ -19,7 +20,6 @@ const LEVELS = {
   full: 'As written, with chords and grace notes.',
 };
 const SPEEDS = '<button data-v="0.25">25%</button><button data-v="0.5">50%</button><button data-v="0.7">70%</button><button data-v="0.85">85%</button><button data-v="1">100%</button>';
-const HANDS = { R: 'Right hand', L: 'Left hand', B: 'Both hands' };
 
 // ---------- saved data ----------
 
@@ -101,10 +101,11 @@ function drawHome() {
   drawFound();
 }
 
+const titleOf = (s) => titleIn(s.title) || s.title;
 function row(s) {
   const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
   return `<button class="song" data-song="${s.id}">
-    <span class="text"><b data-as-is>${escape(titleIn(s.title) || s.title)}</b><small>${titleIn(s.title) ? `<i data-as-is>${escape(s.title)}</i>. ` : ''}${about(s)}</small></span>
+    <span class="text"><b data-as-is>${escape(titleOf(s))}</b><small>${titleIn(s.title) ? `<i data-as-is>${escape(s.title)}</i>. ` : ''}${about(s)}</small></span>
     ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
 }
 function about(s) {
@@ -459,7 +460,7 @@ function prepare() {
   $('#pause').disabled = true;
   $('#skip').hidden = true;
   $('#count').hidden = true;
-  say(song.title, '');
+  say(titleOf(song), '');
   drawWhere();
 }
 
@@ -468,9 +469,9 @@ function setup() {
   const byMic = input.source === 'mic';
   prepare();
   const panel = openSheet(`
-    <h2 data-as-is>${escape(song.title)}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
+    <h2 data-as-is>${escape(titleOf(song))}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
     <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button><button data-v="time">Keep time</button></div><p class="note" id="mode-note"></p></div>
-    ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button></div><p class="note" id="level-note"></p></div>
+    ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">As written</button></div><p class="note" id="level-note"></p></div>
     <div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B">Both</button></div><p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p></div>` : ''}
     <div class="field" id="speed-field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
     <div class="field"><div class="label">Bars</div><div class="steppers">
@@ -584,7 +585,7 @@ function pause() {
   if (!running) return;
   stop();
   remember();
-  const panel = openSheet(`<h2>Paused</h2><p>${escape(song.title)}, bar ${currentBar() + 1}</p>
+  const panel = openSheet(`<h2>Paused</h2><p>${escape(titleOf(song))}, bar ${currentBar() + 1}</p>
     <div class="field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
     <div class="actions"><button class="main" data-do="go">Carry on</button><button data-do="again">Start over</button><button data-do="setup">Level and hands</button><button data-do="home">Other songs</button></div>`);
   segment($('#speed', panel), plan.speed, (v) => { plan.speed = session.speed = Number(v); });
@@ -613,30 +614,19 @@ function say(text, more = '', look = '', then = 0) {
   clearTimeout(sayTimer);
   const el = $('#say');
   el.className = look;
-  $('strong', el).textContent = text;
-  $('span', el).textContent = more;
+  // One part for each hand, in the colour of its notes.
+  if (Array.isArray(text)) $('strong', el).innerHTML = text.map((t) => `<span class="${t.hand}">${t.text}</span>`).join(' ');
+  else $('strong', el).textContent = text;
+  $('#more').textContent = more;
   if (then) sayTimer = setTimeout(() => { if (running && session.mode === 'wait') askForStep(); }, then);
 }
 
-const LENGTHS = { 0.25: 'a quarter beat', 0.5: 'half a beat', 1: '1 beat', 1.5: '1½ beats', 0.75: '¾ beat' };
-const lengthOf = (note) => `hold ${LENGTHS[note.dur] || `${Math.round(note.dur * 10) / 10} beats`}`;
 const list = (notes) => notes.map((n) => name(n.pitch)).join(' + ');
 function askForStep() {
   const step = session.current();
   if (!step) { say('Well done', ''); return; }
-  const hands = [...new Set(step.notes.map((n) => n.hand))];
-  const together = step.notes.length > 1;
-  const what = hands.length > 1
-    ? ['L', 'R'].map((h) => `${h === 'L' ? 'left' : 'right'} ${list(step.notes.filter((n) => n.hand === h))}`).join(', ')
-    : list(step.notes);
-  const parts = [];
-  if (session.hands === 'B' && hands.length === 1) parts.push(HANDS[hands[0]]);
-  if (!together && step.notes[0].finger) parts.push(`finger ${step.notes[0].finger}`);
-  if (together) parts.push('together');
-  const even = step.notes.every((n) => n.dur === step.notes[0].dur);
-  parts.push(even ? lengthOf(step.notes[0]) : step.notes.map((n) => `${name(n.pitch)}: ${lengthOf(n).slice(5)}`).join(', '));
-  const text = parts.join(', ');
-  say(`Play ${what}`, text[0].toUpperCase() + text.slice(1));
+  const { parts, more } = stepText(step, session.hands === 'B', name);
+  say(parts, more);
 }
 
 const position = (p) => { let n = 0; for (let i = 0; i < p; i++) if (!isBlack(i)) n++; return n; };
@@ -685,9 +675,9 @@ function onSession(e) {
     case 'partial': stage.flash(e.pitch, 'good'); say(`Hold it, and add ${list(e.wanted)}`, 'Press them together'); break;
     case 'unchecked':
       flash(e.notes, 'unsure');
-      // Said once in a while. The mark on the keys shows the rest.
-      if (session.told) say(e.notes.length > 1 ? 'Heard, not checked' : 'Not sure about that one', '', 'unsure', 500);
-      else say(e.notes.length > 1 ? 'Chord not checked' : 'Not sure about that one', 'I left it out of your score', 'unsure', 1200);
+      // Explained once. After that the mark on the keys is enough, and the next notes are already asked for.
+      if (!session.told) say(e.notes.length > 1 ? 'Chord not checked' : 'Not sure about that one', 'I left it out of your score', 'unsure', 1200);
+      else if (session.mode === 'wait') askForStep();
       session.told = true;
       break;
     case 'unsure':
@@ -708,6 +698,7 @@ function onSession(e) {
       save(e.result);
       const slips = e.result.wrong + e.result.missed + e.result.early + e.result.late + e.result.short;
       if (e.result.quietHands.length) say(`I didn't hear the ${HANDS[e.result.quietHands[0]].toLowerCase()}`, `Round ${e.pass + 1}`, 'unsure', 2200);
+      else if (e.result.quietBars.length) say(`I didn't hear the ${HANDS[e.result.quietBars[0].hand].toLowerCase()} in ${barsText(e.result.quietBars[0])}`, `Round ${e.pass + 1}`, 'unsure', 2200);
       else say(slips ? `${slips} ${slips === 1 ? 'slip' : 'slips'}. Once more` : 'Clean! Once more', `Round ${e.pass + 1}`, slips ? '' : 'good', 1800);
       stage.view = -1e9;
       break;
@@ -739,7 +730,7 @@ function finished(result) {
   stop();
   $('#pause').disabled = true;
   if (plan.mode === 'listen') {
-    const panel = openSheet(`<h2>Your turn</h2><p>Now play ${escape(song.title)}. The song waits for you at every key.</p>
+    const panel = openSheet(`<h2>Your turn</h2><p>Now play ${escape(titleOf(song))}. The song waits for you at every key.</p>
       <div class="actions"><button class="main" data-do="try">Try it</button><button data-do="again">Listen again</button><button class="quiet" data-do="home">Other songs</button></div>`);
     panel.onclick = (e) => {
       const what = e.target.closest('[data-do]')?.dataset.do;
@@ -751,48 +742,26 @@ function finished(result) {
   }
   save(result);
   store.set('resume', null);
+  if (result.quietHands.length || result.quietBars.length) say(''); // no "Well done" behind that
   const whole = plan.to - plan.from === song.bars;
   const repeat = barsToRepeat(result, song.bars);
-  const percent = result.accuracy == null ? null : Math.floor(result.accuracy * 100);
-  const facts = [];
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  if (result.wrong) facts.push(plural(result.wrong, 'wrong key', 'wrong keys'));
-  if (result.missed) facts.push(plural(result.missed, 'note missed or skipped', 'notes missed or skipped'));
-  if (result.early) facts.push(plural(result.early, 'note early', 'notes early'));
-  if (result.late) facts.push(plural(result.late, 'note late', 'notes late'));
-  if (result.short) facts.push(plural(result.short, 'note let go too soon', 'notes let go too soon'));
-  if (result.unchecked && plan.hands !== 'B') facts.push(`${plural(result.unchecked, 'note', 'notes')} I could not check, left out of the score`);
-  if (plan.hands === 'B') {
-    facts.unshift(...['R', 'L'].filter((h) => result.byHand[h].all && !result.quietHands.includes(h))
-      .map((h) => `${HANDS[h]}: ${result.byHand[h].right} of ${result.byHand[h].all} notes right${result.byHand[h].judged < result.byHand[h].all ? `, ${result.byHand[h].all - result.byHand[h].judged} not checked` : ''}`));
-  }
-  const partly = result.checked < 0.9;
+  const { partly, weak, facts, headline, why, scores, quiet, unheard, gap, where } = endText(result, { hands: plan.hands, byMic: session.byMic });
   const next = partly ? null : nextStep(result, whole);
-  const range = repeat && (repeat.to - repeat.from === 1 ? `bar ${repeat.from + 1}` : `bars ${repeat.from + 1} to ${repeat.to}`);
+  const range = repeat && barsText(repeat);
   const map = Array.from({ length: plan.to - plan.from }, (_, i) => {
     const h = result.hard.find((x) => x.bar === plan.from + i);
-    const slips = h ? h.wrong + h.missed : 0;
-    return `<span class="${slips > 1 ? 'many' : h ? 'some' : result.judged && !result.quietHands.length ? '' : 'none'}">${plan.from + i + 1}</span>`;
+    const slips = h ? h.wrong + h.missed : 0, silent = result.quietBars.some((q) => plan.from + i >= q.from && plan.from + i < q.to);
+    return `<span class="${slips > 1 ? 'many' : silent ? 'none' : h ? 'some' : result.judged && !result.quietHands.length ? '' : 'none'}">${plan.from + i + 1}</span>`;
   }).join('');
-  const weak = weakest(result);
-  const keysFine = percent === 100 ? 'All the right keys' : 'Mostly the right keys';
-  const quiet = result.quietHands.length === 1 ? HANDS[result.quietHands[0]].toLowerCase() : null;
-  const headline = quiet ? `I didn't hear the ${quiet}` : percent == null ? 'You got to the end'
-    : partly && !weak && !result.hard.length ? `${result.judged} of ${result.judged + result.unchecked} notes checked, all right`
-    : weak === 'time' ? `${keysFine}. Now on the beat`
-      : weak === 'hold' ? `${keysFine}. Now hold them longer`
-        : percent === 100 && !partly ? 'Every note right' : percent >= 85 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
   const slower = weak === 'time' && plan.speed > 0.5 ? { label: 'Again, slower', plan: { speed: plan.speed > 0.85 ? 0.85 : plan.speed > 0.7 ? 0.7 : 0.5 } } : null;
   const all = '<button data-do="again">Play it all again</button>';
-  const main = quiet ? `<button class="main" data-do="quiet">Only the ${quiet}</button>${all}` : slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
+  const main = quiet ? `<button class="main" data-do="quiet">Only the ${quiet}${where ? `, ${where}` : ''}</button>${all}` : slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
     : weak && repeat ? `<button class="main" data-do="repeat">Repeat ${range}</button>${all}`
       : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
         : '<button class="main" data-do="again">Play it again</button>';
-  const cell = (value, label) => `<div><b>${value == null ? '–' : typeof value === 'string' ? value : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
-  const scores = quiet ? `<p>So there is no score for both hands together. If you did play it, turn the piano up a little and put the phone closer.</p>` : percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${partly ? cell(`${result.right} of ${result.judged + result.unchecked}`, 'notes heard right, the others not checked') : cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
-    result.mode === 'time' ? cell(result.onTime, 'on time') : ''}${cell(result.heldWell, result.heldWell == null ? 'hold length, not checked' : 'held long enough')}</div>`;
+  const cells = scores.map(([value, label, more]) => `<div><b>${value}</b><span>${label}</span>${more ? `<small>${more}</small>` : ''}</div>`).join('');
   const panel = openSheet(`<h2>${headline}</h2>
-    ${scores}
+    ${why ? `<p>${why}</p>` : ''}${cells ? `<div class="scores">${cells}</div>` : ''}
     <div class="barmap" aria-label="Bars: green is clean, yellow has one slip or timing, red has more">${map}</div>
     ${facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
     <div class="actions">${main}<button class="quiet" data-do="setup">Change settings</button><button class="quiet" data-do="home">Other songs</button></div>`);
@@ -800,7 +769,7 @@ function finished(result) {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'repeat') { Object.assign(plan, repeat, { loop: true, speed: plan.mode === 'time' ? Math.min(plan.speed, 0.7) : plan.speed }); start(); }
     if (what === 'again') { if (!whole) Object.assign(plan, { loop: false }); start(); }
-    if (what === 'quiet') { Object.assign(plan, { hands: result.quietHands[0] }); start(); }
+    if (what === 'quiet') { Object.assign(plan, { hands: unheard }, gap ? { from: gap.from, to: gap.to, loop: false } : {}); start(); }
     if (what === 'slower') { Object.assign(plan, slower.plan); start(); }
     if (what === 'next') { Object.assign(plan, next.plan); start(); }
     if (what === 'setup') setup();

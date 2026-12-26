@@ -87,7 +87,10 @@ p { margin: 0; }
 #where { flex: 1; min-width: 0; text-align: center; font-size: 15px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #say { min-height: 76px; padding: 4px 16px 8px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
 #say strong { font-size: 27px; line-height: 1.15; }
-#say span { font-size: 17px; color: var(--dim); }
+#say strong span { display: inline-block; margin: 0 5px; }
+#say strong .R { color: #5db4ff; }
+#say strong .L { color: #ffb547; }
+#more { font-size: 17px; color: var(--dim); }
 #say.good strong { color: var(--good); }
 #say.bad strong { color: var(--bad); }
 #say.unsure strong { color: #c9b8ff; }
@@ -132,6 +135,8 @@ details li { margin-bottom: 8px; }
 .scores div { flex: 1; background: var(--back); border-radius: 14px; padding: 12px 8px; text-align: center; }
 .scores b { display: block; font-size: 32px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .scores span { font-size: 15px; color: var(--dim); line-height: 1.25; display: block; margin-top: 2px; }
+
+.scores small { font-size: 13px; color: var(--dim); display: block; margin-top: 4px; }
 .facts { list-style: none; margin: 14px 0 0; padding: 0; }
 .facts li { padding: 8px 0; border-top: 1px solid var(--line); }
 .barmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 5px; margin-top: 14px; }
@@ -144,7 +149,7 @@ details li { margin-bottom: 8px; }
   .bar { padding: 4px 10px 0; }
   #say { min-height: 44px; padding: 0 16px 4px; flex-direction: row; align-items: baseline; gap: 12px; }
   #say strong { font-size: 23px; }
-  #say span { font-size: 16px; }
+  #more { font-size: 16px; }
   .panel { padding-top: 16px; border-radius: 22px 22px 0 0; }
 }
 @media (max-width: 380px) {
