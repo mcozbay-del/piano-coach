@@ -6,7 +6,7 @@
 //         'time'   the song keeps moving and timing is judged
 //         'listen' the app plays everything
 
-import { barStart, barOf } from './songs.js';
+import { barStart, barOf, bpmAt } from './songs.js';
 
 const SAME_TIME = 0.02; // beats
 
@@ -28,12 +28,13 @@ export class Session {
       if (last && note.start - last.start < SAME_TIME) last.notes.push(note);
       else this.steps.push({ start: note.start, notes: [note] });
     }
+    this.pos = this.startBeat;
     this.pass = 0;
     this.history = [];
     this.reset();
   }
 
-  get beatsPerSecond() { return (this.song.bpm * this.speed) / 60; }
+  get beatsPerSecond() { return (bpmAt(this.song, Math.max(this.pos, this.startBeat)) * this.speed) / 60; }
 
   reset() {
     this.state = new Map(); // note -> { status: 'hit' | 'missed', delta, unchecked }

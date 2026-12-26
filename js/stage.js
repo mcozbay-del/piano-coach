@@ -1,5 +1,6 @@
 // Draws the falling notes and the keyboard, and turns touches into keys.
 
+import { say as translate } from './words.js';
 import { barStart, isBlack, noteName, spellingOf } from './songs.js';
 
 export const COLORS = {
@@ -126,7 +127,7 @@ export class Stage {
 
   drawNotes() {
     const { g, w, top, session } = this;
-    const beats = Math.max(3, Math.min(5, session.beatsPerSecond * 3.6));
+    const beats = Math.max(3, Math.min(5, (session.song.bpm * session.speed * 3.6) / 60)); // stays put when the song changes its speed
     const scale = top / beats;
     const y = (beat) => top - (beat - this.view) * scale;
     g.textAlign = 'left'; g.textBaseline = 'bottom';
@@ -135,7 +136,7 @@ export class Stage {
       const at = y(barStart(session.song, bar));
       if (at < 0 || at > top) continue;
       g.fillStyle = COLORS.line; g.fillRect(0, at, w, 1);
-      if (bar < session.to) { g.fillStyle = COLORS.dim; g.fillText(`Bar ${bar + 1}${session.song.sheet?.[bar]?.doubtful ? ', not sure' : ''}`, 6, at - 3); }
+      if (bar < session.to) { g.fillStyle = COLORS.dim; g.fillText(translate(`Bar ${bar + 1}${session.song.sheet?.[bar]?.doubtful ? ', not sure' : ''}`), 6, at - 3); }
     }
     const wanted = new Set(session.mode === 'wait' ? session.current()?.notes : []);
     const mine = session.steps.flatMap((s) => s.notes);

@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { readMidi } from '../js/score/midi.js';
+import { readMidi, findUpbeat } from '../js/score/midi.js';
+import { setFirstBar } from '../js/score/fix.js';
 import { splitHands } from '../js/score/hands.js';
 import { toSong as ownSong } from '../js/score/song.js';
 import { prepare, search } from '../js/search.js';
 import { toSong } from '../js/catalogue.js';
+import { turkish } from '../js/words.js';
 import { SONGS, atLevel, barOf } from '../js/songs.js';
 
 const rows = JSON.parse(fs.readFileSync(new URL('../library/index.json', import.meta.url)));
@@ -88,4 +90,23 @@ test('a MIDI file with everything in one track', () => {
 test('a damaged or empty MIDI file says so', () => {
   assert.throws(() => readMidi(midi([meta])), { why: 'none' });
   assert.throws(() => readMidi(new Uint8Array(20)), { why: 'broken' });
+});
+
+test('a MIDI file that starts with an upbeat gets its bar lines in the right place', () => {
+  // Für Elise as the app has it, without its bars.
+  const { notes, starts, beats } = piece('fur-elise-beethoven'), up = starts[1];
+  assert.equal(up, 0.5);
+  assert.equal(findUpbeat(notes.filter((n) => !n[6] && n[1] < starts[10]).map(([pitch, start, dur]) => ({ pitch, start, dur })), beats, starts[10]), up);
+  const song = { beatsPerBar: 3, notes: [{ pitch: 60, start: 0, dur: 8 }] };
+  setFirstBar(song, 1);
+  assert.deepEqual([song.barStarts, song.bars], [[0, 1, 4, 7, 10], 4]);
+});
+
+test('texts with changing parts come out in Turkish', () => {
+  for (const [en, tr] of [
+    ['Finger 1, hold 1 beat', '1. parmak, 1 vuruş tut'], ['Left hand, finger 3, hold 1½ beats', 'Sol el, 3. parmak, 1½ vuruş tut'], ['That was D, not C', 'Bastığın: D, istenen: C'], ['Bar 3 of 12', 'Ölçü 3 / 12'],
+    ['Bar 5 of 40. I am not sure I read this one right.', 'Ölçü 5 / 40. Bunu doğru okuduğumdan emin değilim.'], ['Left hand: ½ beat empty from beat 2.', 'Sol el: 2. vuruştan itibaren ½ vuruş boş.'], ['F. X. Gruber. Medium as written, 24 bars', 'F. X. Gruber. Aslı orta, 24 ölçü'],
+    ['Remove Polonaise, Op. 1?', 'Polonaise, Op. 1 silinsin mi?'], ['F is 2 white keys to the left.', 'F, 2 beyaz tuş solda.'],
+  ]) assert.equal(turkish(en), tr);
+  assert.equal(turkish('Prelude in C major, BWV 846'), null);
 });

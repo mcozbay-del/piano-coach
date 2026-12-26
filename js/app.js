@@ -1,12 +1,14 @@
-import { SONGS, songById, atLevel, noteName, isBlack } from './songs.js';
+import { SONGS, songById, atLevel, noteName, isBlack, bpmAt } from './songs.js';
 import { Session, barsToRepeat, weakest, micShare } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
 import { Stage } from './stage.js';
 import { library } from './library.js';
-import { review, unsureBars } from './review.js';
+import { review, unsureBars, beats } from './review.js';
+import { setFirstBar } from './score/fix.js';
 import { catalogue } from './catalogue.js';
 import { prepare as prepareSearch, search } from './search.js';
+import { speak } from './words.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
@@ -16,7 +18,7 @@ const LEVELS = {
   medium: 'The melody with one bass note at a time.',
   full: 'As written, with chords and grace notes.',
 };
-const SPEEDS = '<button data-v="0.5">50%</button><button data-v="0.7">70%</button><button data-v="0.85">85%</button><button data-v="1">100%</button>';
+const SPEEDS = '<button data-v="0.25">25%</button><button data-v="0.5">50%</button><button data-v="0.7">70%</button><button data-v="0.85">85%</button><button data-v="1">100%</button>';
 const HANDS = { R: 'Right hand', L: 'Left hand', B: 'Both hands' };
 
 // ---------- saved data ----------
@@ -25,7 +27,8 @@ const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem(`pc.${key}`)) ?? fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem(`pc.${key}`, JSON.stringify(value)); } catch { /* private mode */ } },
 };
-const settings = { names: 'letters', click: 'on', ...store.get('settings', {}) };
+const settings = { names: 'letters', click: 'on', language: /^tr\b/i.test(navigator.language) ? 'tr' : 'en', ...store.get('settings', {}) };
+speak(settings.language);
 const progress = store.get('progress', {});
 
 const sound = new Sound();
@@ -87,7 +90,7 @@ function drawHome() {
 
   const last = store.get('resume', null), lastSong = last && (findSong(last.id) || catalogue.entry(last.id));
   $('#resume').innerHTML = lastSong && last.bar > 0
-    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b>${escape(lastSong.title)}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
+    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b data-as-is>${escape(lastSong.title)}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
 
   $('#own').innerHTML = library.songs.length ? `<h2>My songs</h2>${library.songs.map(row).join('')}` : '';
   $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map(row).join('')}`).join('');
@@ -97,13 +100,13 @@ function drawHome() {
 function row(s) {
   const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
   return `<button class="song" data-song="${s.id}">
-    <span class="text"><b>${escape(s.title)}</b><small>${about(s)}</small></span>
+    <span class="text"><b data-as-is>${escape(s.title)}</b><small>${about(s)}</small></span>
     ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
 }
 function about(s) {
   if (s.own) { const unsure = unsureBars(s).length; return `From your ${s.kind || 'PDF'}, ${s.bars} bars${unsure ? `. ${unsure} to check` : ''}`; }
   if (s.about) return `${s.by}. ${s.about}`;
-  return `${escape(s.by)}. ${DIFFICULTY[s.level]} as written, ${s.bars} bars`;
+  return `${escape(s.by)}. ${DIFFICULTY[s.level]} as written, ${s.bars} bars${s.short ? ', short version' : ''}`;
 }
 
 // ---------- search ----------
@@ -159,6 +162,7 @@ $('#home').addEventListener('click', (e) => {
 $('#source').onclick = () => soundCheck();
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; store.set('settings', settings); });
 segment($('#click'), settings.click, (v) => { settings.click = v; store.set('settings', settings); });
+segment($('#language'), settings.language, (v) => { settings.language = v; speak(v); store.set('settings', settings); });
 stage.names = settings.names;
 
 // ---------- the player's own files ----------
@@ -222,6 +226,7 @@ function afterReading(added, kept, doc) {
     unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}. Compare ${unsure === 1 ? 'it' : 'them'} with the page first.` : paper ? 'Every bar adds up. A wrong note can still slip through, so have a quick look.' : '',
     added.guessedHands && added.hasLeft ? 'The file does not say which hand plays what, so I shared the notes between the hands myself.' : '',
     added.live ? 'This was recorded from somebody playing, so note lengths and bars are rough.' : '',
+    added.upbeat ? `I think it starts with an upbeat of ${beats(added.upbeat)}. If the bar numbers are off, change the first bar in the song's settings.` : '',
     added.guessedBpm ? 'It gives no speed in numbers, so I chose a calm one.' : '',
     added.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
     added.soloist ? 'There is a voice or solo part above the piano. I took only the piano.' : '',
@@ -246,7 +251,7 @@ async function checkNotes(mine, then, doc = null) {
   const play = async (notes, from) => {
     quiet();
     await sound.unlock();
-    const beat = 60000 / mine.bpm;
+    const beat = 60000 / bpmAt(mine, from);
     timers = notes.map((n) => setTimeout(() => sound.play(n.pitch, Math.max(0.15, (n.dur * beat * 0.95) / 1000)), (n.start - from) * beat));
   };
   const wasMuted = input.muted;
@@ -341,7 +346,7 @@ function testKeys(kind, then) {
     hint.textContent = heard.length < 3 ? 'Heard it. Is the name right? Play another.' : 'I can hear you well.';
     if (heard.length === 3 && kind === 'mic' && peak < 0.02) hint.textContent = 'I can hear you, but only just. Turn the piano up or move the phone closer.';
     if (heard.length === 3 && kind === 'mic' && peak >= 0.02 && input.noise > 0.008) hint.textContent = 'I can hear you, but the room is noisy. Talking or music nearby can be taken for notes.';
-    if (heard.length === 3) setTimeout(() => { if (panel.contains(hint)) done(); }, /only just|noisy/.test(hint.textContent) ? 5000 : 1300);
+    if (heard.length === 3) setTimeout(() => { if (panel.contains(hint)) done(); }, kind === 'mic' && (peak < 0.02 || input.noise > 0.008) ? 5000 : 1300);
   });
   let peak = 0;
   const timer = setInterval(() => {
@@ -400,7 +405,7 @@ function setup() {
   const byMic = input.source === 'mic';
   prepare();
   const panel = openSheet(`
-    <h2>${escape(song.title)}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
+    <h2 data-as-is>${escape(song.title)}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
     <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button><button data-v="time">Keep time</button></div><p class="note" id="mode-note"></p></div>
     ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">Full</button></div><p class="note" id="level-note"></p></div>
     <div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B">Both</button></div><p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p></div>` : ''}
@@ -409,7 +414,8 @@ function setup() {
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
-    ${song.own ? `<div class="actions">${(song.kind || 'PDF') === 'PDF' ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div><p class="note">Finger numbers are only suggestions.</p>` : ''}
+    ${song.own ? `<div class="actions">${(song.kind || 'PDF') === 'PDF' ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div>
+    ${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
   const notes = {
@@ -421,6 +427,7 @@ function setup() {
     $('#mode-note', panel).textContent = notes[plan.mode];
     $('#from', panel).textContent = `Bar ${plan.from + 1}`;
     $('#to', panel).textContent = `Bar ${plan.to}`;
+    if ($('#first', panel)) $('#first', panel).textContent = beats(song.barStarts[1]);
     const note = $('#hands-note', panel);
     if (note) {
       $('#level-note', panel).textContent = LEVELS[plan.level];
@@ -453,6 +460,13 @@ function setup() {
       plan.to = Math.max(1, Math.min(song.bars, plan.to));
       if (plan.to <= plan.from) { if (end === 'from') plan.to = plan.from + 1; else plan.from = plan.to - 1; }
       refresh();
+    }
+    if (b.dataset.first) {
+      const first = song.barStarts[1] + Number(b.dataset.first);
+      setFirstBar(song, first < 0.25 ? song.beatsPerBar : first > song.beatsPerBar ? 0.5 : first);
+      library.save(song);
+      Object.assign(plan, { from: 0, to: song.bars });
+      prepare(); refresh();
     }
     if (b.dataset.do === 'home') showHome();
     if (b.dataset.do === 'check') checkNotes(song, () => { prepare(); setup(); });
@@ -516,7 +530,8 @@ const currentBar = () => {
   const beat = session.mode === 'wait' ? session.current()?.start ?? session.endBeat - 1e-3 : session.pos;
   return Math.max(session.from, Math.min(session.to - 1, session.barOf(beat)));
 };
-const drawWhere = () => { $('#where').textContent = `Bar ${currentBar() + 1} of ${song.bars}`; };
+let whereShown = '';
+const drawWhere = () => { const text = `Bar ${currentBar() + 1} of ${song.bars}`; if (text !== whereShown) $('#where').textContent = whereShown = text; };
 
 function remember() {
   if (session && session.mode === 'wait' && !session.finished && !plan.loop) store.set('resume', { id: song.id, hands: plan.hands, level: plan.level, bar: currentBar() });

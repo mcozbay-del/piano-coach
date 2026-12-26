@@ -1,0 +1,163 @@
+// The app is written in English. This file holds its other language and puts it on the screen:
+// every text that appears on the page is looked up here. {} stands for a part that changes and is
+// looked up by itself. A text of several sentences, or of parts with commas, is looked up piece by piece.
+
+const TR = {
+  // home
+  'Shows you which keys to play and checks every note as you play it.': 'Hangi tuşa basacağını gösterir ve çaldığın her notayı kontrol eder.',
+  'It shows you the keys.': 'Tuşları gösterir.', 'You play them on your piano.': 'Sen piyanonda çalarsın.', 'It checks every note.': 'Her notayı kontrol eder.',
+  Change: 'Değiştir', 'Set up': 'Kur', 'Search for a song': 'Şarkı ara', 'Search for a song or composer': 'Şarkı veya besteci ara', 'Add a song': 'Şarkı ekle', 'Show only': 'Yalnızca göster',
+  Settings: 'Ayarlar', 'Names on the keys': 'Tuşlardaki isimler', Off: 'Kapalı', On: 'Açık', 'Metronome click': 'Metronom sesi', Language: 'Dil',
+  'The click and the other hand stay silent while the microphone listens, so the app never hears itself.': 'Mikrofon dinlerken metronom ve diğer el susar, böylece uygulama kendi sesini duymaz.',
+  'Connected to {}': 'Bağlı: {}', 'Listening with the microphone': 'Mikrofonla dinliyor', 'Using the keys on the screen': 'Ekrandaki tuşlar kullanılıyor', 'Connect your piano': 'Piyanonu bağla', 'Your piano': 'Piyanon', 'The microphone': 'Mikrofon',
+  Continue: 'Devam et', 'My songs': 'Şarkılarım', 'New to piano? Start here': 'Piyanoya yeni mi başlıyorsun? Buradan başla', 'Christmas songs': 'Noel şarkıları', 'Piano pieces': 'Piyano parçaları', 'Easy tunes': 'Kolay melodiler',
+  'Right hand': 'Sağ el', 'Left hand': 'Sol el', 'Both hands': 'İki el', 'from bar {}': '{}. ölçüden', 'Best {}': 'En iyi {}', 'short version': 'kısa sürüm', 'Warm-up': 'Isınma',
+  'One finger per key.': 'Her tuşa bir parmak.', 'The best place to start.': 'Başlamak için en iyi yer.', 'A lively waltz, with bass and chord in the left hand.': 'Canlı bir vals. Sol elde bas ve akor var.', 'Mostly steps up and down the scale.': 'Çoğunlukla gam üzerinde inip çıkar.', 'The chorus.': 'Nakarat bölümü.', 'Simple chords for the left hand.': 'Sol el için basit akorlar.', 'Slow and singing, with wider reaches.': 'Yavaş ve şarkı söyler gibi, daha geniş açılışlar var.',
+  'Slow and free.': 'Yavaş ve serbest.', 'Four short themes that keep coming back.': 'Durmadan geri gelen dört kısa tema.', 'Both hands have a melody.': 'İki elin de melodisi var.', 'First half of the piece.': 'Parçanın ilk yarısı.', 'The famous opening, passed between the hands.': 'Ünlü giriş, eller arasında paylaşılıyor.', 'One broken chord per bar.': 'Her ölçüde bir kırık akor.', 'Learn the shape, then let it flow.': 'Önce şeklini öğren, sonra akıt.',
+  'The whole tune sits under five fingers.': 'Bütün melodi beş parmağın altında.', 'Repeated notes and one stretch to the A.': 'Tekrarlanan notalar ve A’ya bir uzanış.', Traditional: 'Geleneksel',
+  'From your {}': 'Kendi dosyan: {}', '{} to check': '{} ölçü kontrol edilecek', '{} bars': '{} ölçü', '{} notes': '{} nota',
+  Easy: 'Kolay', Medium: 'Orta', Hard: 'Zor', Christmas: 'Noel', 'Easy as written': 'Aslı kolay', 'Medium as written': 'Aslı orta', 'Hard as written': 'Aslı zor',
+  '1 song': '1 şarkı', '{} songs': '{} şarkı', 'Show more': 'Daha fazla göster', 'Not the one you mean?': 'Aradığın bu değil mi?', '“{}” is not in the library': '“{}” kütüphanede yok',
+  'Do you have it as a file?': 'Dosyası sende var mı?', 'Add a PDF, MIDI or MusicXML and I teach it to you.': 'PDF, MIDI veya MusicXML ekle, sana öğreteyim.', 'You can also look for one:': 'İnternette de arayabilirsin:',
+  'Add a file': 'Dosya ekle', 'Search the web': 'İnternette ara', 'Search MuseScore': 'MuseScore’da ara',
+  // adding a file
+  'Choose a file with the notes.': 'Notaların olduğu dosyayı seç.', 'It stays on this phone.': 'Dosya bu telefonda kalır.', 'made by a notation program.': 'bir nota programından çıkmış olmalı.', 'Scans and photos don\'t work yet.': 'Tarama ve fotoğraflar henüz çalışmıyor.',
+  '(.musicxml, .mxl).': '(.musicxml, .mxl).', 'The most exact.': 'En kesin olanı.', '(.mid).': '(.mid).', 'I guess the hands if the file does not say.': 'Dosyada yazmıyorsa elleri ben tahmin ederim.', 'Choose a file': 'Dosya seç', 'Not now': 'Şimdi değil',
+  'Reading the notes': 'Notalar okunuyor', 'Opening {}': '{} açılıyor', 'Page {} of {}': 'Sayfa {} / {}', 'Reading page {} of {}': 'Sayfa okunuyor: {} / {}', Cancel: 'Vazgeç', 'Choose another file': 'Başka dosya seç', Close: 'Kapat',
+  'This is a scan or a photo': 'Bu bir tarama veya fotoğraf', 'I can\'t read pictures of notes yet.': 'Nota resimlerini henüz okuyamıyorum.',
+  'Look for a PDF that stays sharp however far you zoom in, or for a MIDI or MusicXML file of the same piece.': 'Ne kadar yakınlaştırsan da net kalan bir PDF ya da aynı parçanın MIDI veya MusicXML dosyasını ara.',
+  'I found no piano music here': 'Burada piyano notası bulamadım', 'The file opened, but it has no notes I can use.': 'Dosya açıldı ama içinde kullanabileceğim nota yok.',
+  'I can\'t open this file': 'Bu dosyayı açamıyorum', 'It is damaged, or it is not a PDF, MIDI or MusicXML file.': 'Dosya bozuk ya da PDF, MIDI veya MusicXML değil.', 'Try downloading it again.': 'Yeniden indirmeyi dene.',
+  'This PDF needs a password': 'Bu PDF parola istiyor', 'Save a copy without a password and add that one.': 'Parolasız bir kopyasını kaydedip onu ekle.', 'This PDF is too long': 'Bu PDF çok uzun', 'I read up to 60 pages.': 'En fazla 60 sayfa okurum.', 'Add one piece at a time.': 'Her seferinde tek parça ekle.',
+  'I need the internet once': 'Bir kez internet gerekiyor', 'The part of the app that reads PDFs is not on this phone yet.': 'Uygulamanın PDF okuyan bölümü henüz bu telefonda değil.', 'Connect and try again.': 'İnternete bağlanıp yeniden dene.',
+  'Something went wrong while reading': 'Okurken bir sorun çıktı', 'This file is written in a way I don\'t know yet.': 'Bu dosya henüz tanımadığım bir biçimde yazılmış.', 'Try one from another program.': 'Başka bir programdan çıkmış bir dosya dene.',
+  'I could read this only in part': 'Bunu yalnızca kısmen okuyabildim', 'I am not sure about one bar.': 'Bir ölçüden emin değilim.', 'I am not sure about {} bars.': '{} ölçüden emin değilim.', 'Compare it with the page first.': 'Önce sayfayla karşılaştır.', 'Compare them with the page first.': 'Önce sayfayla karşılaştır.',
+  'Every bar adds up.': 'Bütün ölçüler tutuyor.', 'A wrong note can still slip through, so have a quick look.': 'Yine de yanlış bir nota kaçmış olabilir, hızlıca bir göz at.',
+  'The file does not say which hand plays what, so I shared the notes between the hands myself.': 'Dosyada hangi elin ne çaldığı yazmıyor, notaları ellere ben paylaştırdım.', 'This was recorded from somebody playing, so note lengths and bars are rough.': 'Bu, birinin çalışından kaydedilmiş. Süreler ve ölçüler yaklaşıktır.',
+  'I think it starts with an upbeat of {}.': 'Sanırım {} süren eksik bir ölçüyle başlıyor.', 'If the bar numbers are off, change the first bar in the song\'s settings.': 'Ölçü numaraları kaymışsa şarkının ayarlarından ilk ölçüyü değiştir.',
+  'It gives no speed in numbers, so I chose a calm one.': 'Hız sayıyla yazmıyor, sakin bir hız seçtim.', 'Repeat signs are not followed.': 'Tekrar işaretleri uygulanmaz.', 'Each part plays once.': 'Her bölüm bir kez çalınır.',
+  'There is a voice or solo part above the piano.': 'Piyanonun üstünde bir şan veya solo partisi var.', 'I took only the piano.': 'Yalnızca piyanoyu aldım.', 'This browser would not store the song, so it is gone when you close the page.': 'Tarayıcı şarkıyı saklamadı. Sayfayı kapatınca silinir.',
+  'Check the notes': 'Notaları kontrol et', 'Play it': 'Çal', 'Play it anyway': 'Yine de çal', 'Compare with the page': 'Sayfayla karşılaştır',
+  'Remove {}?': '{} silinsin mi?', 'The notes, your corrections and your scores for it are deleted from this phone.': 'Notalar, düzeltmelerin ve bu şarkıdaki puanların telefondan silinir.', Remove: 'Sil', 'Keep it': 'Kalsın',
+  // comparing with the page
+  'Bar {} of {}.': 'Ölçü {} / {}.', 'I am not sure I read this one right.': 'Bunu doğru okuduğumdan emin değilim.', 'Blue is the right hand, orange the left.': 'Mavi sağ el, turuncu sol el.', '‹ Bar before': '‹ Önceki', 'Hear it': 'Dinle', 'Next bar ›': 'Sonraki ›', Done: 'Bitti',
+  'This bar is right': 'Bu ölçü doğru', 'Next unsure bar ({})': 'Sonraki şüpheli ölçü ({})', 'If a note is wrong, tap it to correct it.': 'Yanlış bir nota varsa düzeltmek için üstüne dokun.', 'I found no notes in this bar.': 'Bu ölçüde nota bulamadım.',
+  'Add a note': 'Nota ekle', 'Make it {}': '{} yap', 'Tap the page where the missing note is printed.': 'Sayfada eksik notanın basılı olduğu yere dokun.', 'Right hand: {} empty from beat {}.': 'Sağ el: {}. vuruştan itibaren {} boş.', 'Left hand: {} empty from beat {}.': 'Sol el: {}. vuruştan itibaren {} boş.',
+  'This bar lasts {}, the bars around it {}.': 'Bu ölçü {} sürüyor, çevresindekiler {}.', 'from beat {}': '{}. vuruştan', 'a quick grace note': 'kısa süs notası', Lower: 'Daha pes', Higher: 'Daha tiz', Earlier: 'Daha erken', Later: 'Daha geç', Shorter: 'Daha kısa', Longer: 'Daha uzun', 'Other hand': 'Diğer el',
+  'Earlier and Later also move the notes after it': 'Erken ve Geç, sonraki notaları da kaydırsın',
+  // connecting
+  'How should I hear your piano?': 'Piyanonu nasıl duyayım?', 'Cable or Bluetooth': 'Kablo veya Bluetooth', 'Checks every key exactly, chords and both hands too.': 'Akorlar ve iki el dahil her tuşu kesin olarak kontrol eder.', Microphone: 'Mikrofon',
+  'Turn the piano\'s speaker on and unplug headphones.': 'Piyanonun hoparlörünü aç, kulaklığı çıkar.', 'Checks one note at a time, not chords.': 'Tek tek notaları kontrol eder, akorları etmez.', 'No piano right now': 'Şu an piyano yok', 'Try the app with the keys on the screen.': 'Uygulamayı ekrandaki tuşlarla dene.',
+  'How to connect': 'Nasıl bağlanır?', 'By cable: join the piano\'s USB TO HOST port to the iPhone.': 'Kabloyla: piyanonun USB TO HOST girişini iPhone’a bağla.', 'An iPhone with a Lightning port also needs Apple\'s camera adapter.': 'Lightning girişli iPhone için Apple’ın kamera adaptörü de gerekir.',
+  'By Bluetooth: switch on Bluetooth on the piano, then connect it in this browser\'s Bluetooth MIDI menu, not in iPhone Settings.': 'Bluetooth ile: piyanoda Bluetooth’u aç, sonra iPhone Ayarları’ndan değil, bu tarayıcının Bluetooth MIDI menüsünden bağla.',
+  'More exact: use a cable or Bluetooth': 'Daha kesin sonuç: kablo veya Bluetooth', 'Safari can\'t read a piano directly.': 'Safari piyanoyu doğrudan okuyamaz.', 'The free app': 'Ücretsiz', 'is made for that.': 'uygulaması bunun için var.', 'Open this page in it:': 'Bu sayfayı onda aç:', 'Copy the link': 'Bağlantıyı kopyala', Copied: 'Kopyalandı',
+  'Connect the piano by USB cable or Bluetooth and choose “Cable or Bluetooth” there.': 'Piyanoyu USB kablosu veya Bluetooth ile bağla ve orada “Kablo veya Bluetooth”u seç.',
+  'The browser did not allow a MIDI connection.': 'Tarayıcı MIDI bağlantısına izin vermedi.', 'Reload the page and choose Allow, or use the microphone.': 'Sayfayı yenileyip İzin Ver’i seç ya da mikrofonu kullan.', 'The microphone is blocked, so I can\'t hear you.': 'Mikrofon engelli, seni duyamıyorum.',
+  'On iPhone, open Settings, then Apps, Safari, Microphone, and choose Ask or Allow.': 'iPhone’da Ayarlar, Uygulamalar, Safari, Mikrofon yolunu izle; Sor veya İzin Ver’i seç.', 'Then reload this page.': 'Sonra bu sayfayı yenile.', 'I found no microphone on this device.': 'Bu cihazda mikrofon bulamadım.',
+  'This browser gives pages no microphone.': 'Bu tarayıcı sayfalara mikrofon vermiyor.', 'Open the page in Safari.': 'Sayfayı Safari’de aç.', 'The microphone did not start.': 'Mikrofon başlamadı.', 'Close other apps that use it and try again.': 'Onu kullanan diğer uygulamaları kapatıp yeniden dene.',
+  'Play any three keys': 'Herhangi üç tuşa bas', 'One at a time, on your piano.': 'Piyanonda, teker teker.', 'Speaker on, no headphones, phone close to it.': 'Hoparlör açık, kulaklık takılı değil, telefon yakında olsun.', 'I see no piano yet.': 'Henüz piyano görmüyorum.', 'Connect it and I will find it.': 'Bağla, ben bulurum.', 'Waiting for the first key.': 'İlk tuşu bekliyorum.',
+  'Use something else': 'Başka yol seç', 'Found {}.': 'Bulundu: {}.', 'Play a key.': 'Bir tuşa bas.', 'I heard something but could not tell which key.': 'Bir ses duydum ama hangi tuş olduğunu anlayamadım.', 'Play it again, a little firmer.': 'Biraz daha kuvvetli, yeniden bas.', 'Heard it.': 'Duydum.', 'Is the name right?': 'İsmi doğru mu?', 'Play another.': 'Bir tane daha bas.', 'I can hear you well.': 'Seni iyi duyuyorum.',
+  'I can hear you, but only just.': 'Seni duyuyorum ama çok az.', 'Turn the piano up or move the phone closer.': 'Piyanonun sesini aç veya telefonu yaklaştır.', 'I can hear you, but the room is noisy.': 'Seni duyuyorum ama oda gürültülü.', 'Talking or music nearby can be taken for notes.': 'Yakındaki konuşma veya müzik nota sanılabilir.', 'Nothing yet.': 'Henüz bir şey yok.',
+  'If the bar does not move when you play, turn the piano up, unplug headphones, or move the phone closer.': 'Çalarken çubuk oynamıyorsa piyanonun sesini aç, kulaklığı çıkar veya telefonu yaklaştır.', 'Check that the piano is on and the cable or Bluetooth is connected.': 'Piyanonun açık, kablonun veya Bluetooth’un bağlı olduğuna bak.',
+  // song settings
+  'I need the internet for this song': 'Bu şarkı için internet gerekiyor', 'Open it once while you are connected.': 'İnternet varken bir kez aç.', 'After that it stays on this phone.': 'Sonra bu telefonda kalır.', How: 'Nasıl', Listen: 'Dinle', 'Wait for me': 'Beni bekle', 'Keep time': 'Tempolu', Level: 'Seviye', Full: 'Tam', Hand: 'El', Left: 'Sol', Right: 'Sağ', Both: 'İkisi', Speed: 'Hız', Bars: 'Ölçüler', From: 'İlk', To: 'Son',
+  'Both hands reach far here.': 'Burada iki el uzağa açılıyor.', 'Turn the phone sideways for bigger keys.': 'Daha büyük tuşlar için telefonu yan çevir.', 'Bar {}': 'Ölçü {}', 'Bar {} of {}': 'Ölçü {} / {}', 'Bar {}, not sure': 'Ölçü {}, emin değilim', 'Repeat these bars': 'Bu ölçüleri tekrarla', Once: 'Bir kez', 'Again and again': 'Durmadan', 'Remove song': 'Şarkıyı sil', 'Finger numbers are only suggestions.': 'Parmak numaraları yalnızca öneridir.',
+  'First bar': 'İlk ölçü', 'A MIDI file doesn\'t always say where bars begin.': 'MIDI dosyası ölçülerin nerede başladığını her zaman söylemez.', 'Change this if the bar numbers and the strong click are off.': 'Ölçü numaraları ve kuvvetli vuruş kaymışsa bunu değiştir.', 'Other songs': 'Diğer şarkılar', Start: 'Başla',
+  'I play it.': 'Ben çalarım.', 'Watch which keys light up.': 'Hangi tuşların yandığını izle.', 'The song stops until you play the right key.': 'Şarkı, sen doğru tuşa basana kadar bekler.', 'The microphone can\'t tell how long you hold it.': 'Mikrofon ne kadar basılı tuttuğunu anlayamaz.', 'The song keeps moving.': 'Şarkı durmadan ilerler.', 'I check your timing too.': 'Zamanlamana da bakarım.',
+  'The melody alone, one note at a time.': 'Yalnızca melodi, teker teker notalar.', 'The melody with one bass note at a time.': 'Melodi ve her seferinde tek bas notası.', 'As written, with chords and grace notes.': 'Yazıldığı gibi, akorlar ve süs notalarıyla.',
+  'The microphone can check about {}% of these notes, because it hears one key at a time.': 'Mikrofon tek seferde bir tuş duyduğu için bu notaların yaklaşık %{} kadarını kontrol edebilir.', 'Try one hand at a time.': 'Elleri ayrı ayrı dene.', 'One hand alone or a USB cable gets everything checked.': 'Tek elle ya da USB kablosuyla hepsi kontrol edilir.', 'Easy or a USB cable gets everything checked.': 'Kolay seviyede ya da USB kablosuyla hepsi kontrol edilir.',
+  'Notes not checked yet: some places look odd for one hand, so trust your ear.': 'Notalar henüz kontrol edilmedi: bazı yerler tek ele uygun görünmüyor, kulağına güven.', 'The source gives no speed, so 100% is my guess.': 'Kaynakta hız yazmıyor, %100 benim tahminim.', 'The source does not say which hand plays what, so the hands are my best guess.': 'Kaynakta hangi elin ne çaldığı yazmıyor, elleri ben tahmin ettim.',
+  'Notes from': 'Notaların kaynağı:', 'MuseScore, through the PDMX collection': 'PDMX koleksiyonu üzerinden MuseScore', 'the Mutopia Project': 'Mutopia Project', 'typed by {}.': 'yazan: {}.', 'Public domain.': 'Kamu malı.',
+  // playing
+  '‹ Songs': '‹ Şarkılar', 'Back to songs': 'Şarkılara dön', Skip: 'Atla', 'Skip this note': 'Bu notayı atla', Pause: 'Duraklat', 'No notes here': 'Burada nota yok', 'This hand rests in these bars.': 'Bu el bu ölçülerde susuyor.', 'Listen and watch': 'Dinle ve izle', 'Get ready': 'Hazırlan', Paused: 'Duraklatıldı', 'Carry on': 'Devam et', 'Start over': 'Baştan başla', 'Level and hands': 'Seviye ve eller',
+  'Play {}': '{} çal', 'finger {}': '{}. parmak', together: 'birlikte', 'left {}': 'sol {}', 'right {}': 'sağ {}', 'hold {}': '{} tut', '{} beats': '{} vuruş', '{} beat': '{} vuruş', 'a quarter beat': 'çeyrek vuruş', 'half a beat': 'yarım vuruş', 'bar {}': '{}. ölçü', 'bars {} to {}': '{}-{}. ölçüler',
+  'Play the {} one octave to the right.': 'Bir oktav sağdaki {} notasını çal.', 'Play the {} one octave to the left.': 'Bir oktav soldaki {} notasını çal.', 'Play the {} further to the right.': 'Daha sağdaki {} notasını çal.', 'Play the {} further to the left.': 'Daha soldaki {} notasını çal.',
+  '{} is the very next key to the right.': '{}, hemen sağdaki tuş.', '{} is the very next key to the left.': '{}, hemen soldaki tuş.', '{} is further to the right.': '{} daha sağda.', '{} is further to the left.': '{} daha solda.', '{} is one white key to the right.': '{}, bir beyaz tuş sağda.', '{} is one white key to the left.': '{}, bir beyaz tuş solda.', '{} is {} white keys to the right.': '{}, {} beyaz tuş sağda.', '{} is {} white keys to the left.': '{}, {} beyaz tuş solda.',
+  'Right, {}': 'Doğru, {}', 'Right key, a bit early': 'Doğru tuş, biraz erken', 'Right key, a bit late': 'Doğru tuş, biraz geç', 'Hold {} longer': '{} notasını daha uzun tut', 'Keep the key down until its bar has passed': 'Çubuğu geçene kadar tuşu bırakma', 'Hold it, and add {}': 'Basılı tut ve {} ekle', 'Press them together': 'Birlikte bas',
+  'Chord not checked': 'Akor kontrol edilmedi', 'Not sure about that one': 'Bundan emin değilim', 'I left it out of your score': 'Puanına katmadım', 'I could not hear that clearly': 'Onu net duyamadım', 'Not counted as a mistake.': 'Hata sayılmadı.', 'Play it once more, on its own.': 'Bir kez daha, tek başına çal.',
+  'Right name, but too high': 'İsim doğru ama fazla tiz', 'Right name, but too low': 'İsim doğru ama fazla pes', 'That was {}, not {}': 'Bastığın: {}, istenen: {}', 'That was {}': 'Bastığın: {}', 'Missed {}': '{} kaçtı', '1 slip.': '1 hata.', '{} slips.': '{} hata.', 'Once more': 'Bir daha', 'Clean!': 'Tertemiz!', 'Round {}': '{}. tur', 'Connection lost': 'Bağlantı koptu', '{} is no longer connected': '{} artık bağlı değil', 'Well done': 'Aferin',
+  'I hear no piano.': 'Piyano duymuyorum.', 'Is its speaker on, with no headphones?': 'Hoparlörü açık mı, kulaklık takılı değil mi?', 'No key received.': 'Tuş gelmedi.', 'Is the piano still on?': 'Piyano hâlâ açık mı?',
+  // the end
+  'Your turn': 'Sıra sende', 'Now play {}.': 'Şimdi çal: {}.', 'The song waits for you at every key.': 'Şarkı her tuşta seni bekler.', 'Try it': 'Dene', 'Listen again': 'Yeniden dinle', '1 wrong key': '1 yanlış tuş', '{} wrong keys': '{} yanlış tuş', '1 note missed or skipped': '1 nota kaçtı veya atlandı', '{} notes missed or skipped': '{} nota kaçtı veya atlandı', '1 note early': '1 nota erken', '{} notes early': '{} nota erken', '1 note late': '1 nota geç', '{} notes late': '{} nota geç',
+  '1 note let go too soon': '1 nota erken bırakıldı', '{} notes let go too soon': '{} nota erken bırakıldı', '1 note I could not check, left out of the score': '1 notayı kontrol edemedim, puana katmadım', '{} notes I could not check, left out of the score': '{} notayı kontrol edemedim, puana katmadım',
+  'You got to the end': 'Sona ulaştın', '{} of {} notes checked, all right': '{} / {} nota kontrol edildi, hepsi doğru', 'All the right keys.': 'Bütün tuşlar doğru.', 'Mostly the right keys.': 'Tuşların çoğu doğru.', 'Now on the beat': 'Şimdi tam vuruşta', 'Now hold them longer': 'Şimdi daha uzun tut', 'Every note right': 'Her nota doğru', 'Nearly there': 'Az kaldı', 'Good start': 'İyi başlangıç', 'Take it slowly': 'Yavaş yavaş',
+  'Again, slower': 'Yeniden, daha yavaş', 'Play it all again': 'Hepsini yeniden çal', 'Play it again': 'Yeniden çal', 'Repeat {}': 'Tekrarla: {}', 'I could check too few notes for a score.': 'Puan için çok az nota kontrol edebildim.', 'The microphone hears one note at a time, so notes in chords or over a ringing bass stay unchecked.': 'Mikrofon tek seferde bir nota duyar. Akorlardaki ve çınlayan basın üstündeki notalar kontrol edilmez.', 'For a score, play one hand, or connect the piano with a USB cable.': 'Puan için tek elle çal ya da piyanoyu USB kablosuyla bağla.',
+  '{} of {}': '{} / {}', 'notes heard right, the others not checked': 'nota doğru duyuldu, diğerleri kontrol edilmedi', 'right keys first time': 'ilk seferde doğru tuş', 'right keys': 'doğru tuş', 'on time': 'zamanında', 'hold length, not checked': 'tutma süresi, kontrol edilmedi', 'held long enough': 'yeterince uzun tutuldu',
+  'Bars: green is clean, yellow has one slip or timing, red has more': 'Ölçüler: yeşil temiz, sarıda bir hata veya zamanlama sorunu var, kırmızıda daha fazla', 'Change settings': 'Ayarları değiştir', 'Now the whole song': 'Şimdi bütün şarkı', 'Now keep time, slowly': 'Şimdi tempolu, yavaşça', 'A little faster': 'Biraz daha hızlı', 'Now the left hand': 'Şimdi sol el', 'Now both hands': 'Şimdi iki el', 'Now as written': 'Şimdi yazıldığı gibi',
+  'Falling notes above a piano keyboard': 'Piyano klavyesinin üstüne düşen notalar', 'Start one bar earlier': 'Bir ölçü önce başla', 'Start one bar later': 'Bir ölçü sonra başla', 'End one bar earlier': 'Bir ölçü önce bitir', 'End one bar later': 'Bir ölçü sonra bitir', 'Shorter first bar': 'Daha kısa ilk ölçü', 'Longer first bar': 'Daha uzun ilk ölçü',
+};
+// Where Turkish puts the changing parts in another order.
+const ORDER = { 'Right hand: {} empty from beat {}.': [1, 0], 'Left hand: {} empty from beat {}.': [1, 0] };
+
+const exact = new Map(), patterns = [];
+for (const [en, tr] of Object.entries(TR)) {
+  if (!en.includes('{}')) { exact.set(en.toLowerCase(), tr); continue; }
+  // A changing part is a number, a title, or something short within one sentence.
+  const part = /^\{\} (beats?|bars|notes?|songs|of|to check|wrong|slips)/.test(en) ? '([\\d⅛¼⅓½⅔¾.]+)' : /^(“|Remove|Now play|Opening|typed by)/.test(en) ? '(.+?)' : '((?:(?!, |[.?!:] ).)+?)';
+  const source = en.split('{}').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(part);
+  patterns.push({ test: new RegExp(`^${source}$`, 'i'), tr, order: ORDER[en], size: en.length });
+}
+patterns.sort((a, b) => b.size - a.size);
+
+const like = (model, text) => (/^\p{Lu}/u.test(model) ? text[0].toLocaleUpperCase('tr') + text.slice(1) : /^\p{Ll}/u.test(model) ? text[0].toLocaleLowerCase('tr') + text.slice(1) : text);
+
+function whole(text) {
+  const found = exact.get(text.toLowerCase());
+  if (found) return like(text, found);
+  for (const { test, tr, order } of patterns) {
+    const m = test.exec(text);
+    if (!m) continue;
+    const parts = m.slice(1).map((p) => turkish(p) ?? p);
+    let i = 0;
+    const out = tr.replace(/\{\}/g, () => parts[order ? order[i++] : i++]);
+    return tr[0] === '{' ? out : like(text, out);
+  }
+  return null;
+}
+
+// The Turkish text, or null when nothing in it is known.
+export function turkish(text) {
+  const done = whole(text) ?? (/[^.]\.$/.test(text) ? whole(text.slice(0, -1))?.concat('.') : null);
+  if (done) return done;
+  for (const [cut, join] of [[/(?<=[.?!:]) (?=[\p{Lu}“(])/u, ' '], [/, /, ', ']]) {
+    const parts = text.split(cut);
+    if (parts.length < 2) continue;
+    const mine = parts.map((p) => turkish(p));
+    if (mine.some((p) => p)) return mine.map((p, i) => p ?? parts[i]).join(join);
+  }
+  return null;
+}
+
+let language = 'en', watcher = null;
+export const say = (text) => (language === 'tr' && turkish(text)) || text; // for text drawn on the canvas
+
+const given = new WeakMap(); // text node or element -> the English it had
+const LABELS = ['placeholder', 'aria-label'];
+
+function show(node) {
+  if (node.nodeType === 3) {
+    const kept = given.get(node), english = kept && node.data === kept.shown ? kept.english : node.data, word = english.trim();
+    if (!word || node.parentElement?.closest('script, style, [data-as-is]')) return;
+    const shown = language === 'tr' ? english.replace(word, () => turkish(word) ?? word) : english;
+    given.set(node, { english, shown });
+    if (node.data !== shown) node.data = shown;
+    return;
+  }
+  if (node.nodeType !== 1) return;
+  for (const label of LABELS) if (node.hasAttribute(label)) {
+    const id = `en-${label}`, now = node.getAttribute(label), kept = given.get(node)?.[id], english = kept && kept.shown === now ? kept.english : now, shown = language === 'tr' ? turkish(english) ?? english : english;
+    given.set(node, { ...given.get(node), [id]: { english, shown } });
+    if (now !== shown) node.setAttribute(label, shown);
+  }
+  for (const child of node.childNodes) show(child);
+}
+
+export function speak(which) {
+  language = which;
+  document.documentElement.lang = which;
+  show(document.body);
+  watcher ??= new MutationObserver((changes) => {
+    for (const c of changes) { if (c.type === 'childList') c.addedNodes.forEach(show); else show(c.target); }
+  });
+  watcher.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: LABELS });
+}

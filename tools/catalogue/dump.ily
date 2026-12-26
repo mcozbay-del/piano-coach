@@ -3,8 +3,11 @@
 #(define dump-staves '())
 #(define (dump . xs) (if (not dump-port) (set! dump-port (open-output-file (getenv "DUMPFILE")))) (for-each (lambda (x) (display x dump-port) (display " " dump-port)) xs) (newline dump-port) (force-output dump-port))
 #(define (staff-no ctx) (let* ((st (ly:context-find ctx 'Staff)) (st (or st ctx)) (k (assq st dump-staves))) (if k (cdr k) (begin (set! dump-count (+ 1 dump-count)) (set! dump-staves (acons st dump-count dump-staves)) (dump "S" dump-count (ly:context-id st) (let ((g (ly:context-find ctx 'PianoStaff))) (if g "piano" "-")) (let ((i (ly:context-property st 'instrumentName))) (if (string? i) (string-delete #\space i) "-"))) dump-count))))
+#(define head-count 0)
+#(define dump-voices '())
+#(define (voice-no ctx) (let* ((v (or (ly:context-find ctx 'Voice) ctx)) (k (assq v dump-voices))) (if k (cdr k) (let ((n (+ 1 (length dump-voices)))) (set! dump-voices (acons v n dump-voices)) n))))
 #(define (note-dumper ctx)
-  (let ((ties '()))
+  (let ((ties '()) (heads (make-hash-table)))
   (make-engraver
    (acknowledgers
     ((note-head-interface engraver grob source)
@@ -12,12 +15,11 @@
        (if (ly:stream-event? ev)
         (let* ((p (ly:event-property ev 'pitch)) (now (ly:context-current-moment ctx)) (len (ly:event-property ev 'length)) (arts (ly:event-property ev 'articulations)))
          (if (and (ly:pitch? p) (ly:moment? len))
-          (dump "N" (staff-no (ly:translator-context source)) (ly:pitch-semitones p) (ly:pitch-notename p) (ly:pitch-alteration p) (ly:moment-main now) (ly:moment-grace now) (ly:moment-main len) (ly:moment-grace len) (if (any (lambda (a) (ly:in-event-class? a 'tie-event)) (if (list? arts) arts '())) "T" "-") (let ((f (filter (lambda (a) (ly:in-event-class? a 'fingering-event)) (if (list? arts) arts '())))) (if (pair? f) (let ((d (ly:event-property (car f) 'digit))) (if (number? d) d "-")) "-"))))))))
+          (dump "N" (staff-no (ly:translator-context source)) (ly:pitch-semitones p) (ly:pitch-notename p) (ly:pitch-alteration p) (ly:moment-main now) (ly:moment-grace now) (ly:moment-main len) (ly:moment-grace len) (if (any (lambda (a) (ly:in-event-class? a 'tie-event)) (if (list? arts) arts '())) "T" "-") (let ((f (filter (lambda (a) (ly:in-event-class? a 'fingering-event)) (if (list? arts) arts '())))) (if (pair? f) (let ((d (ly:event-property (car f) 'digit))) (if (number? d) d "-")) "-")) (begin (set! head-count (+ 1 head-count)) (hashq-set! heads grob head-count) head-count) (voice-no (ly:translator-context source))))))))
     ((tie-interface engraver grob source) (if (ly:spanner? grob) (set! ties (cons (cons grob (staff-no (ly:translator-context source))) ties)))))
-   ((stop-translation-timestep engraver)
-     (for-each (lambda (t) (let* ((h (ly:spanner-bound (car t) RIGHT)) (ev (if (ly:grob? h) (ly:grob-property h 'cause) #f)) (p (if (ly:stream-event? ev) (ly:event-property ev 'pitch) #f)))
-       (dump "T" (cdr t) (if (ly:pitch? p) (ly:pitch-semitones p) "?") (ly:moment-main (ly:context-current-moment ctx))))) ties)
-     (set! ties '())))))
+   ((finalize engraver)
+     ; Only now does every tie know both of its notes.
+     (for-each (lambda (t) (dump "T" (cdr t) (hashq-ref heads (ly:spanner-bound (car t) LEFT) "?") (hashq-ref heads (ly:spanner-bound (car t) RIGHT) "?"))) (reverse ties))))))
 #(define (bar-dumper ctx)
   (let ((last #f) (begun #f))
   (make-engraver

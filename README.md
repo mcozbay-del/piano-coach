@@ -25,6 +25,8 @@ When a song is not there, “Add a song” takes a file, and two links look for 
 
 The file and your corrections stay on the phone.
 
+A MIDI file does not always say where bars begin. The app guesses an upbeat, and you can move the bar lines in the song's settings.
+
 Known limits: repeat signs are not followed, pieces without bar lines are mostly marked as unsure in a PDF, and finger numbers are suggestions unless the source prints them.
 
 ## Run it
@@ -34,7 +36,7 @@ npm start     # then open http://localhost:8080
 npm test
 ```
 
-There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
+There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
 
 ## Not tested yet
 

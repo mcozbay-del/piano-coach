@@ -30,9 +30,10 @@ export function toSong(entry, piece) {
   notes.forEach((n, i) => { n.finger = printed[i] ?? n.finger; });
   const { from, who, licence, url } = piece.credit;
   return {
-    id: entry.id, title: entry.title, by: entry.by, bpm: piece.bpm, beatsPerBar: piece.beats, bars: piece.starts.length - 1, barStarts: piece.starts,
+    id: entry.id, title: entry.title, by: entry.by, bpm: piece.bpm, tempos: piece.tempos, beatsPerBar: piece.beats, bars: piece.starts.length - 1, barStarts: piece.starts,
     hasLeft: notes.some((n) => n.hand === 'L'), start: entry.left ? 'easy' : 'full', notes,
     credit: [
+      piece.unchecked ? 'Notes not checked yet: some places look odd for one hand, so trust your ear.' : '',
       piece.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
       piece.guessedBpm ? 'The source gives no speed, so 100% is my guess.' : '',
       from === 'PDMX' ? 'The source does not say which hand plays what, so the hands are my best guess.' : '',

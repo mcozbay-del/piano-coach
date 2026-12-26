@@ -14,3 +14,5 @@ Then:
 `mutopia.txt` and `pdmx.txt` hold the choices: title, composer, other names, speed. PDMX pieces are only taken when they are listed there. `build.mjs` refuses a piece when bars are empty or do not add up, when notes fall outside the piano or when chords do not fit a hand.
 
 Leave out: arrangements by a named person who is not the one that released them, and anything with a copyright notice.
+
+Every tie names the two notes it joins, so ties are never guessed. The staff says which hand plays, unless that hand could not do it: then a whole voice goes to the other hand. `hands.txt` corrects guessed hands. `build.mjs` also counts places that look wrong for one hand; a piece with many stays out, one with a few says "Notes not checked yet". `/tmp/cat-report.txt` and `/tmp/cat-odd.txt` list the counts and the unlikely speeds.

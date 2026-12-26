@@ -1,6 +1,7 @@
 // Reads MusicXML, plain or compressed (.mxl), into the same form the PDF reader gives.
 
 import { splitHands } from './hands.js';
+import { tempoMap } from '../songs.js';
 import { fail } from './fail.js';
 
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -44,7 +45,8 @@ export async function readMusicXml(bytes) {
   // The piano is the part with two staves. Otherwise two parts are taken as two hands.
   const piano = parts.findLast((p) => staves(p) === 2);
   const use = piano ? [piano] : parts.slice(-2), notes = [], bars = [];
-  let bpm = null, beatsPerBar = 4;
+  let beatsPerBar = 4;
+  const speeds = [];
   use.forEach((part, partNumber) => {
     let start = 0, division = 1, beats = 4;
     const ties = new Map();
@@ -56,7 +58,7 @@ export async function readMusicXml(bytes) {
           if (el.querySelector('time > beats')) beats = (text(el, 'time > beats').split('+').reduce((s, v) => s + Number(v), 0) * 4) / Number(text(el, 'time > beat-type'));
         }
         const tempo = Number((el.tagName === 'sound' ? el : el.querySelector('sound[tempo]'))?.getAttribute('tempo'));
-        if (tempo && !bpm) bpm = Math.round(tempo);
+        if (tempo && !partNumber) speeds.push([start + at, tempo]);
         if (el.tagName === 'backup') at -= Number(text(el, 'duration')) / division;
         if (el.tagName === 'forward') at += Number(text(el, 'duration')) / division;
         if (el.tagName !== 'note' || el.querySelector('cue')) continue;
@@ -90,7 +92,7 @@ export async function readMusicXml(bytes) {
   if (alone && Math.min(...notes.map((n) => n.pitch)) < 55) splitHands(notes);
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
   return {
-    title: text(doc, 'work > work-title') || text(doc, 'movement-title'), bpm: bpm && Math.max(30, Math.min(240, bpm)), beatsPerBar, bars, notes,
+    title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
     guessedHands: alone && notes.some((n) => n.hand === 'L'), skippedStaves: Boolean(piano) && parts.length > 1, repeats: Boolean(doc.querySelector('repeat')),
   };
 }

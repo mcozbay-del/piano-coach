@@ -7,4 +7,7 @@ for x in *.ly *.ily; do [ -f "$x" ] || continue
   sed -i -E "s/'MarkEvent/'AdHocMarkEvent/; s/\\\\applyMusic #unfold-repeats/\\\\unfoldRepeats/; s/#1\\\\tuplet/#1 \\\\tuplet/; s/-?\\\\deprecated(dim|cresc)/\\\\\1/; /override-auto-beam-setting/d; /^ *\\\\override Fingering.staff-padding = #'\(\)/d" "$x"
 done
 export DUMPFILE=$here/dump/$2.txt; rm -f "$DUMPFILE"
-timeout ${LIMIT:-100} lilypond -dbackend=null -dno-point-and-click -dinclude-settings="$here/dump.ily" -o out "$f" > "$here/log/$2.log" 2>&1; cd /; rm -rf "$w"
+timeout ${LIMIT:-100} lilypond -dbackend=null -dno-point-and-click -dinclude-settings="$here/dump.ily" -o out "$f" > "$here/log/$2.log" 2>&1 &
+# Only the notes are wanted: stop before the pages are laid out.
+p=$!; while kill -0 $p 2>/dev/null; do grep -q "Finding the ideal\|Fitting music\|output-stencils" "$here/log/$2.log" && { kill $p; break; }; sleep 0.2; done
+wait $p 2>/dev/null; cd /; rm -rf "$w"

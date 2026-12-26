@@ -9,11 +9,11 @@ export function toSong(score, { id, title, kind = 'PDF' }) {
     ...(n.page == null ? {} : { page: n.page, x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10 }), ...(n.grace ? { grace: true } : {}),
   })));
   const song = {
-    id, own: true, title: title || score.title || 'Untitled', by: `Your ${kind}`, kind,
-    bpm: score.bpm || DEFAULT_BPM, guessedBpm: !score.bpm, beatsPerBar: score.beatsPerBar, bars: bars.length,
+    id, own: true, title: (title || score.title || 'Untitled').replaceAll('\ufb01', 'fi').replaceAll('\ufb02', 'fl'), by: `Your ${kind}`, kind,
+    bpm: score.bpm || DEFAULT_BPM, ...(score.tempos ? { tempos: score.tempos } : {}), guessedBpm: !score.bpm, beatsPerBar: score.beatsPerBar, bars: bars.length,
     barStarts: [...bars.map((b) => round(b.start)), round(bars.at(-1).start + bars.at(-1).length)],
     sheet: bars.map(({ page, x0, x1, y0, y1, doubtful, rests, staves }) => ({ page, x0, x1, y0, y1, doubtful, rests, staves })),
-    free: bars.some((b) => b.free), guessedHands: Boolean(score.guessedHands), live: Boolean(score.live), repeats: Boolean(score.repeats),
+    free: bars.some((b) => b.free), guessedHands: Boolean(score.guessedHands), live: Boolean(score.live), ...(score.upbeat ? { upbeat: score.upbeat } : {}), repeats: Boolean(score.repeats),
     hasLeft: notes.some((n) => n.hand === 'L'), notes,
   };
   song.start = song.hasLeft ? 'easy' : 'full';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, barsToRepeat, weakest } from '../js/engine.js';
-import { SONGS, songById, atLevel, noteName, spellingOf, parsePart, pitchOf } from '../js/songs.js';
+import { SONGS, songById, atLevel, noteName, spellingOf, parsePart, pitchOf, tempoMap } from '../js/songs.js';
 
 const run = (s, seconds) => { for (let t = 0; t < seconds; t += 0.01) s.tick(0.01); };
 const make = (song, options) => { const events = []; const s = new Session(song, { ...options, emit: (e) => events.push(e) }); return { s, events, types: () => events.map((e) => e.type) }; };
@@ -216,4 +216,19 @@ test('by microphone, a sound that may be a voice never moves a chord on', () => 
   assert.equal(s.wrongs.length, 0);
   s.noteOn(64, { chords: false });
   assert.equal(s.index, 3);
+});
+
+test('a song can change its speed on the way', () => {
+  const { bpm, tempos } = tempoMap([[0, 60], [4, 60], [4, 120], [20, 119.6]], 40);
+  assert.deepEqual([bpm, tempos], [120, [[0, 60], [4, 120]]]);
+  assert.deepEqual(tempoMap([[0, 90]], 10), { bpm: 90 });
+  const notes = Array.from({ length: 12 }, (_, i) => ({ pitch: 60 + i, start: i, dur: 1, hand: 'R' }));
+  const { s } = make({ bpm, tempos, beatsPerBar: 4, bars: 3, notes }, { mode: 'listen' });
+  while (s.pos < 0) s.tick(0.01);
+  run(s, 4);
+  assert.ok(Math.abs(s.pos - 4) < 0.1, `${s.pos}`);
+  run(s, 2);
+  assert.ok(Math.abs(s.pos - 8) < 0.1, `${s.pos}`);
+  s.speed = 0.5; run(s, 1);
+  assert.ok(Math.abs(s.pos - 9) < 0.1, `${s.pos}`);
 });

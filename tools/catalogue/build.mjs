@@ -2,6 +2,7 @@
 // node build.mjs <mutopia dir> <pdmx dir>
 import fs from 'node:fs';
 import path from 'node:path';
+import { tempoMap, bpmAt } from '../../js/songs.js';
 import { splitHands } from '../../js/score/hands.js';
 
 const [mutopia, pdmx] = process.argv.slice(2), here = import.meta.dirname, out = path.join(here, '../../library');
@@ -40,27 +41,56 @@ function check(p) {
   return '';
 }
 
-// 1 easy, 2 medium, 3 hard, from the busier bars: how many keys a second, how many at once, how many black ones.
-function level(p, title, by) {
-  const real = p.notes.filter((n) => !n[6]), counts = p.starts.slice(1).map((end, i) => real.filter((n) => n[1] >= p.starts[i] - 0.01 && n[1] < end - 0.01).length / Math.max(1, end - p.starts[i])).sort((x, y) => x - y);
-  const rate = counts[Math.floor(counts.length * 0.8)] * (Math.max(66, Math.min(200, p.bpm)) / 60);
-  const thick = real.length / new Set(real.map((n) => n[1])).size, black = real.filter((n) => n[4].length > 1).length / real.length;
-  p.hard = rate * 0.5 + (thick - 1) * 0.5 + black * 1.4 + (p.notes.some((n) => n[3] === 'L') ? 0.3 : 0);
-  if (/Sonata(?! facile)/.test(title) && /Beethoven|Mozart/.test(by) && !/Op\. 49|Moonlight Sonata, 1st/.test(title)) return 3;
-  return p.hard < 2.9 ? 1 : p.hard < 5.3 ? 2 : 3;
+// 1 easy, 2 medium, 3 hard. The weights were fitted to 53 well-known pieces whose level teachers agree on.
+function level(p) {
+  const real = p.notes.filter((n) => !n[6]), bpmOf = (beat) => bpmAt(p, beat);
+  const bars = p.starts.slice(1).map((to, i) => ({ from: p.starts[i], to })).filter((b) => b.to - b.from > 0.9);
+  const busy = (starts) => {
+    const rates = bars.map(({ from, to }) => starts.filter((s) => s >= from - 0.01 && s < to - 0.01).length / (((to - from) * 60) / Math.max(50, Math.min(220, bpmOf(from))))).sort((x, y) => x - y);
+    return rates[Math.floor(rates.length * 0.8)] || 0;
+  };
+  const strikes = { R: strikesOf(real, 'R'), L: strikesOf(real, 'L') }, all = [...strikes.R, ...strikes.L];
+  const wide = all.filter((s) => s.high - s.low > 9 || s.count > 3).length / all.length;
+  const leaps = Object.values(strikes).flatMap((l) => l.slice(1).filter((s, i) => Math.abs(s.low + s.high - l[i].low - l[i].high) > 18)).length / all.length;
+  const right = new Set(strikes.R.map((s) => s.start)), left = strikes.L.map((s) => s.start), apart = left.filter((s) => !right.has(s)).length / new Set([...right, ...left]).size;
+  p.hard = 0.16 * Math.max(...Object.values(strikes).map((l) => busy(l.map((s) => s.start)))) + 0.06 * busy(real.map((n) => n[1]))
+    + 3.55 * wide + 0.79 * leaps + 1.55 * (real.filter((n) => n[4].length > 1).length / real.length) + 0.79 * apart + (left.length ? 0.4 : 0) + 0.44 * Math.min(1, (p.starts.length - 1) / 80);
+  return p.hard < 1.61 ? 1 : p.hard < 2.82 ? 2 : 3;
+}
+
+// Every moment a hand presses something: { start, low, high, count }.
+function strikesOf(notes, hand) {
+  const found = new Map();
+  for (const n of notes) if (n[3] === hand) { const s = found.get(n[1]) || { start: n[1], low: 999, high: 0, count: 0 }; s.low = Math.min(s.low, n[0]); s.high = Math.max(s.high, n[0]); s.count++; found.set(n[1], s); }
+  return [...found.values()].sort((a, b) => a.start - b.start);
+}
+
+// Reasons not to trust the notes or the hands yet. Many of them keep a piece out; a few are told to the player.
+function faults(p) {
+  const real = p.notes.filter((n) => !n[6]), R = strikesOf(real, 'R'), L = strikesOf(real, 'L');
+  const stretch = [...R, ...L].filter((s) => s.high - s.low > 16).length; // more than a tenth
+  // The right hand strikes something while it still holds a key too far away.
+  const mine = real.filter((n) => n[3] === 'R');
+  const torn = R.filter((s) => s.high - s.low <= 16 && mine.some((n) => n[1] < s.start - 0.01 && n[1] > s.start - 8 && n[1] + n[2] > s.start + 0.13 && Math.max(n[0], s.high) - Math.min(n[0], s.low) > 16)).length;
+  // One hand has everything although the piece spans the whole keyboard.
+  const idle = p.starts.slice(1).filter((to, i) => { const here = real.filter((n) => n[1] >= p.starts[i] - 0.01 && n[1] < to - 0.01), hands = new Set(here.map((n) => n[3])), pitches = here.map((n) => n[0]); return hands.size === 1 && Math.max(...pitches) - Math.min(...pitches) > 28; }).length;
+  const moments = R.length + L.length, out = { lost: p.lost || 0, stretch, torn, idle };
+  const share = Math.max((3 * out.lost) / moments, stretch / moments, torn / moments, idle / (8 * p.starts.length));
+  return { ...out, share };
 }
 
 // ---------- the two sources ----------
 
 const songs = [], refused = [];
 function add(pick, piece, credit) {
-  if (pick.bpm) { piece.bpm = pick.bpm; piece.guessed = false; }
+  Object.assign(piece, pick.bpm ? { bpm: pick.bpm, guessed: false } : tempoMap(piece.speeds, piece.starts.at(-1)));
   if (!piece.bpm) { piece.bpm = 84; piece.guessed = true; }
-  const why = check(piece);
+  piece.faults = faults(piece);
+  const why = check(piece) || (piece.faults.share > 0.08 ? `hands or ties doubtful ${JSON.stringify(piece.faults)}` : '');
   if (why) { refused.push(`${pick.key} ${pick.title}: ${why}`); return; }
   let id = slug(pick.title.length > 24 ? pick.title : `${pick.title} ${pick.by.split(' ').at(-1)}`);
   while (songs.some((s) => s.id === id)) id += '-2';
-  songs.push({ id, title: pick.title, by: pick.by, also: pick.also, level: level(piece, pick.title, pick.by), bars: piece.starts.length - 1, left: piece.notes.some((n) => n[3] === 'L'), key: pick.key, piece: { ...piece, odd: undefined }, credit, odd: piece.odd });
+  songs.push({ id, title: pick.title, by: pick.by, also: pick.also, level: level(piece), bars: piece.starts.length - 1, left: piece.notes.some((n) => n[3] === 'L'), key: pick.key, piece: { ...piece, odd: undefined }, credit, odd: piece.odd });
 }
 
 const piano = json(`${mutopia}/piano.json`), hymns = json(`${mutopia}/hymn.json`), chosen = new Map(picks('mutopia.txt').map((p) => [p.key, p]));
@@ -85,7 +115,7 @@ for (const s of json(`${mutopia}/mut.json`)) {
   const by = pick.by || COMPOSERS[x.comp], same = by + s.notes.slice(0, 60).map((n) => n[0]).join();
   if (seen.has(same)) continue;
   seen.add(same);
-  add({ ...pick, by }, { bpm: s.bpm, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}` });
+  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}` });
 }
 
 const scores = new Map(json(`${pdmx}/cand.json`).map((x) => [path.basename(x.path, '.json'), x]));
@@ -142,7 +172,7 @@ for (const pick of picks('pdmx.txt')) {
   const wrong = starts.slice(1, -1).filter((s, i) => { const sign = signs.findLast((t) => t.time / q <= starts[i] + 0.01) || signs[0], want = sign ? (sign.numerator * 4) / sign.denominator : 4; return s - starts[i] > want + 0.02 || (i > 0 && s - starts[i] < want - 0.02); }).length;
   if (wrong > Math.max(2, starts.length * 0.02)) { refused.push(`${pick.key} ${pick.title}: ${wrong} of ${starts.length - 1} bars garbled`); continue; }
   add(pick, {
-    bpm: given ? Math.round(tempo.qpm) : 0, beats: time, starts, repeats: j.barlines.some((b) => /repeat/.test(b.subtype)),
+    speeds: given ? j.tempos.map((t) => [t.time / q, t.qpm]) : [], beats: time, starts, repeats: j.barlines.some((b) => /repeat/.test(b.subtype)),
     notes: notes.map((n) => [n.pitch, r3(n.start), r3(n.grace ? 0.12 : n.dur), n.hand, n.written, 0, n.grace ? 1 : 0]).filter((n) => n[2] > 0).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
   }, { from: 'PDMX', who: info.user.name, licence: LICENCES[x.lic], url: `https://musescore.com/score/${info.id}` });
 }
@@ -154,12 +184,16 @@ fs.mkdirSync(out);
 songs.sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }));
 let size = 0;
 for (const s of songs) {
-  const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, guessedBpm: piece.guessed || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, credit: s.credit, notes: piece.notes });
+  const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, tempos: piece.tempos, guessedBpm: piece.guessed || undefined, unchecked: piece.faults.share > 0.02 || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, credit: s.credit, notes: piece.notes });
   fs.writeFileSync(`${out}/${s.id}.json`, text);
   size += text.length;
 }
 const index = songs.map((s) => [s.id, s.title, s.by, s.also, s.level, s.bars, s.left ? 1 : 0, tags(s)].filter((v, i) => i < 7 || v));
 function tags(s) { return (CHRISTMAS.test(`${s.title} ${s.also}`) ? 'x' : '') + (KNOWN.test(s.title) ? 'k' : ''); }
 fs.writeFileSync(`${out}/index.json`, `[\n${index.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
-fs.writeFileSync('/tmp/cat-report.txt', songs.map((s) => `${s.key.padEnd(12)} ${s.piece.hard.toFixed(2)} L${s.level} ${String(s.piece.bpm).padStart(3)}${s.piece.guessed ? '?' : ' '} beats ${s.piece.beats} bars ${s.bars} n ${s.piece.notes.length} odd ${s.odd.toFixed(2)} ${s.piece.repeats ? 'rep' : ''} | ${s.title} | ${s.by} | ${s.credit.licence}`).join('\n'));
+// How long each piece takes, to find speeds that cannot be right.
+const minutes = ({ piece: p }) => (p.tempos || [[0, p.bpm]]).reduce((t, [at, bpm], i, all) => t + ((all[i + 1]?.[0] ?? p.starts.at(-1)) - at) / bpm, 0);
+const dense = (s) => new Set(s.piece.notes.map((n) => n[1])).size / minutes(s) / 60;
+fs.writeFileSync('/tmp/cat-odd.txt', songs.filter((s) => minutes(s) > 11 || dense(s) < 0.9 || dense(s) > 12).map((s) => `${s.key} ${s.title} | ${s.by}: ${minutes(s).toFixed(1)} min, ${dense(s).toFixed(1)} a second, ${JSON.stringify((s.piece.tempos || [[0, s.piece.bpm]]).slice(0, 8))}${s.piece.guessed ? ' guessed' : ''}`).join('\n'));
+fs.writeFileSync('/tmp/cat-report.txt', songs.map((s) => `${s.key.padEnd(12)} ${s.piece.hard.toFixed(2)} L${s.level} ${String(s.piece.bpm).padStart(3)}${s.piece.guessed ? '?' : ' '} beats ${s.piece.beats} bars ${s.bars} n ${s.piece.notes.length} odd ${s.odd.toFixed(2)} ${s.piece.repeats ? 'rep' : ''} ${JSON.stringify(s.piece.faults)} | ${s.title} | ${s.by} | ${s.credit.licence}`).join('\n'));
 console.log(`${songs.length} pieces, ${(size / 1e6).toFixed(1)} MB. Left out ${refused.length}:\n${refused.join('\n')}`);

@@ -162,7 +162,7 @@ p211|The Carrier of Large Stones||Le porteur de grosses pierres
 p212|She Who Talks Too Much||Celle qui parle trop
 p217|Gnossienne No. 3|||60
 p218|Gnossienne No. 2|||60
-p219|Gnossienne No. 1|||72
+p219|-
 p220|Gymnopédie No. 2||Jimnopedi|66
 p224|Gymnopédie No. 3||Jimnopedi|60
 p225|Gymnopédie No. 1||Jimnopedi|72

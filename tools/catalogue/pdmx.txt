@@ -88,7 +88,7 @@ QmYXweAByLp|Minute Waltz, Op. 64 No. 1|Frédéric Chopin|Dakika valsi, Valse du 
 QmXuaSpKjt2|Cantabile in B-flat|Frédéric Chopin|
 QmeGXMTQpSb|Étude in C-sharp minor, Op. 10 No. 4|Frédéric Chopin|Etüt, Torrent
 Qmd9krjmxX9|Étude in F, Op. 10 No. 8|Frédéric Chopin|Etüt
-QmcgjQVzWTS|Winter Wind Étude, Op. 25 No. 11|Frédéric Chopin|Etüt, Kış rüzgarı
+QmcgjQVzWTS|Winter Wind Étude, Op. 25 No. 11|Frédéric Chopin|Etüt, Kış rüzgarı|138
 QmV5V9W12c8|Prelude in D minor, Op. 28 No. 24|Frédéric Chopin|Prelüd
 QmPdXKTQYQ5|Prelude in C major, BWV 846|J. S. Bach|Well-Tempered Clavier, Do majör prelüd, Ave Maria
 QmTJYYLf7Pa|Fugue in C major, BWV 846|J. S. Bach|Well-Tempered Clavier, Füg

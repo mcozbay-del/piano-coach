@@ -25,6 +25,16 @@ export function setBarLength(song, bar, length) {
   for (const n of after) n.start = round(n.start + by);
 }
 
+// Moves every bar line of a song whose bars all have the same length, so that the first bar has this many beats.
+export function setFirstBar(song, first) {
+  const beats = song.beatsPerBar, end = Math.max(...song.notes.map((n) => n.start + n.dur)), starts = [0];
+  for (let at = first; at < end - 0.01; at += beats) starts.push(round(at));
+  starts.push(round(Math.max(end, starts.at(-1) + (starts.length > 1 ? beats : first))));
+  song.barStarts = starts;
+  song.bars = starts.length - 1;
+  song.sheet = Array.from({ length: song.bars }, () => ({ doubtful: false }));
+}
+
 // Stretches of a bar where a hand that plays in it has neither a note nor a rest: { hand, at, length }, counted from the bar's start.
 export function gaps(song, bar) {
   const from = barStart(song, bar), length = barLength(song, bar), found = [];
