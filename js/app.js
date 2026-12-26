@@ -11,6 +11,7 @@ import { prepare as prepareSearch, search } from './search.js';
 import { soundType } from './soundfile.js';
 import { compare, isBackup, pack, unpack } from './backup.js';
 import { forget, stored } from './stored.js';
+import { CARE, TEST_KEYS, TEST_SONG, advise, report } from './tune.js';
 import { speak, titleIn } from './words.js';
 import { HANDS, barsText, endText, stepText } from './report.js';
 
@@ -31,7 +32,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(`pc.${key}`, JSON.stringify(value)); } catch { /* private mode */ } },
 };
 const usualNames = (language) => (language === 'tr' ? 'solfege' : 'letters');
-const settings = { names: null, click: 'on', language: /^tr\b/i.test(navigator.language) ? 'tr' : 'en', ...store.get('settings', {}) };
+const settings = { names: null, click: 'on', care: 'normal', language: /^tr\b/i.test(navigator.language) ? 'tr' : 'en', ...store.get('settings', {}) };
 let namesChosen = Boolean(settings.names); // otherwise they follow the language
 settings.names ??= usualNames(settings.language);
 const keep = () => store.set('settings', { ...settings, names: namesChosen ? settings.names : null });
@@ -40,6 +41,7 @@ const progress = store.get('progress', {});
 
 const sound = new Sound();
 const input = new Input(sound);
+input.setCare(CARE[settings.care] ?? 1);
 const stage = new Stage($('#stage'), input);
 const name = (pitch) => noteName(pitch, settings.names === 'solfege' ? 'solfege' : 'letters', stage.spelling);
 
@@ -175,6 +177,9 @@ $('#home').addEventListener('click', (e) => {
 });
 $('#source').onclick = () => soundCheck();
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; namesChosen = true; keep(); });
+const setCare = (v) => { settings.care = v; input.setCare(CARE[v]); $('#care').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); keep(); };
+segment($('#care'), settings.care, setCare);
+$('#tune').onclick = () => tune(() => { closeSheet(); drawHome(); });
 segment($('#click'), settings.click, (v) => { settings.click = v; keep(); });
 segment($('#language'), settings.language, (v) => {
   settings.language = v;
@@ -230,13 +235,7 @@ async function saveSongs(then = null) {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'close') close();
     if (what !== 'save') return;
-    if (share) {
-      try { await navigator.share({ files: [file] }); done(); return; } catch (error) { if (error.name === 'AbortError') return; console.error(error); }
-    }
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(file); link.download = file.name; link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    done();
+    if (await handOver(file)) done();
   };
 }
 
@@ -552,10 +551,7 @@ function testKeys(kind, then) {
   const faint = () => kind === 'mic' && peak < input.noise * 10; // hardly louder than the room
   const timer = setInterval(() => {
     peak = Math.max(peak, input.level);
-    const bar = $('.meter i', panel);
-    if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(Math.max(input.level, 1e-6)) / 4.3)).toFixed(3)})`;
-    const levels = $('#levels', panel);
-    if (levels && input.peak) levels.textContent = `Loudest sound: ${Math.round(input.peak * 100000)}. Room: ${Math.round(input.noise * 100000)}.`;
+    drawLevels(panel);
     if (!heard.length && performance.now() - started > 9000) {
       hint.textContent = kind === 'mic'
         ? 'Nothing yet. If the bar does not move when you play, turn the piano up, unplug headphones, or move the phone closer.'
@@ -567,6 +563,127 @@ function testKeys(kind, then) {
     if (what === 'ok') done();
     if (what === 'other') soundCheck(then);
   };
+}
+
+// ---------- setting the microphone ----------
+
+function offerTune() { if (input.source === 'mic' && session.mode === 'wait') $('#not-heard').hidden = false; }
+$('#not-heard').onclick = () => { if (!running) return; stop(); remember(); tune(paused); };
+
+// First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
+async function tune(then) {
+  if (input.source !== 'mic') {
+    try { await sound.unlock(); await input.startMic(); chose = true; } catch (error) { soundCheck(then, explain('mic', error)); return; }
+  }
+  let falseNotes = 0, misses = 0, first = 0, tried = 0, test = null;
+  input.peak = 0;
+  const panel = openSheet(`<h2>Set the microphone</h2>
+    <p id="ask" class="ask" role="status">Be quiet for a moment. I listen to the room.</p>
+    <div class="heard">${TEST_KEYS.map(() => '<span></span>').join('')}</div>
+    <div class="meter" aria-hidden="true"><i></i></div><p class="note" id="levels"></p>
+    <p class="note" id="hint"></p>
+    <div class="actions"><button class="main" data-do="missed" hidden>I pressed it, nothing happened</button><button class="quiet" data-do="close">Cancel</button></div>`,
+  () => { off(); clearInterval(timer); clearTimeout(wait); });
+  const ask = $('#ask', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel);
+  const next = () => {
+    const i = test.index;
+    tried = 0;
+    if (i >= TEST_KEYS.length) { tuned(then, { falseNotes, misses, first }); return; }
+    ask.textContent = i % 2 ? `Play ${name(TEST_KEYS[i])}` : `Play ${name(TEST_KEYS[i])}, softly`;
+    hint.textContent = 'The key is in the middle of the piano.';
+  };
+  const miss = (why) => {
+    tried++; misses++;
+    const better = advise(settings.care, { falseNotes: 0, misses });
+    if (better !== settings.care && falseNotes < 2) { setCare(better); misses = 0; hint.textContent = `${why} I listen more closely now. Play it again.`; } else hint.textContent = `${why} Play it again.`;
+  };
+  const off = input.listen((e) => {
+    if (e.source !== 'mic' && e.type !== 'maybe') return;
+    if (!test) { if (e.type === 'on') falseNotes++; return; }
+    if (e.type === 'maybe') { test.maybe(e.lag, e.sound); return; }
+    if (e.type !== 'on') return;
+    const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound });
+    if (test.index > before) {
+      const box = panel.querySelectorAll('.heard span')[before];
+      box.textContent = name(TEST_KEYS[before]); box.classList.add('on');
+      if (!tried) first++;
+      next();
+    } else if (said?.type === 'wrong') hint.textContent = (said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.';
+    else if (said?.type === 'unsure') miss('I heard something but could not tell which key.');
+  });
+  const timer = setInterval(() => drawLevels(panel), 60);
+  const wait = setTimeout(() => {
+    test = new Session(TEST_SONG, { mode: 'wait', byMic: true });
+    if (falseNotes > 1) setCare(advise(settings.care, { falseNotes, misses: 0 }));
+    missed.hidden = false;
+    next();
+  }, 3500);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'close') then();
+    if (what === 'missed') {
+      if (tried < 3) { miss('I did not hear it.'); return; }
+      test.skip(); next(); // nobody has to stay on one key
+    }
+  };
+}
+
+function drawLevels(panel) {
+  const bar = $('.meter i', panel), levels = $('#levels', panel);
+  if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 + Math.log10(Math.max(input.level, 1e-6)) / 4.3)).toFixed(3)})`;
+  if (levels && input.peak) levels.textContent = `Loudest sound: ${Math.round(input.peak * 100000)}. Room: ${Math.round(input.noise * 100000)}.`;
+}
+
+function tuned(then, { falseNotes, misses, first }) {
+  const all = TEST_KEYS.length, good = first >= all - 1;
+  const panel = openSheet(`<h2>${good ? 'I can hear you well' : 'I still miss some notes'}</h2>
+    <p>${`Heard at the first press: ${first} of ${all}.`}</p>
+    ${falseNotes > 1 ? '<p>The room is not quiet. Talking or music nearby can be taken for notes.</p>' : ''}
+    ${good ? '' : '<p>Turn the piano up and put the phone on the piano. If that does not help, save a sound report and send it to whoever helps you with the app.</p>'}
+    <div class="field"><div class="label">Microphone listens</div><div class="seg" id="care-here"><button data-v="low">Less</button><button data-v="normal">Normal</button><button data-v="high">More</button></div></div>
+    <div class="meter" aria-hidden="true"><i></i></div><p class="note" id="levels"></p>
+    <p class="note">More also hears soft notes, but takes talking for notes more easily.</p>
+    <div class="actions"><button class="main" data-do="done">Done</button><button data-do="again">Test again</button><button class="quiet" data-do="report">Save a sound report</button></div>`, () => clearInterval(timer));
+  const timer = setInterval(() => drawLevels(panel), 60);
+  segment($('#care-here', panel), settings.care, setCare);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'done') then();
+    if (what === 'again') tune(then);
+    if (what === 'report') soundReport(then);
+  };
+}
+
+function soundReport(then) {
+  const panel = openSheet(`<h2>Save a sound report</h2><p>I keep 20 seconds of what the microphone hears, talking too, with its settings and the notes I heard. The file stays on this phone until you send it.</p>
+    <p class="ask" id="ask" role="status">Tap Start and play a few keys.</p><div class="meter" aria-hidden="true"><i></i></div>
+    <div class="actions"><button class="main" data-do="start">Start</button><button class="quiet" data-do="close">Close</button></div>`, () => { clearInterval(timer); input.recording = null; });
+  const timer = setInterval(() => drawLevels(panel), 60), button = $('[data-do=start]', panel), ask = $('#ask', panel);
+  let file = null;
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'close') { then(); return; }
+    if (what !== 'start' || button.disabled) return;
+    if (file) { await handOver(file); return; }
+    button.disabled = true;
+    ask.textContent = 'Recording. Play a few keys, softly and normally.';
+    const { samples, rate, facts } = await input.record(20);
+    file = new File([report(samples, rate, { ...facts, sensitivity: settings.care })], 'piano-coach-sound.wav', { type: 'audio/wav' });
+    ask.textContent = 'The report is ready.';
+    button.textContent = 'Save the file';
+    button.disabled = false;
+  };
+}
+
+// The share sheet on a phone, a download elsewhere. True unless the player changed their mind.
+async function handOver(file) {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (error) { if (error.name === 'AbortError') return false; console.error(error); }
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file); link.download = file.name; link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return true;
 }
 
 // ---------- song setup ----------
@@ -745,6 +862,7 @@ function stop() {
   sound.stopAll();
   $('#count').hidden = true;
   $('#skip').hidden = true;
+  $('#not-heard').hidden = true;
   wakeLock?.release().catch(() => {});
   wakeLock = null;
 }
@@ -753,6 +871,9 @@ function pause() {
   if (!running) return;
   stop();
   remember();
+  paused();
+}
+function paused() {
   const panel = openSheet(`<h2>Paused</h2><p>${escape(titleOf(song))}, bar ${currentBar() + 1}</p>
     <div class="field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
     <div class="actions"><button class="main" data-do="go">Carry on</button><button data-do="again">Start over</button><button data-do="setup">Level and hands</button><button data-do="home">Other songs</button></div>`);
@@ -830,6 +951,7 @@ function onSession(e) {
       break;
     }
     case 'right':
+      $('#not-heard').hidden = true;
       flash(e.notes, 'good');
       if (session.mode === 'time') say('Right', '', 'good');
       else if (e.notes.length > 1) say(`Right, ${list(e.notes)}`, '', 'good', 700);
@@ -849,9 +971,10 @@ function onSession(e) {
       session.told = true;
       break;
     case 'unsure':
+      if (session.current()?.unsure >= 2) offerTune();
       say('I could not hear that clearly', session.mode === 'wait' ? 'Not counted as a mistake. Play it again, a little louder.' : 'Not counted as a mistake.', 'unsure');
       break;
-    case 'faint': say('That was very soft', 'Play a little louder, or turn the piano up', 'unsure'); break;
+    case 'faint': offerTune(); say('That was very soft', 'Play a little louder, or turn the piano up', 'unsure'); break;
     case 'wrong': {
       const target = e.wanted.length === 1 ? e.wanted[0].pitch : null;
       const octave = target != null && (e.pitch - target) % 12 === 0;
@@ -976,9 +1099,10 @@ function frame(now) {
     if (running) {
       session.tick(dt);
       if (song) drawWhere();
-      const quiet = input.source !== 'screen' && session.mode === 'wait' && now - input.lastHeard > 15000;
+      const quiet = input.source !== 'screen' && session.mode === 'wait' && now - input.lastHeard > (input.source === 'mic' ? 8000 : 15000);
       if (quiet && !silenceShown && running) {
         const step = session.current();
+        if (step) offerTune();
         if (step) say(`Play ${list(step.notes)}`, input.source === 'mic' ? 'I hear no piano. Is its speaker on, with no headphones?' : 'No key received. Is the piano still on?');
       }
       silenceShown = quiet;

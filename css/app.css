@@ -90,6 +90,9 @@ p { margin: 0; }
 #say strong span { display: inline-block; margin: 0 5px; }
 #say strong .R { color: #5db4ff; }
 #say strong .L { color: #ffb547; }
+.ask { font-size: 22px; font-weight: 650; }
+.seg + .meter, .field + .meter { margin-top: 12px; }
+#not-heard { align-self: center; margin: 0 auto 8px; padding: 8px 16px; }
 #more { font-size: 17px; color: var(--dim); }
 #say.good strong { color: var(--good); }
 #say.bad strong { color: var(--bad); }

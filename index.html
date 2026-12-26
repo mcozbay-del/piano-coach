@@ -43,6 +43,9 @@
       <div class="seg" id="names" role="group" aria-labelledby="names-label"><button data-v="letters">C D E</button><button data-v="solfege">Do Re Mi</button><button data-v="off">Off</button></div></div>
     <div class="row"><span id="click-label">Metronome click</span>
       <div class="seg" id="click" role="group" aria-labelledby="click-label"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <div class="row"><span id="care-label">Microphone listens</span>
+      <div class="seg" id="care" role="group" aria-labelledby="care-label"><button data-v="low">Less</button><button data-v="normal">Normal</button><button data-v="high">More</button></div></div>
+    <div class="row"><span>Notes are not heard?</span><button id="tune">Set the microphone</button></div>
     <p class="note">The click and the other hand stay silent while the microphone listens, so the app never hears itself.</p>
     <h2>My songs</h2>
     <p class="note" id="keep-note"></p>
@@ -61,6 +64,7 @@
     <button id="pause">Pause</button>
   </div>
   <div id="say" role="status" aria-live="polite"><strong></strong><span id="more"></span></div>
+  <button id="not-heard" hidden>Not heard? Set the microphone</button>
   <canvas id="stage" aria-label="Falling notes above a piano keyboard"></canvas>
   <div id="count" hidden></div>
 </main>

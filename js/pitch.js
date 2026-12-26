@@ -165,6 +165,7 @@ const QUIETEST = 0.00004, LEAST = 3, ROOM_UP = 0.005, SIDE = 5, ABOVE = 8, OVERT
 export class PitchTracker {
   constructor(sampleRate) {
     this.sampleRate = sampleRate;
+    this.care = 1; // above 1 it listens for clearer notes only, below 1 for fainter ones
     this.scale = sampleRate > 60000 ? 2 : 1;
     this.shortWin = 4096 * this.scale;
     this.longWin = 8192 * this.scale;
@@ -263,10 +264,10 @@ export class PitchTracker {
     h.push(flux);
     if (h.length > 16) h.shift();
 
-    const loudEnough = end > this.sampleRate * 0.3 && this.level > this.noise * 2.5;
+    const loudEnough = end > this.sampleRate * 0.3 && this.level > this.noise * 2.5 * this.care;
     const sinceLast = (end - this.lastOnset) / this.sampleRate;
     this.loudest = Math.max(this.level, this.loudest * 0.97);
-    const least = Math.min(0.002, this.noise * LEAST + this.loudest * 0.02); // after a loud note its own wavering is no attack
+    const least = Math.min(0.002, this.noise * LEAST * this.care + this.loudest * 0.02); // after a loud note its own wavering is no attack
     const plain = flux > median * 2.5 + 0.06 * base + least, knock = highFlux > highBase * 0.55 + least;
     if (sinceLast < 0.05) this.lastFlux = Math.max(this.lastFlux, flux);
     const wavering = sinceLast < 0.15 && flux < this.lastFlux * 0.45; // the strings of a chord beat against each other
@@ -299,7 +300,7 @@ export class PitchTracker {
       top = Math.max(top, mag[i]);
       near += this.room[i + SIDE] - this.room[i - SIDE];
       const around = Math.max(this.room[i], near / (2 * SIDE)), old = Math.max(before[i - 1], before[i], before[i + 1]);
-      if (mag[i] > around * ABOVE && mag[i] > old * 2.5) rise = Math.max(rise, mag[i] - old);
+      if (mag[i] > around * ABOVE * this.care && mag[i] > old * 2.5) rise = Math.max(rise, mag[i] - old);
     }
     if (rise < top * 0.3 || rise < QUIETEST) return;
     this.lastOnset = end;
@@ -346,7 +347,7 @@ export class PitchTracker {
     this.sound = { diff, binHz };
     if (gained < had * 0.004) return { type: 'bump', lag }; // a ringing note swelling, or a new one hidden under it
     const id = identify(diff, binHz);
-    if (!id || id.level < this.noise * 0.6) return { type: 'bump', lag };
+    if (!id || id.level < this.noise * 0.6 * this.care) return { type: 'bump', lag };
     const { best } = id;
     const info = { midi: best.midi, lag, confidence: best.explained, cents: best.cents, soft, gain: gained / had };
     this.debug = id;
