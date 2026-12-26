@@ -1,13 +1,15 @@
 // The page that turns a recording of a piano into a draft song. It is apart from the app because it needs shared
 // memory and a large download. The machine finds the notes; the beat and the bars are settled with the learner's ear.
 
+import { atLevel, noteName } from '../js/songs.js';
+import { Sound } from '../js/sound.js';
 import { library } from '../js/library.js';
 import { soundType } from '../js/soundfile.js';
 import { speak } from '../js/words.js';
 import { LOW } from './check.js';
 import { RATE } from './decode.js';
 import { findBars, findBeats, momentsOf } from './beats.js';
-import { draftSong, redraft } from './draft.js';
+import { borderOf, draftSong, redraft } from './draft.js';
 
 const STORE = 'piano-record-1', SHARED = 'piano-photo-1'; // the service worker leaves these alone; the second holds what the picture reader uses too
 const RUNNING = 'record-running';
@@ -104,7 +106,7 @@ const player = {
         if (b < now - 0.02) continue;
         const beep = this.room.createOscillator(), gain = this.room.createGain(), at = this.begun + b, loud = strong(i);
         beep.frequency.value = loud ? 1760 : 1175;
-        gain.gain.setValueAtTime(loud ? 0.5 : 0.28, at); gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
+        gain.gain.setValueAtTime(loud ? 0.75 : 0.2, at); gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
         beep.connect(gain).connect(this.room.destination);
         beep.start(at); beep.stop(at + 0.06);
         setTimeout(() => { if (this.source === from) onBeat(i); }, Math.max(0, (b - now) * 1000));
@@ -167,6 +169,8 @@ async function listen(file, { careful = false, anyway = false } = {}) {
 
 // ---------- the beat and the bars ----------
 
+const COUNTS = { 2: ['1 2', 'Like a march: left, right, left, right.'], 3: ['1 2 3', 'Like a waltz: one strong step, two light ones.'], 4: ['1 2 3 4', 'Like most pop songs. If you are not sure between 2 and 4, take 4.'] };
+
 function settle(song, bytes) {
   const notes = song.heard, all = momentsOf(notes);
   let beats = findBeats(notes).beats, bars = null, step = 'beat', lit = null;
@@ -178,9 +182,7 @@ function settle(song, bytes) {
     player.stop();
     const made = redraft({ ...song, at }, song.split);
     await library.save(made, bytes);
-    show('Your draft is ready', [`${made.notes.length} notes${at ? `, ${made.bars} bars` : ''}`, 'The app made this from the sound. A few notes, some lengths and the sharing between the hands can be wrong, so compare it with the recording. You can play that from the song\'s settings.',
-      made.mixed ? 'I may have heard something besides the piano. Check these notes with extra care.' : '',
-      at ? '' : 'Without a beat the song can only wait for you: the right keys in the right order. You can set the beat later in the song\'s settings.'], [['Open the song', () => { location.href = `../#play=${song.id}`; }]]);
+    if (made.hasLeft) handsStep(made, bytes); else ready(made);
   };
   function draw() {
     const listen = `<div class="actions"><button${player.playing ? '' : ' class="main"'} data-do="listen">${player.playing ? 'Stop' : 'Listen'}</button></div>`;
@@ -205,14 +207,14 @@ function settle(song, bytes) {
       ? `<h2>Is this the beat?</h2><p>I found ${notes.length} notes. Now listen: a click should fall where you would tap your foot.</p><div id="dots"></div>${listen}
         <div class="actions"><button data-do="beatok"${player.playing ? ' class="main"' : ''}>Sounds right</button><button data-do="tap">Tap it myself</button></div>
         <div class="actions tight"><button data-do="double">Twice as fast</button><button data-do="half">Half as fast</button><button data-do="skip">I can't tell</button></div>`
-      : `<h2>Where does a bar begin?</h2><p>The high click should fall on “one”.</p><div id="dots"></div>${listen}
-        <div class="field"><div class="label">Beats in a bar</div><div class="seg">${[2, 3, 4].map((n) => `<button data-beats="${n}" aria-pressed="${n === bars.perBar}">${n}</button>`).join('')}</div></div>
+      : `<h2>Which count fits?</h2><p>Count along with the clicks. The loud, high one is “one”.</p><div id="dots"></div>${listen}
+        <div class="field"><div class="label">Try each one and compare</div><div class="seg">${[2, 3, 4].map((n) => `<button data-beats="${n}" aria-pressed="${n === bars.perBar}">${COUNTS[n][0]}</button>`).join('')}</div><p class="note">${COUNTS[bars.perBar][1]}</p></div>
         <div class="actions"><button data-do="barsok"${player.playing ? ' class="main"' : ''}>Sounds right</button><button data-do="later">“One” is a beat later</button></div>
         <div class="actions tight"><button data-do="back">Back to the beat</button><button data-do="skip">I can't tell</button></div>`;
     dots();
     area.onclick = (e) => {
       const button = e.target.closest('button'), what = button?.dataset.do;
-      if (button?.dataset.beats) { bars.perBar = Number(button.dataset.beats); bars.first %= bars.perBar; draw(); }
+      if (button?.dataset.beats) { bars.perBar = Number(button.dataset.beats); bars.first %= bars.perBar; if (player.playing) draw(); else play(); }
       if (what === 'listen') { if (player.playing) { player.stop(); draw(); } else play(); }
       if (what === 'double') { beats = beats.flatMap((b, i) => (i + 1 < beats.length ? [b, (b + beats[i + 1]) / 2] : [b])); bars = null; play(); }
       if (what === 'half') { const first = findBars(notes, all, beats).ph % 2; if (beats.length > 8) beats = beats.filter((_, i) => i % 2 === first); bars = null; play(); }
@@ -225,6 +227,54 @@ function settle(song, bytes) {
     };
   }
   draw();
+}
+
+// ---------- which hand plays what ----------
+
+const piano = new Sound();
+let playing = [];
+const hush = () => { playing.forEach(clearTimeout); playing = []; piano.stopAll(); };
+async function handsStep(song, bytes) {
+  let made = song, on = null;
+  const play = async (hand) => {
+    hush();
+    if (on === hand) { on = null; draw(); return; }
+    on = hand;
+    draw();
+    await piano.unlock();
+    await piano.loading;
+    if (on !== hand) return;
+    const beat = 60 / made.bpm, notes = atLevel(made, hand === 'R' ? 'medium' : 'full').notes.filter((n) => n.hand === hand), from = notes[0]?.start ?? 0, some = notes.filter((n) => (n.start - from) * beat < 15);
+    playing = some.map((n) => setTimeout(() => piano.play(n.pitch, Math.max(0.2, n.dur * beat)), (n.start - from) * beat * 1000));
+    playing.push(setTimeout(() => { on = null; draw(); }, (Math.max(0, ...some.map((n) => n.start - from)) * beat + 1.5) * 1000));
+  };
+  const name = (p) => `${noteName(p, (settings.names || (settings.language === 'tr' ? 'solfege' : 'letters')) === 'solfege' ? 'solfege' : 'letters')}${Math.floor(p / 12) - 1}`;
+  function draw() {
+    area.innerHTML = `<h2>Are the hands right?</h2><p>A recording does not say which hand plays what, so I guess it. Listen to each hand alone. The right hand should sound like the tune.</p>
+      <div class="actions"><button data-do="R">${on === 'R' ? 'Stop' : 'Right hand'}</button><button data-do="L">${on === 'L' ? 'Stop' : 'Left hand'}</button></div>
+      <div class="field"><div class="label">The left hand goes up to</div><div class="steppers"><div class="stepper"><button data-by="-1" aria-label="One key lower">−</button><output>${made.split == null ? 'Automatic' : name(made.split)}</output><button data-by="1" aria-label="One key higher">+</button></div>${made.split == null ? '' : '<button class="quiet" data-by="0">Automatic</button>'}</div>
+      <p class="note">Chords in the tune? Go higher. Parts of the tune missing? Go lower.</p></div>
+      <div class="actions"><button class="main" data-do="ok">Sounds right</button></div>`;
+    area.onclick = async (e) => {
+      const button = e.target.closest('button'), what = button?.dataset.do;
+      if (what === 'R' || what === 'L') play(what);
+      if (button?.dataset.by) {
+        const by = Number(button.dataset.by);
+        hush(); on = null;
+        made = redraft(made, by ? Math.max(21, Math.min(107, (made.split ?? borderOf(made.notes)) + by)) : null);
+        draw();
+      }
+      if (what === 'ok') { hush(); await library.save(made, bytes); ready(made); }
+    };
+  }
+  draw();
+}
+
+function ready(made) {
+  const at = made.at;
+    show('Your draft is ready', [`${made.notes.length} notes${at ? `, ${made.bars} bars` : ''}`, 'The app made this from the sound. A few notes, some lengths and the sharing between the hands can be wrong, so compare it with the recording. You can play that from the song\'s settings.',
+      made.mixed ? 'I may have heard something besides the piano. Check these notes with extra care.' : '',
+      at ? '' : 'Without a beat the song can only wait for you: the right keys in the right order. You can set the beat later in the song\'s settings.'], [['Open the song', () => { location.href = `../#play=${made.id}`; }]]);
 }
 
 // ---------- start ----------

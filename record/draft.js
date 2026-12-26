@@ -36,6 +36,12 @@ function lengths(notes, least) {
   }
 }
 
+// The border that changes the fewest notes of the guess.
+export function borderOf(notes) {
+  const strays = (p) => notes.filter((n) => (n.pitch <= p) !== (n.hand === 'L')).length;
+  return Array.from({ length: 87 }, (_, i) => 21 + i).reduce((best, p) => (strays(p) < strays(best) ? p : best), 21);
+}
+
 // The same recording again, with the left hand up to another key.
 export function redraft(song, split) {
   const { id, title, heard, at, mixed, added, took } = song;

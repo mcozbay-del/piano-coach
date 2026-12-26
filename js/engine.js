@@ -423,6 +423,8 @@ export class Session {
     }
     const quietHands = this.byMic && this.hands === 'B' ? ['L', 'R'].filter((h) => this.isAbsent(h)) : [];
     const quietBars = this.byMic && this.hands === 'B' && !quietHands.length ? ['L', 'R'].map((h) => this.quietStretch(h)).filter(Boolean) : [];
+    // Waiting, with every note as written, the song can run ahead of the player. Then this is only a doubt.
+    const maybeQuiet = this.mode === 'wait' && this.level === 'full' ? quietBars.splice(0) : [];
     const unheard = quietHands.length || quietBars.length;
     // In time, a wrong key costs as much as a missed note.
     const outOf = this.mode === 'time' ? judged + this.wrongs.length : judged;
@@ -430,7 +432,7 @@ export class Session {
     const weigh = (b) => b.wrong * 2 + b.missed * 2 + b.timing;
     const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
     return {
-      mode: this.mode, quietHands, quietBars, byHand, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
+      mode: this.mode, quietHands, quietBars, maybeQuiet, byHand, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
       checked: judged + unchecked ? judged / (judged + unchecked) : 0,
       accuracy: outOf && enough && !unheard ? right / outOf : null, hard,
       // Three separate answers. null means it was not checked.

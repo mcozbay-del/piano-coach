@@ -9,6 +9,7 @@ import { setFirstBar, TIMES, nextTime } from './score/fix.js';
 import { catalogue } from './catalogue.js';
 import { prepare as prepareSearch, search } from './search.js';
 import { soundType } from './soundfile.js';
+import { forget, stored } from './stored.js';
 import { speak, titleIn } from './words.js';
 import { HANDS, barsText, endText, stepText } from './report.js';
 
@@ -177,11 +178,25 @@ segment($('#language'), settings.language, (v) => {
 });
 stage.names = settings.names;
 
+async function drawStored() {
+  const parts = await stored().catch(() => []);
+  $('#stored').innerHTML = parts.length ? `<h2>Downloads on this phone</h2>${parts.map((p) => `<div class="row"><span>${p.name}, ${Math.round(p.size / 1e6)} MB</span><button data-forget="${p.id}">Delete</button></div>`).join('')}<p class="note">Your songs stay. The app offers the download again when you need it.</p>` : '';
+}
+$('#stored').onclick = async (e) => {
+  const button = e.target.closest('[data-forget]');
+  if (!button) return;
+  if (!button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Really delete?'; return; }
+  button.disabled = true;
+  await forget(button.dataset.forget);
+  drawStored();
+};
+drawStored();
+
 // ---------- the player's own files ----------
 
 const PROBLEMS = {
   none: ['I found no piano music here', 'The file opened, but it has no notes I can use.'],
-  broken: ['I can\'t open this file', 'It is damaged, or it is not a PDF, MIDI or MusicXML file. Try downloading it again.'],
+  broken: ['I can\'t open this file', 'It is damaged, or a kind I don\'t know. I can read PDF, MusicXML and MIDI files, pictures, and recordings such as MP3, M4A and WAV.'],
   locked: ['This PDF needs a password', 'Save a copy without a password and add that one.'],
   store: ['This browser would not store the song', 'Free some space on the phone and try again.'],
   long: ['This PDF is too long', 'I read up to 60 pages. Add one piece at a time.'],
@@ -580,10 +595,8 @@ function setup() {
     }
     if (b.dataset.split) {
       const by = Number(b.dataset.split), old = panel.scrollTop;
-      // From the guess, start at the border that changes the fewest notes.
-      const strays = (p) => song.notes.filter((n) => (n.pitch <= p) !== (n.hand === 'L')).length, border = () => Array.from({ length: 87 }, (_, i) => 21 + i).reduce((best, p) => (strays(p) < strays(best) ? p : best), 21);
-      const split = by ? Math.max(21, Math.min(107, (song.split ?? border()) + by)) : null;
-      import('../record/draft.js').then(async ({ redraft }) => {
+      import('../record/draft.js').then(async ({ borderOf, redraft }) => {
+        const split = by ? Math.max(21, Math.min(107, (song.split ?? borderOf(song.notes)) + by)) : null;
         song = redraft(song, split);
         await library.save(song);
         prepare(); setup();
@@ -676,7 +689,7 @@ const list = (notes) => notes.map((n) => name(n.pitch)).join(' + ');
 function askForStep() {
   const step = session.current();
   if (!step) { say('Well done', ''); return; }
-  const { parts, more } = stepText(step, session.hands === 'B', name);
+  const { parts, more } = stepText(step, session.hands === 'B', name, song.loose);
   say(parts, more);
 }
 

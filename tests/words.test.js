@@ -42,11 +42,19 @@ test('what to play is Turkish, and left is never mistaken for the note Sol', () 
   for (const dur of [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5]) { say([note(48, 'L', dur, 1)]); say([note(48, 'L', dur), note(52, 'L', 1), note(67, 'R', 3)]); say([note(60, 'R', dur, 5)], false); }
 });
 
+test('without a beat the length is short or long, never a number', () => {
+  for (const dur of [0.1, 0.6, 3]) {
+    const { more } = stepText({ notes: [{ pitch: 60, hand: 'R', dur, finger: 2 }] }, true, (p) => noteName(p, 'solfege'), true);
+    assert.doesNotMatch(more.replace('inger 2', ''), /\d|beat/);
+    clean(more);
+  }
+});
+
 test('texts put together on the comparison and picture screens are Turkish', () => {
   for (const text of [
     'Bar 15 of 39. I am not sure I read this one right. Line 4: 6 bars. 39 left to compare.', 'Bar 3 of 12. Line 1: 4 bars. 1 left to compare.', 'Left hand: ⅓ beat empty from beat 4⅔.', 'This bar lasts 3 beats, the bars around it 4 beats.',
     'I play the right hand an octave higher than printed here, because of an 8va sign. If there is none on the page, tap Wrong octave.', 'I could read 4 staves. At least 1 more on this page is missing from the song.', 'I am not sure about 3 bars.', 'It took 41 seconds.', 'I am not sure about one bar.',
-    'Is there an 8va sign above the right hand here? I was not sure. With it the notes sound an octave higher.', 'Reading staff 3 of 12',
+    'Is there an 8va sign above the right hand here? I was not sure. With it the notes sound an octave higher.', 'Reading staff 3 of 12', 'Reading photos and scans, 154 MB', 'Left hand in bars 9 to 16: not checked', 'Right hand in bar 2: not checked',
   ]) clean(text);
 });
 

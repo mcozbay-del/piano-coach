@@ -35,7 +35,7 @@ export class Sound {
     for (let octave = 1; octave <= 6; octave++) {
       for (const [name, step] of Object.entries(NAMES)) {
         jobs.push((async () => {
-          const response = await fetch(`samples/${name}${octave}.mp3`);
+          const response = await fetch(new URL(`../samples/${name}${octave}.mp3`, import.meta.url));
           if (!response.ok) throw new Error(`Sample ${name}${octave}: ${response.status}`);
           const data = await response.arrayBuffer();
           const buffer = await new Promise((ok, no) => this.context.decodeAudioData(data, ok, no));
