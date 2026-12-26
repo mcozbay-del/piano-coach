@@ -65,7 +65,7 @@ test('the fixed texts of the pages are Turkish', () => {
   const files = ['index.html', 'photo/index.html', 'record/index.html', 'js/app.js', 'js/review.js', 'photo/page.js', 'record/page.js'], missing = [];
   for (const file of files) {
     const source = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*data-as-is[^>]*>[^<]*/g, '');
-    for (const [, text] of source.matchAll(/>([^<>`${}=;]*\p{L}{2}[^<>`${}=;]*)</gu)) { const t = text.replace(/\\'/g, '\'').replace(/&amp;/g, '&').trim(); if (/ |^\p{Lu}/u.test(t) && !asIs.includes(t) && !/[()?&[]{2}| \? '| - /.test(t) && turkish(t) == null) missing.push(`${file}: ${t}`); }
+    for (const [, text] of source.matchAll(/>([^<>`${}=;]*\p{L}{2}[^<>`${}=;]*)</gu)) { const t = text.replace(/\\'/g, '\'').replace(/&amp;/g, '&').trim(); if (/ |^\p{Lu}/u.test(t) && !asIs.includes(t) && !t.startsWith("'],") && !/[()?&[]{2}| \? '| - /.test(t) && turkish(t) == null) missing.push(`${file}: ${t}`); }
   }
   assert.deepEqual(missing, []);
 });
@@ -77,4 +77,11 @@ test('what the recording page says is Turkish', () => {
   assert.ok(texts.length > 40, `${texts.length}`);
   for (const text of texts) clean(text);
   assert.deepEqual(texts.filter((t) => turkish(t) == null), []);
+});
+
+test('every sentence about keeping the songs is Turkish', () => {
+  const source = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'), part = source.slice(source.indexOf("// ---------- keeping the player's own songs"), source.indexOf("// ---------- the player's own files"));
+  const texts = [...part.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")).filter((t) => /^\p{Lu}[^<>]* [^<>]*$/u.test(t));
+  assert.ok(texts.length > 10);
+  for (const text of [...texts, '3 songs, 2.4 MB. With your corrections, your scores and the files they came from.', 'Brought back: 3 songs', 'Could not be stored: 1 song. Free some space on the phone and try again.', '4 songs you added are no longer on this phone. The browser deleted them.', 'A song you added is no longer on this phone. The browser deleted it.']) { clean(text); assert.notEqual(turkish(text) ?? text, text); }
 });

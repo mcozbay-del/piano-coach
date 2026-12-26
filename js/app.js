@@ -9,6 +9,7 @@ import { setFirstBar, TIMES, nextTime } from './score/fix.js';
 import { catalogue } from './catalogue.js';
 import { prepare as prepareSearch, search } from './search.js';
 import { soundType } from './soundfile.js';
+import { compare, isBackup, pack, unpack } from './backup.js';
 import { forget, stored } from './stored.js';
 import { speak, titleIn } from './words.js';
 import { HANDS, barsText, endText, stepText } from './report.js';
@@ -100,8 +101,14 @@ function drawHome() {
 
   $('#own').innerHTML = library.songs.length ? `<h2>My songs</h2>${library.songs.map(row).join('')}` : '';
   $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map(row).join('')}`).join('');
+  $('#lost').innerHTML = library.gone ? `<div class="warn"><p>${library.gone === 1 ? 'A song you added is no longer on this phone. The browser deleted it.' : `${library.gone} songs you added are no longer on this phone. The browser deleted them.`}</p><p>If you saved a backup, open it. If not, you have to add them again.</p><div class="actions"><button data-lost="open">Open a backup</button><button data-lost="ok">Hide this</button></div></div>` : '';
   drawFound();
 }
+$('#lost').onclick = (e) => {
+  const what = e.target.closest('[data-lost]')?.dataset.lost;
+  if (what === 'open') picker.click();
+  if (what === 'ok') { library.gone = 0; drawHome(); }
+};
 
 const titleOf = (s) => titleIn(s.title) || s.title;
 function row(s) {
@@ -192,6 +199,85 @@ $('#stored').onclick = async (e) => {
 };
 drawStored();
 
+// ---------- keeping the player's own songs ----------
+
+// Safari deletes what a site keeps after a week of use without a visit. An app on the Home Screen has a store of its own.
+const inSafari = navigator.standalone === false && !navigator.requestMIDIAccess && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+$('#keep-note').textContent = inSafari ? 'Safari can delete the songs you added when you don\'t open this page for a week. Save them in a file, or use the app from the Home Screen.' : 'The songs you added are only on this device. Keep a copy in a file.';
+$('#to-home').hidden = !inSafari;
+document.querySelector('.settings').addEventListener('click', (e) => {
+  const what = e.target.closest('[data-keep]')?.dataset.keep;
+  if (what === 'save') saveSongs();
+  if (what === 'open') picker.click();
+  if (what === 'home') homeScreen();
+});
+
+async function saveSongs(then = null) {
+  let gone = false;
+  const close = () => { closeSheet(); then?.(); };
+  if (!library.songs.length) { openSheet('<h2>No songs of your own yet</h2><p>Songs you add yourself are saved here. The songs of the app are always there.</p><div class="actions"><button class="main">Close</button></div>').onclick = (e) => { if (e.target.closest('button')) close(); }; return; }
+  const waiting = openSheet('<h2>Collecting your songs</h2><div class="actions"><button class="quiet">Cancel</button></div>', () => { gone = true; });
+  waiting.onclick = (e) => { if (e.target.closest('button')) close(); };
+  const blob = await pack(library.songs, progress, (id) => library.file(id)).catch((e) => { console.error(e); return null; });
+  if (gone) return;
+  if (!blob) { problem('error'); return; }
+  const file = new File([blob], `piano-coach-${new Date().toLocaleDateString('sv')}.songs`, { type: 'application/octet-stream' }), share = matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] });
+  const count = library.songs.length, panel = openSheet(`<h2>Your songs are ready to save</h2><p>${count === 1 ? '1 song' : `${count} songs`}, ${Math.max(0.1, Math.round(blob.size / 1e5) / 10)} MB. With your corrections, your scores and the files they came from.</p>
+    <p class="note">${share ? 'Choose “Save to Files” and a place you will find again, best in iCloud Drive.' : 'Keep the file where you will find it again.'}</p>
+    <div class="actions"><button class="main" data-do="save">Save the file</button><button class="quiet" data-do="close">Close</button></div>`);
+  const done = () => { store.set('saved', Date.now()); $('h2', panel).textContent = 'Saved'; $('p', panel).textContent = 'To bring the songs back, open Settings and choose “Open a backup”.'; $('.note', panel).textContent = ''; $('[data-do=save]', panel).hidden = true; };
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'close') close();
+    if (what !== 'save') return;
+    if (share) {
+      try { await navigator.share({ files: [file] }); done(); return; } catch (error) { if (error.name === 'AbortError') return; console.error(error); }
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file); link.download = file.name; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    done();
+  };
+}
+
+async function openBackup(bytes) {
+  let entries;
+  try { entries = compare(unpack(bytes), library.songs); } catch (e) { console.error(e); problem('backup'); return; }
+  let kept = 0, failed = 0;
+  for (const { song: mine, progress: scores, file, what } of entries) {
+    if (what !== 'same') { if (await library.save(mine, file, mine.changed || 0)) kept++; else failed++; }
+    if (scores) for (const [key, s] of Object.entries(scores)) { const now = (progress[mine.id] ??= {})[key]; if (!now || now.best < s.best) progress[mine.id][key] = s; }
+  }
+  store.set('progress', progress);
+  library.songs.sort((a, b) => b.added - a.added);
+  library.gone = 0;
+  index = null;
+  drawHome();
+  const here = entries.length - kept - failed, songs = (n) => (n === 1 ? '1 song' : `${n} songs`);
+  openSheet(`<h2>${kept ? 'Your songs are back' : failed ? 'This browser would not store the song' : 'You already have all of them'}</h2><ul class="facts">${[kept && `Brought back: ${songs(kept)}`, here && `Already here: ${songs(here)}`, failed && `Could not be stored: ${songs(failed)}. Free some space on the phone and try again.`].filter(Boolean).map((t) => `<li>${t}</li>`).join('')}</ul><div class="actions"><button class="main">Close</button></div>`).onclick = (e) => { if (e.target.closest('button')) closeSheet(); };
+}
+
+// The steps of iOS 26 and 27, drawn.
+const STEPS = [
+  ['Tap the three dots next to the address, then Share. On older iPhones the Share button is at the bottom.', '<rect x="4" y="16" width="62" height="20" rx="10"/><circle cx="82" cy="26" r="11"/><path d="M77 26h.1M82 26h.1M87 26h.1" stroke-width="3.4"/>'],
+  ['Scroll down and choose Add to Home Screen.', '<rect x="4" y="12" width="92" height="28" rx="8"/><rect x="74" y="18" width="16" height="16" rx="4"/><path d="M82 22v8M78 26h8M13 26h44"/>'],
+  ['If there is a switch for opening it as a web app, leave it on. Then tap Add.', '<rect x="26" y="14" width="48" height="24" rx="12"/><circle cx="62" cy="26" r="8.5" fill="currentColor"/>'],
+  ['From now on open Piano Coach from the Home Screen.', '<rect x="32" y="8" width="36" height="36" rx="9"/><path d="M41 8v22M50 8v22M59 8v22M41 30v14M50 30v14M59 30v14" stroke-width="1.6"/>'],
+];
+function homeScreen(then = null) {
+  const own = library.songs.length;
+  store.set('home-shown', true);
+  const panel = openSheet(`<h2>${then ? 'First put the app on your Home Screen' : 'The app on your Home Screen'}</h2><p>Safari can delete the songs you added when you don't open this page for a week. An app on the Home Screen keeps them.</p>
+    <ol class="steps">${STEPS.map(([text, picture]) => `<li><svg viewBox="0 0 100 52" aria-hidden="true">${picture}</svg><span>${text}</span></li>`).join('')}</ol>
+    <p class="note">${own ? 'The app there starts empty. Save your songs here first, then open the backup there.' : 'The app there keeps its own songs. What you add in Safari does not appear in it, so add your songs there.'}</p>
+    <div class="actions">${own ? '<button class="main" data-do="save">Save my songs</button>' : ''}<button data-do="on">${then ? 'Stay in Safari' : 'Close'}</button></div>`);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'save') saveSongs();
+    if (what === 'on') { closeSheet(); then?.(); }
+  };
+}
+
 // ---------- the player's own files ----------
 
 const PROBLEMS = {
@@ -202,6 +288,7 @@ const PROBLEMS = {
   long: ['This PDF is too long', 'I read up to 60 pages. Add one piece at a time.'],
   offline: ['I need the internet once', 'The part of the app that reads PDFs is not on this phone yet. Connect and try again.'],
   large: ['This file is too large', 'Choose one under 200 MB. For a recording, the sound alone is enough.'],
+  backup: ['I can\'t open this backup', 'The file is damaged or not complete. Try another copy of it.'],
   blank: ['This page is empty', 'Nothing is drawn on it. Choose another page or file. If you can see notes on it elsewhere, take a screenshot and add that picture.'],
   error: ['Something went wrong while reading', 'This file is written in a way I don\'t know yet. Try one from another program.'],
 };
@@ -215,6 +302,7 @@ const picker = $('#file');
 $('#add').onclick = () => addSong();
 function addSong() {
   sound.unlock();
+  if (inSafari && !library.songs.length && !store.get('home-shown', false)) { homeScreen(addSong); return; }
   const words = finder.value.trim();
   const panel = openSheet(`<h2>Add a song</h2><p>Choose a file with the notes. It stays on this phone.</p>
     <ul class="facts"><li><b>PDF</b> made by a notation program.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li><li><b>Photo or scan</b>, one page at a time. This is an early test.</li><li><b>Recording</b> of a piano. Solo piano only. Songs with singing or a band won't work. This is an early test.</li></ul>
@@ -236,6 +324,7 @@ picker.onchange = async () => {
   let why = null, added = null, doc = null, bytes = null;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
+    if (isBackup(bytes)) { if (open) await openBackup(bytes); return; }
     if (soundType(bytes)) { if (open) readRecording(file, bytes); return; }
     const { readFile } = await import('./score/load.js');
     const { toSong } = await import('./score/song.js');
@@ -335,7 +424,7 @@ async function checkNotes(mine, then, doc = null, first = null) {
   const { Pages, Picture } = await import('./score/load.js');
   const bytes = await library.file(mine.id);
   const picture = mine.kind === 'picture', pages = picture ? bytes && new Picture(bytes) : bytes || doc ? new Pages(bytes, doc) : null;
-  let timers = [];
+  let timers = [], corrected = false;
   const quiet = () => { timers.forEach(clearTimeout); timers = []; sound.stopAll(); };
   const play = async (notes, from) => {
     quiet();
@@ -348,7 +437,7 @@ async function checkNotes(mine, then, doc = null, first = null) {
   const panel = openSheet('', () => { quiet(); input.muted = wasMuted; pages?.close(); });
   review(panel, mine, pages, {
     style: settings.names === 'solfege' ? 'solfege' : 'letters', play,
-    onChange: () => library.save(mine),
+    onChange: () => { corrected = true; library.save(mine); },
     bar: first,
     again: bytes && !picture && (async (times) => {
       const { readPdf } = await import('./score/load.js'), { toSong } = await import('./score/song.js');
@@ -358,8 +447,19 @@ async function checkNotes(mine, then, doc = null, first = null) {
       Object.assign(mine, toSong(read.score, { id, title }), { added, times });
       await library.save(mine);
     }),
-    onDone: () => { closeSheet(); drawHome(); then(); },
+    onDone: () => { closeSheet(); drawHome(); if (corrected && !store.get('saved', 0)) offerBackup(then); else then(); },
   });
+}
+
+// After the first corrections, once.
+function offerBackup(then) {
+  store.set('saved', 1);
+  const panel = openSheet('<h2>Keep your corrections safe</h2><p>They are only on this phone. Saved in a file, you can always bring them back.</p><div class="actions"><button class="main" data-do="save">Save my songs</button><button data-do="later">Not now</button></div>');
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'save') saveSongs(then);
+    if (what === 'later') { closeSheet(); then(); }
+  };
 }
 
 function askRemove(mine) {
@@ -415,6 +515,7 @@ async function soundCheck(then = () => drawHome(), problem = '') {
 function explain(what, error) {
   const say = (...lines) => `<div class="warn">${lines.map((l) => `<p>${l}</p>`).join('')}</div>`;
   if (what === 'midi') return say('The browser did not allow a MIDI connection.', 'Reload the page and choose Allow, or use the microphone.');
+  if (error.name === 'NotAllowedError' && navigator.standalone) return say('The microphone is blocked, so I can\'t hear you.', 'The app on the Home Screen asks again each time you start it. Try again and tap Allow.', 'If no question appears, close the app completely and open it again. If that does not help, open Settings, then Apps, Safari, Microphone, and choose Ask or Allow.');
   if (error.name === 'NotAllowedError') return say('The microphone is blocked, so I can\'t hear you.', 'On iPhone, open Settings, then Apps, Safari, Microphone, and choose Ask or Allow. Then reload this page.');
   if (error.name === 'NotFoundError') return say('I found no microphone on this device.');
   if (error.message === 'unsupported') return say('This browser gives pages no microphone. Open the page in Safari.');

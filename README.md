@@ -24,6 +24,7 @@ When a song is not there, “Add a song” takes a file, and two links look for 
 - **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct, move, add or remove notes there. It also says where a hand has nothing written and when a bar is shorter than its neighbours.
 
 - **Photo or scan** (early test): one page at a time, read on the phone by [homr](https://github.com/liebharc/homr) after a single download of about 154 MB. The result is a draft. The app opens it beside the picture, at the bar it is least sure of, and asks you to compare every bar. Pages whose staff lines can't be seen are refused.
+- **Backup**: Settings saves all own songs, corrections, scores and their source files in one file and brings them back without duplicates.
 - **Recording of a piano** (early test): up to 6 minutes, solo piano only, heard on the phone by [Transkun](https://github.com/Yujia-Yan/Transkun) after a single download of about 47 MB. When singing or other instruments are heard it stops. The player confirms the beat and the bars by ear or by tapping along. The result is a draft, with the recording beside it to compare.
 
 The file and your corrections stay on the phone.

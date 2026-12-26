@@ -171,3 +171,6 @@ details li { margin-bottom: 8px; }
 #reader .seg { background: #121417; }
 #reader .field { margin: 14px 0; }
 #reader { margin-top: 14px; }
+.steps { list-style: none; margin: 12px 0; padding: 0; }
+.steps li { display: flex; align-items: center; gap: 14px; padding: 8px 0; line-height: 1.35; }
+.steps svg { width: 84px; flex: none; color: var(--right); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; background: var(--card); border-radius: 10px; }

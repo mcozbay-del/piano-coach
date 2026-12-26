@@ -30,6 +30,7 @@
   <div class="chips" id="chips" role="group" aria-label="Show only"></div>
   <div id="found" hidden></div>
   <div id="start">
+    <div id="lost"></div>
     <div id="resume"></div>
     <div id="own"></div>
     <div id="songs"></div>
@@ -43,6 +44,11 @@
     <div class="row"><span id="click-label">Metronome click</span>
       <div class="seg" id="click" role="group" aria-labelledby="click-label"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
     <p class="note">The click and the other hand stay silent while the microphone listens, so the app never hears itself.</p>
+    <h2>My songs</h2>
+    <p class="note" id="keep-note"></p>
+    <div class="row"><span>All my songs in one file</span><button data-keep="save">Save my songs</button></div>
+    <div class="row"><span>Bring them back</span><button data-keep="open">Open a backup</button></div>
+    <div class="row" id="to-home" hidden><span>As an app on this phone</span><button data-keep="home">Show me how</button></div>
     <div id="stored"></div>
   </section>
 </main>
