@@ -349,7 +349,7 @@ async function soundCheck(then = () => drawHome(), problem = '') {
     <h2>How should I hear your piano?</h2>
     ${problem}
     ${canMidi ? '<button class="choice main" data-do="midi"><b>Cable or Bluetooth</b><small>Checks every key exactly, chords and both hands too.</small></button>' : ''}
-    <button class="choice ${canMidi ? '' : 'main'}" data-do="mic"><b>Microphone</b><small>Turn the piano's speaker on and unplug headphones. Checks one note at a time, not chords.</small></button>
+    <button class="choice ${canMidi ? '' : 'main'}" data-do="mic"><b>Microphone</b><small>Turn the piano's speaker on and unplug headphones. Checks single notes, and most notes in chords and with both hands.</small></button>
     <button class="choice" data-do="screen"><b>No piano right now</b><small>Try the app with the keys on the screen.</small></button>
     ${canMidi ? `<details><summary>How to connect</summary><ol>
       <li>By cable: join the piano's USB TO HOST port to the iPhone. An iPhone with a Lightning port also needs Apple's camera adapter.</li>
@@ -498,7 +498,7 @@ function setup() {
       const share = micShare(session);
       $('#turn', panel).hidden = !(stage.whiteWidth < 17 && innerHeight > innerWidth);
       note.textContent = byMic && share < 0.95 && plan.mode !== 'listen'
-        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes, because it hears one key at a time. ${plan.hands === 'B' ? 'Try one hand at a time.' : ''} ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
+        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes. The same note an octave away sounds right to it. ${plan.hands === 'B' ? 'Try one hand at a time.' : ''} ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
     }
   };
   segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
@@ -719,7 +719,7 @@ input.listen((e) => {
     return;
   }
   if (e.type === 'off') { stage.lift(e.pitch); if (running) session.noteOff(e.pitch, { lag: e.lag, checkHold: e.source === 'midi' }); return; }
-  if (e.type === 'maybe') { if (running) session.maybe(e.lag); return; }
+  if (e.type === 'maybe') { if (running) session.maybe(e.lag, e.sound); return; }
   if (e.type !== 'on') return;
   if (e.source !== 'mic') stage.press(e.pitch);
   if (!running) return;
@@ -727,7 +727,7 @@ input.listen((e) => {
   const step = session.mode === 'wait' ? session.current() : null;
   // Heard badly three times, but each time closest to the right key: do not trap the player.
   if (!sure && step && step.unsure >= 2 && step.notes.some((n) => n.pitch === e.pitch)) { session.completeStep(step, e.pitch, 'unchecked'); return; }
-  session.noteOn(e.pitch, { lag: e.lag, sure, struck: e.struck, chords: e.chords });
+  session.noteOn(e.pitch, { lag: e.lag, sure, struck: e.struck, chords: e.chords, sound: e.sound });
 });
 
 function finished(result) {
@@ -779,7 +779,7 @@ function finished(result) {
       : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
         : '<button class="main" data-do="again">Play it again</button>';
   const cell = (value, label) => `<div><b>${value == null ? '–' : typeof value === 'string' ? value : `${Math.floor(value * 100)}%`}</b><span>${label}</span></div>`;
-  const scores = percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone hears one note at a time, so notes in chords or over a ringing bass stay unchecked. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${partly ? cell(`${result.right} of ${result.judged + result.unchecked}`, 'notes heard right, the others not checked') : cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
+  const scores = percent == null ? `<p>${result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : ''}</p>` : `<div class="scores">${partly ? cell(`${result.right} of ${result.judged + result.unchecked}`, 'notes heard right, the others not checked') : cell(result.accuracy, result.mode === 'wait' ? 'right keys first time' : 'right keys')}${
     result.mode === 'time' ? cell(result.onTime, 'on time') : ''}${cell(result.heldWell, result.heldWell == null ? 'hold length, not checked' : 'held long enough')}</div>`;
   const panel = openSheet(`<h2>${headline}</h2>
     ${scores}

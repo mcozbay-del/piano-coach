@@ -7,6 +7,7 @@
 //         'listen' the app plays everything
 
 import { barStart, barOf, bpmAt } from './songs.js';
+import { verify } from './verify.js';
 
 const SAME_TIME = 0.02; // beats
 
@@ -131,13 +132,39 @@ export class Session {
     return sounding.some((p) => [0, 12, 19, 24, 28, 31, 34, 36].includes(pitch - p));
   }
 
+  // Asks the sound itself which keys of a chord, or of a melody over a ringing bass, were struck.
+  verdicts(step, sound) {
+    const slack = 0.3 * this.beatsPerSecond, keys = [...new Set(step.notes.map((n) => n.pitch))];
+    const ringing = this.steps.flatMap((s) => (s.start < step.start - 0.01 && s.start > step.start - 16 ? s.notes : [])).filter((n) => n.start + n.dur > step.start - slack).map((n) => n.pitch);
+    for (const n of this.graces) if (Math.abs(n.start - step.start) < 0.7) ringing.push(n.pitch);
+    const found = verify(sound, keys, ringing);
+    return new Map(step.notes.map((n) => [n, found[keys.indexOf(n.pitch)]]));
+  }
+
+  // In time: judges what the sound tells about this step. True when nothing is left open.
+  judgeSound(step, sound, off) {
+    const easy = this.song.free ? 0.2 : 0.09, type = off < -easy ? 'early' : off > easy ? 'late' : 'right', good = [];
+    for (const [n, v] of this.verdicts(step, sound)) {
+      const before = this.state.get(n);
+      if (!v || (before && !before.unchecked)) continue;
+      if (v === 'right') { this.state.set(n, { status: 'hit', delta: off, timing: type }); good.push(n); continue; }
+      this.state.set(n, { status: 'missed' });
+      this.wrongs.push({ pitch: v.heard, bar: this.barOf(step.start), wanted: n.pitch });
+      this.say({ type: 'wrong', pitch: v.heard, wanted: [n] });
+    }
+    if (good.length) this.say({ type, pitch: good[0].pitch, notes: good, delta: off });
+    return good.length > 0 && step.notes.every((n) => this.state.has(n));
+  }
+
   // An attack was heard that may or may not have been a key. In time, it is
   // enough to not call the note missed.
-  maybe(lag = 0) {
+  maybe(lag = 0, sound = null) {
     if (this.finished || this.mode !== 'time') return;
     const at = this.pos - lag * this.beatsPerSecond;
     const step = this.steps.find((s) => !s.done && Math.abs(at - s.start) / this.beatsPerSecond < this.window(s) && s.notes.some((n) => !this.state.has(n)));
-    if (step) step.maybe = true;
+    if (!step) return;
+    step.maybe = true;
+    if (sound && this.isMasked(step)) this.judgeSound(step, sound, (at - step.start) / this.beatsPerSecond);
   }
 
   // options.lag: how many seconds ago the key went down.
@@ -145,11 +172,11 @@ export class Session {
   // options.chords: false when the listener cannot check several keys at once.
   // options.struck: false when it may have been a clap or a voice and not a key. Then only
   // the right key on its own counts.
-  noteOn(pitch, { lag = 0, sure = true, chords = true, struck = pitch != null } = {}) {
+  noteOn(pitch, { lag = 0, sure = true, chords = true, struck = pitch != null, sound = null } = {}) {
     if (this.finished || this.mode === 'listen') return null;
     return this.mode === 'wait'
-      ? this.judgeWaiting(pitch, sure, chords, struck)
-      : this.judgeInTime(pitch, lag, sure, chords);
+      ? this.judgeWaiting(pitch, sure, chords, struck, sound)
+      : this.judgeInTime(pitch, lag, sure, chords, sound);
   }
 
   // Called with checkHold = true when the source can tell when a key goes up.
@@ -172,7 +199,7 @@ export class Session {
     if (this.mode === 'wait') this.current()?.held.delete(pitch);
   }
 
-  judgeWaiting(pitch, sure, chords, struck) {
+  judgeWaiting(pitch, sure, chords, struck, sound) {
     const step = this.current();
     if (!step) return null;
     const fits = step.notes.some((n) => n.pitch === pitch);
@@ -185,9 +212,7 @@ export class Session {
       if (soon || (sure && (before.notes.some((n) => n.pitch === pitch) || this.isGrace(pitch, before.start)))) return null;
     }
     if (!chords && step.notes.length > 1 && struck && (fits || !sure)) {
-      // One microphone cannot vouch for a whole chord: move on, but do not score it.
-      step.unchecked = true;
-      return this.completeStep(step, pitch, 'unchecked');
+      return this.letThrough(step, pitch, sound);
     }
     if (!fits && sure && this.isOtherHand(pitch, step.start)) return null;
     if (!fits && !chords && this.isMasked(step) && (step.notes.length > 1 || this.isEcho(pitch, step.start))) sure = false;
@@ -196,8 +221,7 @@ export class Session {
       // Under a ringing note the microphone may never be sure. A key was struck, so
       // move on without scoring it.
       if (!chords && struck && this.isMasked(step)) {
-        step.unchecked = true;
-        return this.completeStep(step, pitch, 'unchecked');
+        return this.letThrough(step, pitch, sound);
       }
       step.unsure++;
       return this.say({ type: 'unsure', pitch, wanted: this.wanted() });
@@ -213,8 +237,22 @@ export class Session {
     return this.completeStep(step, pitch, 'right');
   }
 
-  completeStep(step, pitch, type) {
-    for (const n of step.notes) this.state.set(n, { status: 'hit', unchecked: type === 'unchecked' });
+  // One microphone cannot name every key of a chord. What the sound does show is judged, the rest is not scored.
+  letThrough(step, pitch, sound) {
+    const found = sound ? this.verdicts(step, sound) : new Map(), wrong = [...found].find(([, v]) => v?.heard);
+    // Twice the same objection could be my mistake, so nobody gets stuck here.
+    if (wrong && step.wrong < 2) {
+      step.wrong++;
+      this.wrongs.push({ pitch: wrong[1].heard, bar: this.barOf(step.start), wanted: wrong[0].pitch });
+      return this.say({ type: 'wrong', pitch: wrong[1].heard, wanted: [wrong[0]] });
+    }
+    const good = step.notes.filter((n) => found.get(n) === 'right');
+    step.unchecked = true;
+    return this.completeStep(step, pitch, good.length === step.notes.length ? 'right' : 'unchecked', good);
+  }
+
+  completeStep(step, pitch, type, good = []) {
+    for (const n of step.notes) this.state.set(n, { status: 'hit', unchecked: type === 'unchecked' && !good.includes(n) });
     step.done = true;
     step.doneAt = this.clock;
     this.pos = Math.max(this.pos, step.start);
@@ -242,8 +280,15 @@ export class Session {
     return this.say({ type: 'skipped', notes: step.notes });
   }
 
-  judgeInTime(pitch, lag, sure, chords) {
+  judgeInTime(pitch, lag, sure, chords, sound) {
     const at = this.pos - lag * this.beatsPerSecond;
+    if (sound && !chords && !(sure && this.isGrace(pitch, at))) {
+      const step = this.steps.reduce((a, s) => (!a || Math.abs(s.start - at) < Math.abs(a.start - at) ? s : a), null), off = step && (at - step.start) / this.beatsPerSecond;
+      if (step && Math.abs(off) <= this.window(step) && this.isMasked(step)) {
+        const wrongs = this.wrongs.length;
+        if (this.judgeSound(step, sound, off) || this.wrongs.length > wrongs) return null;
+      }
+    }
     let best = null;
     for (const s of this.steps) {
       const off = (at - s.start) / this.beatsPerSecond;
@@ -259,7 +304,8 @@ export class Session {
       }
     }
     if (best && (best.chordByMic || (!sure))) {
-      const notes = best.chordByMic ? best.s.notes : [best.n];
+      const notes = (best.chordByMic ? best.s.notes : [best.n]).filter((n) => !this.state.has(n));
+      if (!notes.length) return null;
       for (const n of notes) this.state.set(n, { status: 'hit', unchecked: true });
       best.s.unchecked = true;
       return this.say({ type: 'unchecked', pitch, notes });
@@ -345,7 +391,7 @@ export const GOOD = 0.9;
 // How much of a session one microphone can vouch for, from 0 to 1.
 export function micShare(session) {
   const all = session.steps.reduce((t, s) => t + s.notes.length, 0);
-  return all ? session.steps.filter((s) => s.notes.length === 1).length / all : 1;
+  return all ? session.steps.reduce((t, s) => t + (session.isMasked(s) ? s.notes.length * 0.7 : 1), 0) / all : 1; // 0.7 as measured on recordings
 }
 
 // What to work on: 'keys', 'time' or 'hold', whichever is weakest, or null when all are good.

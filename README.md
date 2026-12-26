@@ -6,7 +6,7 @@ Shows you which keys to play and how long to hold them, and checks every note as
 
 | Input | Where it works | What it can check |
 |---|---|---|
-| Microphone | Safari on iPhone | One note at a time: which key, and when. Not chords, not both hands, not when you let go. |
+| Microphone | Safari on iPhone | Which key, and when. In chords and with both hands most notes, not all: in tests with recorded piano sounds 7 to 9 of 10 played right were confirmed, 7 to 8 of 10 wrong melody notes were caught, and the rest stays out of the score. It can't tell a note from the same note an octave away, or when you let go. |
 | USB or Bluetooth MIDI | Browsers with Web MIDI. On iPhone that means an app such as MIDIWeb Browser, because Safari has none. | Everything: chords, both hands, how long each key is held. |
 
 When the microphone cannot tell which key was played, the app says so and does not count it.
@@ -38,7 +38,7 @@ npm start     # then open http://localhost:8080
 npm test
 ```
 
-There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `photo/` is the page that reads pictures: homr's Python runs in Pyodide (`py.js`, `reader.py`, `watch.py`), its networks in ONNX Runtime (`net.js`), and `js/score/picture.js` turns the result into notes. The two share memory, so `sw.js` adds the headers that isolate that page. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
+There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/verify.js` checks a chord's sound against the keys the song wants, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `photo/` is the page that reads pictures: homr's Python runs in Pyodide (`py.js`, `reader.py`, `watch.py`), its networks in ONNX Runtime (`net.js`), and `js/score/picture.js` turns the result into notes. The two share memory, so `sw.js` adds the headers that isolate that page. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
 
 ## Not tested yet
 

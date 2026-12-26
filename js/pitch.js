@@ -209,6 +209,7 @@ export class PitchTracker {
       const e = this.resolve();
       if (e) {
         if (e.type !== 'bump') e.voice = this.isVoice(e.lag);
+        e.sound = this.sound; // the new part of the sound, for checking it against the keys the song wants
         events.push(e);
       }
     }
@@ -305,6 +306,7 @@ export class PitchTracker {
       diff[i] = Math.max(0, after[i] - old);
       gained += diff[i] ** 2; had += after[i] ** 2;
     }
+    this.sound = { diff, binHz };
     if (gained < had * 0.004) return { type: 'bump', lag }; // a ringing note swelling, or a new one hidden under it
     const id = identify(diff, binHz);
     if (!id || id.level < Math.max(0.0008, this.noise * 0.6)) return { type: 'bump', lag };

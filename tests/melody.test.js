@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PitchTracker, midiToFreq } from '../js/pitch.js';
 import { Session } from '../js/engine.js';
+import { verify } from '../js/verify.js';
 import { songById, atLevel } from '../js/songs.js';
 
 const RATE = 48000;
@@ -41,4 +42,16 @@ test('at least half of the wrong melody notes over a held bass are caught', () =
   const { wrong, planned } = play(true);
   assert.ok(planned.length >= 5);
   assert.ok(planned.filter((p) => wrong.includes(p)).length >= planned.length / 2, `${wrong} of ${planned}`);
+});
+test('a wrong key inside a chord is named, the right ones are confirmed, an octave is left open', () => {
+  const chord = (pitches) => {
+    const audio = new Float32Array(RATE * 1.5);
+    for (const p of pitches) for (let h = 1; h <= 8; h++) for (let i = 0; i < RATE; i++) audio[RATE / 2 + i] += (0.12 / h ** 1.2) * Math.min(1, i / 200) * Math.exp((-i / RATE) * (1 + h * 0.4)) * Math.sin((2 * Math.PI * midiToFreq(p) * h * i) / RATE);
+    const heard = new PitchTracker(RATE).push(audio).find((e) => e.sound);
+    return verify(heard.sound, [48, 55, 64, 72]);
+  };
+  assert.deepEqual(chord([48, 55, 64, 72]).filter((v) => v?.heard), []);
+  assert.ok(chord([48, 55, 64, 72]).filter((v) => v === 'right').length >= 3);
+  assert.deepEqual(chord([48, 55, 65, 72])[2], { heard: 65 });
+  assert.equal(chord([48, 55, 76, 72])[2]?.heard, undefined);
 });
