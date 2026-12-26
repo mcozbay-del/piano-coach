@@ -183,6 +183,7 @@ const PROBLEMS = {
   locked: ['This PDF needs a password', 'Save a copy without a password and add that one.'],
   long: ['This PDF is too long', 'I read up to 60 pages. Add one piece at a time.'],
   offline: ['I need the internet once', 'The part of the app that reads PDFs is not on this phone yet. Connect and try again.'],
+  blank: ['This page is empty', 'Nothing is drawn on it. Choose another page or file. If you can see notes on it elsewhere, take a screenshot and add that picture.'],
   error: ['Something went wrong while reading', 'This file is written in a way I don\'t know yet. Try one from another program.'],
 };
 

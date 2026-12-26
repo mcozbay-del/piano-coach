@@ -50,7 +50,7 @@ A real iPhone and a real piano in a room. The microphone path is tested with syn
 
 Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0, to read pictures. Its trained networks are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything in `photo/` is listed in [photo/LICENSES.md](photo/LICENSES.md).
 
-PDF files are opened with [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla, Apache License 2.0, in `vendor/pdfjs`. The symbol shapes in `js/score/known.js` are measured from Bravura, Leland, Petaluma, Leipzig, Finale Maestro, Gootville and Emmentaler.
+PDF files are opened with [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla, Apache License 2.0, in `vendor/pdfjs`. Its decoders for scanned pages (JBIG2 and CCITT from PDFium, JPEG 2000 from OpenJPEG, colours from qcms) are in `vendor/pdfjs/wasm` with their licences. The symbol shapes in `js/score/known.js` are measured from Bravura, Leland, Petaluma, Leipzig, Finale Maestro, Gootville and Emmentaler.
 
 Piano sound: Salamander Grand Piano by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened and converted to mono.
 

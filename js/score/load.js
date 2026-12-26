@@ -17,7 +17,7 @@ async function openPdf(bytes) {
   const pdf = await library;
   pdf.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', HOME).href;
   // The library takes the bytes over, so it gets a copy.
-  const doc = await pdf.getDocument({ data: bytes.slice(), fontExtraProperties: true, disableFontFace: true, verbosity: 0 }).promise;
+  const doc = await pdf.getDocument({ data: bytes.slice(), fontExtraProperties: true, disableFontFace: true, wasmUrl: new URL('wasm/', HOME).href, verbosity: 0 }).promise;
   return { doc, OPS: pdf.OPS };
 }
 
@@ -61,7 +61,19 @@ export async function pdfPage(bytes, number) {
   canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
   await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
   doc.destroy?.();
+  if (isBlank(canvas)) fail('blank');
   return canvas;
+}
+function isBlank(canvas) {
+  const small = document.createElement('canvas');
+  small.width = 500; small.height = Math.round((500 * canvas.height) / canvas.width);
+  const g = small.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, 0, 0, small.width, small.height);
+  const { data } = g.getImageData(0, 0, small.width, small.height);
+  let dark = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 200) dark++;
+  return dark < (data.length / 4) * 0.0005;
 }
 export async function pdfLength(bytes) { const { doc } = await openPdf(bytes), n = doc.numPages; doc.destroy?.(); return n; }
 
