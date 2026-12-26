@@ -1,3 +1,4 @@
+import { placeBars } from '../js/score/picture.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -120,4 +121,17 @@ test('moving the notes after a note leaves the other hand alone', () => {
 });
 test('time signatures step up and down and stop at the ends', () => {
   assert.deepEqual([nextTime(4, 1), nextTime(4, -1), nextTime(8, 1), nextTime(1, -1), nextTime(3, 0)], [4.5, 3.5, 8, 1, 3]);
+});
+
+test('notes read from a picture get their bar, and the least sure bar is marked', () => {
+  const note = (bar, x, y, hand = 'R') => ({ pitch: 60, start: bar * 4, dur: 1, bar, hand, x, y });
+  const score = { bars: [0, 1, 2, 3].map((i) => ({ start: i * 4, length: 4, doubtful: false })), notes: [note(0, 200, 110), note(0, 210, 220, 'L'), note(1, 600, 105), note(3, 300, 520)], beatsPerBar: 4 };
+  const staves = [[0, 100, 140], [0, 200, 240], [1, 500, 540], [1, 600, 640]].map(([system, top, bottom]) => ({ system, top, bottom, x0: 100, x1: 1100 }));
+  const symbols = [[200, 110, 0.99, 'note'], [210, 220, 0.95, 'note'], [500, 120, 1, 'barline'], [600, 105, 0.97, 'note'], [300, 520, 0.4, 'note']];
+  const read = placeBars(score, { staves, symbols }, 1200);
+  assert.deepEqual(read.bars.map((b) => b.doubtful), [false, false, false, true]);
+  assert.equal(read.worst, 3);
+  assert.deepEqual([read.bars[0].x0, read.bars[0].x1, read.bars[1].x0], [50, 250, 250]); // the bar line between them, on a page 600 wide
+  assert.deepEqual([read.bars[1].y0, read.bars[3].y0], [50, 250]);
+  assert.deepEqual([read.notes[0].x, read.notes[0].y, read.notes[0].page], [100, 55, 0]);
 });

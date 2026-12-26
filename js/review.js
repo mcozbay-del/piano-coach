@@ -6,6 +6,7 @@ import { suggestFingers, tidy } from './score/song.js';
 import { notesIn, barLength, usualLength, canLast, setBarLength, gaps, shift, addNote, TIMES, nextTime } from './score/fix.js';
 
 const LENGTHS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+const USUAL = [2, 3, 4]; // time signatures offered first
 const HANDS = { R: 'right hand', L: 'left hand' };
 export const beats = (v) => {
   const known = { 0.125: '⅛', 0.25: '¼', 0.333: '⅓', 0.5: '½', 0.667: '⅔', 0.75: '¾' }, whole = Math.floor(v + 0.001), part = known[Math.round((v - whole) * 1000) / 1000];
@@ -20,7 +21,7 @@ export const unsureBars = (song) => song.sheet.flatMap((b, i) => (b.doubtful ? [
 
 // panel: where to draw. pages: drawings of the PDF, or null when the file is gone.
 export function review(panel, song, pages, { style, play, onChange, onDone, again = null, bar: first = null }) {
-  let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, adding = false, together = false, place = null, time = null;
+  let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, rare = false, adding = false, together = false, place = null, time = null;
   const name = (p) => noteName(p, style, spellingOf(song));
   const inBar = () => notesIn(song, bar);
   panel.innerHTML = `
@@ -34,7 +35,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
 
   function describe() {
     const box = song.sheet[bar], notes = inBar(), left = unsureBars(song);
-    $('#rv-where').textContent = `Bar ${bar + 1} of ${song.bars}. ${box.doubtful ? 'I am not sure I read this one right.' : 'Blue is the right hand, orange the left.'}`;
+    $('#rv-where').textContent = `Bar ${bar + 1} of ${song.bars}. ${song.kind === 'picture' ? 'Read from a picture, so compare every bar once. ' : ''}${box.doubtful ? 'I am not sure I read this one right.' : 'Blue is the right hand, orange the left.'}`;
     $('[data-do=prev]').disabled = bar === 0;
     $('[data-do=next]').disabled = bar === song.bars - 1;
     const jump = $('[data-do=unsure]');
@@ -43,7 +44,8 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     const area = $('#rv-note');
     view.classList.toggle('adding', adding);
     if (time) {
-      area.innerHTML = `<div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-do="less" aria-label="Fewer beats">−</button><output>${TIMES[time]}</output><button data-do="more" aria-label="More beats">+</button></div></div>
+      area.innerHTML = `<div class="label">Time signature</div>${rare ? `<div class="steppers"><div class="stepper"><button data-do="less" aria-label="Fewer beats">−</button><output>${TIMES[time]}</output><button data-do="more" aria-label="More beats">+</button></div></div>`
+        : `<div class="seg">${USUAL.map((t) => `<button data-do="usual" data-beats="${t}" aria-pressed="${t === time}">${TIMES[t]}</button>`).join('')}<button data-do="rare">Other</button></div>`}
         <p class="note">I read the page again with it.${song.touched ? ' Your corrections to this song are lost.' : ''}</p>
         <div class="actions tight"><button data-do="stop">Cancel</button>${bar ? '<button data-do="from">From this bar</button>' : ''}<button data-do="whole">Whole song</button></div>`;
       return;
@@ -128,7 +130,9 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
     if (what === 'done') onDone();
     if (what === 'add') { if (view.hidden) add(null); else { adding = true; describe(); } }
     if (what === 'stop') { adding = false; time = null; describe(); }
-    if (what === 'time') { time = nextTime(song.times?.findLast(([b]) => b <= bar)?.[1] ?? song.beatsPerBar, 0); describe(); }
+    if (what === 'time') { time = nextTime(song.times?.findLast(([b]) => b <= bar)?.[1] ?? song.beatsPerBar, 0); rare = !USUAL.includes(time); describe(); }
+    if (what === 'usual') { time = Number(e.target.closest('[data-beats]').dataset.beats); describe(); }
+    if (what === 'rare') { rare = true; describe(); }
     if (what === 'less' || what === 'more') { time = nextTime(time, what === 'more' ? 1 : -1); describe(); }
     if (what === 'whole' || what === 'from') {
       const times = what === 'whole' ? [[0, time]] : [...(song.times || []).filter(([b]) => b < bar), [bar, time]];

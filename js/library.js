@@ -34,6 +34,10 @@ export const library = {
     } catch { return false; }
   },
   file: (id) => run('readonly', (_, files) => wrap(files.get(id))).catch(() => null),
+  // A picture on its way to the picture reader, which is a page of its own.
+  hand: (what) => run('readwrite', (_, files) => { files.put(what, 'picture'); }),
+  handed: () => run('readonly', (_, files) => wrap(files.get('picture'))).catch(() => null),
+  drop: () => run('readwrite', (_, files) => { files.delete('picture'); }).catch(() => {}),
   async remove(id) {
     this.songs = this.songs.filter((s) => s.id !== id);
     await run('readwrite', (songs, files) => { songs.delete(id); files.delete(id); }).catch(() => {});

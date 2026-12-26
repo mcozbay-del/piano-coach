@@ -13,7 +13,7 @@ When the microphone cannot tell which key was played, the app says so and does n
 
 ## Finding a song
 
-The search box looks through about 550 pieces that come with the app: carols, folk tunes, hymns, easy versions and piano classics. It searches titles, composers and other names, among them Turkish ones, and forgives typing mistakes and missing accents. A piece is fetched when you open it and stays on the phone after that. Each one shows where its notes come from and under which licence.
+The search box looks through about 450 pieces that come with the app: carols, folk tunes, hymns, easy versions and piano classics. It searches titles, composers and other names, among them Turkish ones, and forgives typing mistakes and missing accents. A piece is fetched when you open it and stays on the phone after that. Each one shows where its notes come from and under which licence.
 
 When a song is not there, “Add a song” takes a file, and two links look for the title elsewhere.
 
@@ -22,6 +22,8 @@ When a song is not there, “Add a song” takes a file, and two links look for 
 - **MusicXML** (`.musicxml`, `.mxl`): exact, with both hands.
 - **MIDI** (`.mid`): if the file does not say which hand plays what, the app shares the notes itself.
 - **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct, move, add or remove notes there. It also says where a hand has nothing written and when a bar is shorter than its neighbours.
+
+- **Photo or scan** (early test): one page at a time, read on the phone by [homr](https://github.com/liebharc/homr) after a single download of about 154 MB. The result is a draft. The app opens it beside the picture, at the bar it is least sure of, and asks you to compare every bar. Pages whose staff lines can't be seen are refused.
 
 The file and your corrections stay on the phone.
 
@@ -36,13 +38,17 @@ npm start     # then open http://localhost:8080
 npm test
 ```
 
-There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
+There is no build step. `js/engine.js` judges the playing, `js/pitch.js` names notes from audio, `js/input.js` joins MIDI, microphone and screen keys, and `js/songs.js` holds the pieces. `js/score/` reads PDFs: `extract.js` pulls the drawing out of a page, `shapes.js` and `known.js` recognise symbols, `read.js` turns them into notes; `midi.js` and `musicxml.js` read those files. `photo/` is the page that reads pictures: homr's Python runs in Pyodide (`py.js`, `reader.py`, `watch.py`), its networks in ONNX Runtime (`net.js`), and `js/score/picture.js` turns the result into notes. The two share memory, so `sw.js` adds the headers that isolate that page. `js/words.js` holds the Turkish texts. `js/search.js` and `js/catalogue.js` find and open the pieces in `library/`, which `tools/catalogue/` builds.
 
 ## Not tested yet
+
+Reading pictures on an iPhone: it has only run in desktop Chromium.
 
 A real iPhone and a real piano in a room. The microphone path is tested with synthetic tones, and by hand with piano recordings fed to a desktop browser as its microphone.
 
 ## Credits
+
+Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0, to read pictures. Its trained networks are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Everything in `photo/` is listed in [photo/LICENSES.md](photo/LICENSES.md).
 
 PDF files are opened with [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla, Apache License 2.0, in `vendor/pdfjs`. The symbol shapes in `js/score/known.js` are measured from Bravura, Leland, Petaluma, Leipzig, Finale Maestro, Gootville and Emmentaler.
 
@@ -53,4 +59,4 @@ Gnossienne No. 1 follows the [Mutopia Project edition](https://www.mutopiaprojec
 The pieces in `library/` come from two free collections. Every file names its source, the person who typed it and its licence (public domain, CC0, CC BY or CC BY-SA), and stays under that licence:
 
 - the [Mutopia Project](https://www.mutopiaproject.org/), typeset by its volunteers;
-- [PDMX](https://github.com/pnlong/PDMX) by Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick and Julian McAuley, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): scores that MuseScore users released into the public domain. Which hand plays what is the app's own guess there.
+- [PDMX](https://github.com/pnlong/PDMX) by Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick and Julian McAuley, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): scores that MuseScore users released into the public domain.

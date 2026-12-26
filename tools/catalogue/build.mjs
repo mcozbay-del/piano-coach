@@ -185,7 +185,7 @@ for (const pick of picks('pdmx.txt')) {
   if (wrong) { refused.push(`${pick.key} ${pick.title}: ${wrong} of ${bars.length} bars do not add up`); continue; }
   if (score.guessedHands) shareHands(pick.key, notes, starts);
   add(pick, {
-    speeds: score.tempos || (score.bpm ? [[0, score.bpm]] : []), beats, starts, repeats: score.repeats,
+    guessedHands: score.guessedHands, speeds: score.tempos || (score.bpm ? [[0, score.bpm]] : []), beats, starts, repeats: score.repeats,
     notes: notes.map((n) => [n.pitch, r3(n.start), r3(n.dur), n.hand, n.written, 0, n.grace ? 1 : 0]).filter((n) => n[2] > 0).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
   }, { from: 'PDMX', who: info.user.name, licence: LICENCES[x.lic], url: `https://musescore.com/score/${info.id}` });
 }
@@ -197,7 +197,7 @@ fs.mkdirSync(out);
 songs.sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }));
 let size = 0;
 for (const s of songs) {
-  const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, tempos: piece.tempos, guessedBpm: piece.guessed || undefined, unchecked: piece.faults.share > 0.02 || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, credit: s.credit, notes: piece.notes });
+  const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, tempos: piece.tempos, guessedBpm: piece.guessed || undefined, unchecked: piece.faults.share > 0.02 || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, guessedHands: piece.guessedHands || undefined, credit: s.credit, notes: piece.notes });
   fs.writeFileSync(`${out}/${s.id}.json`, text);
   size += text.length;
 }

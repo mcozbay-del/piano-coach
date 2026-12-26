@@ -36,7 +36,7 @@ export function toSong(entry, piece) {
       piece.unchecked ? 'Notes not checked yet: some places look odd for one hand, so trust your ear.' : '',
       piece.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
       piece.guessedBpm === 'recorded' ? 'The source gives no speed, so 100% is a typical speed on recordings.' : piece.guessedBpm ? 'The source gives no speed, so 100% is only my suggestion.' : '',
-      from === 'PDMX' ? 'The source does not say which hand plays what, so the hands are my best guess.' : '',
+      piece.guessedHands ? 'The source does not say which hand plays what, so the hands are my best guess.' : '',
       `Notes from <a href="${escape(url)}" target="_blank" rel="noopener">${from === 'PDMX' ? 'MuseScore, through the PDMX collection' : 'the Mutopia Project'}</a>${who ? `, typed by ${escape(who)}` : ''}. ${escape(licence)}.`,
     ].filter(Boolean).join(' '),
   };

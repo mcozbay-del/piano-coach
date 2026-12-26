@@ -84,6 +84,9 @@ export async function readMusicXml(bytes) {
         }
         const note = { pitch, written: step + (alter > 0 ? '#'.repeat(alter) : 'b'.repeat(-alter)), start: start + from - (grace ? 0.12 : 0), dur: grace ? 0.12 : dur, hand, bar: number, ...(grace ? { grace: true } : {}) };
         if (note.start < 0) note.start = 0;
+        // The reader of pictures leaves the place of every note in a comment.
+        const spot = [...el.childNodes].map((c) => c.nodeType === 8 && c.data.match(/imgpos: (-?\d+), (-?\d+)/)).find(Boolean);
+        if (spot) Object.assign(note, { x: Number(spot[1]), y: Number(spot[2]) });
         notes.push(note);
         if (marks.includes('start')) ties.set(key, note);
       }

@@ -1,0 +1,20 @@
+{
+ "homr.zip": 135254,
+ "runtime/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl": 2960568,
+ "runtime/opencv_python-4.11.0.86-cp314-cp314-pyemscripten_2026_0_wasm32.whl": 10675764,
+ "runtime/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl": 1037806,
+ "runtime/pyodide-lock.json": 119077,
+ "runtime/pyodide.asm.mjs": 1250259,
+ "runtime/pyodide.asm.wasm": 9597892,
+ "runtime/pyodide.mjs": 17758,
+ "runtime/python_stdlib.zip": 2545550,
+ "ort/ort-wasm-simd-threaded.mjs": 24738,
+ "ort/ort-wasm-simd-threaded.wasm": 14848852,
+ "ort/ort.wasm.min.mjs": 53725,
+ "models/decoder.onnx": 47253608,
+ "models/encoder.onnx": 26455559,
+ "models/numbers.onnx": 7118731,
+ "models/segnet.onnx": 28676656,
+ "models/staff_pieces.onnx": 695218,
+ "models/staff_relations.onnx": 791946
+}

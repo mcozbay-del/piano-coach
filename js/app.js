@@ -178,7 +178,6 @@ stage.names = settings.names;
 // ---------- the player's own files ----------
 
 const PROBLEMS = {
-  scan: ['This is a scan or a photo', 'I can\'t read pictures of notes yet. Look for a PDF that stays sharp however far you zoom in, or for a MIDI or MusicXML file of the same piece.'],
   none: ['I found no piano music here', 'The file opened, but it has no notes I can use.'],
   broken: ['I can\'t open this file', 'It is damaged, or it is not a PDF, MIDI or MusicXML file. Try downloading it again.'],
   locked: ['This PDF needs a password', 'Save a copy without a password and add that one.'],
@@ -193,7 +192,7 @@ function addSong() {
   sound.unlock();
   const words = finder.value.trim();
   const panel = openSheet(`<h2>Add a song</h2><p>Choose a file with the notes. It stays on this phone.</p>
-    <ul class="facts"><li><b>PDF</b> made by a notation program. Scans and photos don't work yet.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li></ul>
+    <ul class="facts"><li><b>PDF</b> made by a notation program.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li><li><b>Photo or scan</b>, one page at a time. This is an early test.</li></ul>
     <div class="actions"><button class="main" data-do="pick">Choose a file</button>${words ? webSearch(words) : ''}<button class="quiet" data-do="close">Not now</button></div>`);
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
@@ -216,8 +215,9 @@ picker.onchange = async () => {
     const read = await readFile(bytes, (page, of) => { if (open) $('#reading').textContent = `Page ${page} of ${of}`; });
     doc = read.doc;
     added = { ...toSong(read.score, { id: `own-${Date.now()}`, kind: read.kind, title: read.score.title || file.name.replace(/\.\w+$/, '') }), added: Date.now(), soloist: read.score.skippedStaves };
-  } catch (e) { why = PROBLEMS[e.why] ? e.why : 'error'; if (why === 'error') console.error(e); }
+  } catch (e) { why = PROBLEMS[e.why] || e.why === 'scan' ? e.why : 'error'; if (why === 'error') console.error(e); }
   if (!open) { doc?.destroy?.(); return; }
+  if (why === 'scan') { readPicture(file, bytes); return; }
   if (why) {
     const panel = openSheet(`<h2>${PROBLEMS[why][0]}</h2><p>${PROBLEMS[why][1]}</p><div class="actions"><button class="main" data-do="other">Choose another file</button><button data-do="close">Close</button></div>`);
     panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); picker.click(); } };
@@ -229,6 +229,35 @@ picker.onchange = async () => {
   drawHome();
   afterReading(added, kept, doc);
 };
+
+// Pictures are read on a page of their own (photo/), because that needs far more memory and a large download.
+async function readPicture(file, bytes) {
+  const { pdfLength, pdfPage, photo } = await import('./score/load.js');
+  const pdf = String.fromCharCode(...bytes.subarray(0, 1024)).includes('%PDF'), pages = pdf ? await pdfLength(bytes) : 1;
+  let page = 1;
+  const panel = openSheet(`<h2>This is a scan or a photo</h2><p>I can try to read one page of it. This is an early test, so compare the result with the page.</p>
+    <ul class="facts"><li>The notes must be printed, not written by hand.</li><li>All five lines of every staff must be easy to see.</li><li>It takes a few minutes. The picture stays on this phone.</li></ul>
+    ${pages > 1 ? `<div class="field"><div class="label">Which page?</div><div class="steppers"><div class="stepper"><button data-do="less" aria-label="Page before">−</button><output>1</output><button data-do="more" aria-label="Next page">+</button></div></div></div>` : ''}
+    <div class="actions"><button class="main" data-do="read">Read this page</button><button data-do="other">Choose another file</button><button class="quiet" data-do="close">Not now</button></div>`);
+  panel.onclick = async (e) => {
+    const button = e.target.closest('[data-do]'), what = button?.dataset.do;
+    if (what === 'close') closeSheet();
+    if (what === 'other') { closeSheet(); picker.click(); }
+    if (what === 'less' || what === 'more') { page = Math.max(1, Math.min(pages, page + (what === 'more' ? 1 : -1))); $('output', panel).textContent = page; }
+    if (what !== 'read') return;
+    button.disabled = true;
+    try {
+      const canvas = pdf ? await pdfPage(bytes, page) : await photo(new Blob([bytes])), title = file.name.replace(/\.\w+$/, '');
+      const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92));
+      canvas.width = 0;
+      await library.hand({ bytes: new Uint8Array(await blob.arrayBuffer()), title: /^(image|img[_-]?\d*)$/i.test(title) ? '' : title });
+      location.href = 'photo/';
+    } catch (problem) {
+      const why = PROBLEMS[problem.why] ? problem.why : 'error';
+      openSheet(`<h2>${PROBLEMS[why][0]}</h2><p>${PROBLEMS[why][1]}</p><div class="actions"><button data-do="close">Close</button></div>`).onclick = (e) => { if (e.target.closest('[data-do]')) closeSheet(); };
+    }
+  };
+}
 
 function afterReading(added, kept, doc) {
   const paper = added.kind === 'PDF', unsure = unsureBars(added).length, most = unsure > added.bars / 2;
@@ -254,10 +283,10 @@ function afterReading(added, kept, doc) {
   };
 }
 
-async function checkNotes(mine, then, doc = null) {
-  const { Pages } = await import('./score/load.js');
+async function checkNotes(mine, then, doc = null, first = null) {
+  const { Pages, Picture } = await import('./score/load.js');
   const bytes = await library.file(mine.id);
-  const pages = bytes || doc ? new Pages(bytes, doc) : null;
+  const picture = mine.kind === 'picture', pages = picture ? bytes && new Picture(bytes) : bytes || doc ? new Pages(bytes, doc) : null;
   let timers = [];
   const quiet = () => { timers.forEach(clearTimeout); timers = []; sound.stopAll(); };
   const play = async (notes, from) => {
@@ -272,7 +301,8 @@ async function checkNotes(mine, then, doc = null) {
   review(panel, mine, pages, {
     style: settings.names === 'solfege' ? 'solfege' : 'letters', play,
     onChange: () => library.save(mine),
-    again: bytes && (async (times) => {
+    bar: first,
+    again: bytes && !picture && (async (times) => {
       const { readPdf } = await import('./score/load.js'), { toSong } = await import('./score/song.js');
       const read = await readPdf(bytes.slice(), undefined, times), { id, title, added } = mine;
       read.doc.destroy?.();
@@ -435,7 +465,7 @@ function setup() {
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
-    ${song.own ? `<div class="actions">${(song.kind || 'PDF') === 'PDF' ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div>
+    ${song.own ? `<div class="actions">${['PDF', 'picture'].includes(song.kind || 'PDF') ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div>
     ${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
@@ -799,6 +829,14 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-for (const source of [library, catalogue]) source.load().catch(() => {}).then(() => { index = null; if (!song) drawHome(); });
+for (const source of [library, catalogue]) source.load().catch(() => {}).then(() => {
+  index = null;
+  if (!song) drawHome();
+  // The picture reader comes back with the song it made. It is a draft, so the comparison opens first.
+  const made = source === library && library.find(location.hash.match(/^#read=(.+)$/)?.[1]);
+  if (!made) return;
+  history.replaceState(null, '', location.pathname);
+  checkNotes(made, () => openSong(made.id), null, made.worst);
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 drawHome();

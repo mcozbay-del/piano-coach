@@ -154,3 +154,7 @@ details li { margin-bottom: 8px; }
   .panel { animation: rise .22s ease-out; }
   @keyframes rise { from { transform: translateY(30px); opacity: 0; } }
 }
+#reader { background: var(--panel, #1b1e23); border-radius: 16px; padding: 18px; margin: 0 0 20px; }
+#reader h2 { margin-top: 0; }
+#reader progress { width: 100%; }
+#reader code { overflow-wrap: anywhere; }

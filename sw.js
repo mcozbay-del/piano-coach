@@ -1,11 +1,11 @@
 // Keeps the app working without internet. Fresh files win whenever there is a
 // connection; the saved copy is only the fallback.
-const CACHE = 'piano-coach-v8';
+const CACHE = 'piano-coach-v9';
 const SAMPLES = ['C', 'Ds', 'Fs', 'A'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((o) => `samples/${n}${o}.mp3`));
 const FILES = [
   './', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/engine.js', 'js/input.js', 'js/mic-worklet.js', 'js/pitch.js', 'js/songs.js', 'js/sound.js', 'js/stage.js', 'js/library.js', 'js/review.js', 'js/catalogue.js', 'js/search.js', 'js/words.js', 'library/index.json',
-  'js/score/extract.js', 'js/score/fail.js', 'js/score/fix.js', 'js/score/hands.js', 'js/score/midi.js', 'js/score/musicxml.js', 'js/score/known.js', 'js/score/load.js', 'js/score/read.js', 'js/score/shapes.js', 'js/score/song.js',
+  'js/score/extract.js', 'js/score/fail.js', 'js/score/fix.js', 'js/score/hands.js', 'js/score/midi.js', 'js/score/musicxml.js', 'js/score/known.js', 'js/score/load.js', 'js/score/read.js', 'js/score/picture.js', 'js/score/shapes.js', 'js/score/song.js',
   ...SAMPLES,
 ];
 
@@ -20,12 +20,22 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // The picture reader shares memory between its workers, which browsers allow only on a page with these headers.
+  const reader = url.pathname.startsWith(new URL('photo/', registration.scope).pathname);
+  const alone = (r) => {
+    if (!reader || !r.ok) return r;
+    const headers = new Headers(r.headers);
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin'); headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+    return new Response(r.body, { status: r.status, statusText: r.statusText, headers });
+  };
   const saved = () => caches.match(e.request, { ignoreSearch: true });
   const fresh = () => fetch(e.request).then((r) => {
     if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy))); }
     return r;
   });
+  // The large files of the picture reader are stored by its own page, in a store that updates leave alone.
+  if (reader && /\/(models|ort|runtime)\/|\.zip$/.test(url.pathname)) { e.respondWith(saved().then((r) => r || fetch(e.request)).then(alone)); return; }
   // The recordings and the PDF library never change. The library is kept once it was used.
   if (/\/(samples|vendor)\//.test(url.pathname)) e.respondWith(saved().then((r) => r || fresh()));
-  else e.respondWith(fresh().catch(() => saved().then((r) => r || Response.error())));
+  else e.respondWith(fresh().catch(() => saved().then((r) => r || Response.error())).then(alone));
 });

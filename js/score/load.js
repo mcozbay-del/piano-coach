@@ -6,7 +6,9 @@ import { readScore } from './read.js';
 import { Unreadable, fail } from './fail.js';
 import { readMidi } from './midi.js';
 import { readMusicXml } from './musicxml.js';
+import { PAGE_WIDTH } from './picture.js';
 
+const PICTURE_WIDTH = 2200; // of the shorter side, in pixels
 const HOME = new URL('../../vendor/pdfjs/', import.meta.url);
 let library = null;
 
@@ -52,7 +54,45 @@ export async function readPdf(bytes, onPage = () => {}, times = []) {
   return { score, doc };
 }
 
-// Draws pages for the screen where the notes are checked.
+// One page of a scanned PDF as a picture, for the picture reader.
+export async function pdfPage(bytes, number) {
+  const { doc } = await openPdf(bytes), page = await doc.getPage(Math.min(number, doc.numPages)), size = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: PICTURE_WIDTH / Math.min(size.width, size.height) }), canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+  doc.destroy?.();
+  return canvas;
+}
+export async function pdfLength(bytes) { const { doc } = await openPdf(bytes), n = doc.numPages; doc.destroy?.(); return n; }
+
+// A photo, turned the way it was taken and no larger than the reader needs.
+export async function photo(blob) {
+  const img = new Image(), url = URL.createObjectURL(blob);
+  try {
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, PICTURE_WIDTH / Math.min(img.naturalWidth, img.naturalHeight)), canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * k); canvas.height = Math.round(img.naturalHeight * k);
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } catch { fail('broken'); } finally { URL.revokeObjectURL(url); }
+}
+
+// The one page of a song that was read from a picture.
+export class Picture {
+  constructor(bytes) { this.bytes = bytes; this.canvas = null; this.scale = 1; }
+  async page() {
+    this.canvas ??= photo(new Blob([this.bytes]));
+    const canvas = await this.canvas;
+    this.scale = canvas.width / PAGE_WIDTH;
+    return canvas;
+  }
+  close() { this.canvas?.then((c) => { c.width = 0; }, () => {}); this.canvas = null; }
+}
+
+// Draws pages of a PDF for the screen where the notes are checked.
 export class Pages {
   constructor(bytes, doc = null) { this.bytes = bytes; this.doc = doc; this.drawn = new Map(); this.scale = 3; }
   async page(index) {
