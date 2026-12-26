@@ -12,7 +12,9 @@ import { SONGS, atLevel, barOf } from '../js/songs.js';
 
 const rows = JSON.parse(fs.readFileSync(new URL('../library/index.json', import.meta.url)));
 const piece = (id) => JSON.parse(fs.readFileSync(new URL(`../library/${id}.json`, import.meta.url)));
-const index = [...SONGS, ...rows.map(([id, title, by, also, , , , tags = '']) => ({ id, title, by, also, christmas: tags.includes('x'), known: tags.includes('k') }))].map(prepare);
+// The search is tested on a fixed list of names, because pieces leave the library while their notes are in doubt.
+const names = JSON.parse(fs.readFileSync(new URL('names.json', import.meta.url)));
+const index = [...SONGS, ...names.map(([id, title, by, also, , , , tags = '']) => ({ id, title, by, also, christmas: tags.includes('x'), known: tags.includes('k') }))].map(prepare);
 const first = (q) => search(index, q)[0]?.title;
 
 test('search forgives accents, Turkish letters and typing mistakes', () => {

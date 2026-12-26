@@ -154,7 +154,9 @@ function shareHands(key, notes, starts) {
 const opening = (notes, pitch) => Math.min(...notes.filter((n) => n.pitch < pitch - 3).map((n) => n.start));
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
+const checked = new Set(picks('checked.txt').map((p) => p.key));
 for (const pick of picks('pdmx.txt')) {
+  if (![...checked].some((k) => pick.key.startsWith(k))) continue;
   if (songs.some((s) => s.title === pick.title && s.by === pick.by)) continue; // Mutopia's has the real hands
   const [, x] = [...scores].find(([h]) => h.startsWith(pick.key)), j = json(`${pdmx}/x/PDMX/${x.path}`), q = j.resolution;
   const info = json(`${pdmx}/x/PDMX/${x.meta}`).data.score;

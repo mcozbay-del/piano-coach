@@ -1,0 +1,21 @@
+# PDMX pieces compared with the MusicXML of the same MuseScore score, no strike misplaced.
+# Only these are published: PDMX's own note files lose places (a voice drifts, 8va lines are ignored).
+QmZfHayYiHJ
+QmasAcd9tbs
+QmWdv6KowAA
+QmXuaSpKjt2
+QmemjuhU2Ub
+Qme4QYAn916
+QmfKWGMd7CR
+QmU5vC1iEYF
+QmbjiXNoTmL
+QmRoSjGbegn
+QmRmfgnq5qS
+QmciYjkeJXr
+QmetJbrFpiN
+QmfHNutajk9
+QmetPJWpxk5
+QmUwUf26anb
+QmYDb3m4xuB
+QmaYc4JnkrT
+QmWjbVXhMRh
