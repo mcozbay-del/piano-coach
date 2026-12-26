@@ -11,10 +11,10 @@ const TR = {
   'The click and the other hand stay silent while the microphone listens, so the app never hears itself.': 'Mikrofon dinlerken metronom ve diğer el susar, böylece uygulama kendi sesini duymaz.',
   'Connected to {}': 'Bağlı: {}', 'Listening with the microphone': 'Mikrofonla dinliyor', 'Using the keys on the screen': 'Ekrandaki tuşlar kullanılıyor', 'Connect your piano': 'Piyanonu bağla', 'Your piano': 'Piyanon', 'The microphone': 'Mikrofon',
   Continue: 'Devam et', 'My songs': 'Şarkılarım', 'New to piano? Start here': 'Piyanoya yeni mi başlıyorsun? Buradan başla', 'Christmas songs': 'Noel şarkıları', 'Piano pieces': 'Piyano parçaları', 'Easy tunes': 'Kolay melodiler',
-  'Right hand': 'Sağ el', 'Left hand': 'Sol el', 'Both hands': 'İki el', 'from bar {}': '{}. ölçüden', 'Best {}': 'En iyi {}', 'short version': 'kısa sürüm', 'Warm-up': 'Isınma',
+  'Right hand': 'Sağ el', 'Left hand': 'Sol el', 'Both hands': 'İki el', 'from bar {}': '{}. ölçüden', 'Best {}%': 'En iyi %{}', '{}%': '%{}', 'short version': 'kısa sürüm', 'Warm-up': 'Isınma',
   'One finger per key.': 'Her tuşa bir parmak.', 'The best place to start.': 'Başlamak için en iyi yer.', 'A lively waltz, with bass and chord in the left hand.': 'Canlı bir vals. Sol elde bas ve akor var.', 'Mostly steps up and down the scale.': 'Çoğunlukla gam üzerinde inip çıkar.', 'The chorus.': 'Nakarat bölümü.', 'Simple chords for the left hand.': 'Sol el için basit akorlar.', 'Slow and singing, with wider reaches.': 'Yavaş ve şarkı söyler gibi, daha geniş açılışlar var.',
   'Slow and free.': 'Yavaş ve serbest.', 'Four short themes that keep coming back.': 'Durmadan geri gelen dört kısa tema.', 'Both hands have a melody.': 'İki elin de melodisi var.', 'First half of the piece.': 'Parçanın ilk yarısı.', 'The famous opening, passed between the hands.': 'Ünlü giriş, eller arasında paylaşılıyor.', 'One broken chord per bar.': 'Her ölçüde bir kırık akor.', 'Learn the shape, then let it flow.': 'Önce şeklini öğren, sonra akıt.',
-  'The whole tune sits under five fingers.': 'Bütün melodi beş parmağın altında.', 'Repeated notes and one stretch to the A.': 'Tekrarlanan notalar ve A’ya bir uzanış.', Traditional: 'Geleneksel',
+  'The whole tune sits under five fingers.': 'Bütün melodi beş parmağın altında.', 'Repeated notes and one wide stretch.': 'Tekrarlanan notalar ve bir geniş uzanış.', Traditional: 'Geleneksel',
   'From your {}': 'Kendi dosyan: {}', '{} to check': '{} ölçü kontrol edilecek', '{} bars': '{} ölçü', '{} notes': '{} nota',
   Easy: 'Kolay', Medium: 'Orta', Hard: 'Zor', Christmas: 'Noel', 'Easy as written': 'Aslı kolay', 'Medium as written': 'Aslı orta', 'Hard as written': 'Aslı zor',
   '1 song': '1 şarkı', '{} songs': '{} şarkı', 'Show more': 'Daha fazla göster', 'Not the one you mean?': 'Aradığın bu değil mi?', '“{}” is not in the library': '“{}” kütüphanede yok',
@@ -44,6 +44,8 @@ const TR = {
   'This bar is right': 'Bu ölçü doğru', 'Next unsure bar ({})': 'Sonraki şüpheli ölçü ({})', 'If a note is wrong, tap it to correct it.': 'Yanlış bir nota varsa düzeltmek için üstüne dokun.', 'I found no notes in this bar.': 'Bu ölçüde nota bulamadım.',
   'Add a note': 'Nota ekle', 'Make it {}': '{} yap', 'Tap the page where the missing note is printed.': 'Sayfada eksik notanın basılı olduğu yere dokun.', 'Right hand: {} empty from beat {}.': 'Sağ el: {}. vuruştan itibaren {} boş.', 'Left hand: {} empty from beat {}.': 'Sol el: {}. vuruştan itibaren {} boş.',
   'This bar lasts {}, the bars around it {}.': 'Bu ölçü {} sürüyor, çevresindekiler {}.', 'from beat {}': '{}. vuruştan', 'a quick grace note': 'kısa süs notası', Lower: 'Daha pes', Higher: 'Daha tiz', Earlier: 'Daha erken', Later: 'Daha geç', Shorter: 'Daha kısa', Longer: 'Daha uzun', 'Other hand': 'Diğer el',
+  'Time signature': 'Ölçü işareti', 'Fewer beats': 'Daha az vuruş', 'More beats': 'Daha çok vuruş', 'I read the page again with it.': 'Sayfayı bununla yeniden okurum.', 'Your corrections to this song are lost.': 'Bu şarkıdaki düzeltmelerin silinir.', 'From this bar': 'Bu ölçüden sonra', 'Whole song': 'Bütün şarkı',
+  'I could not read the time signature.': 'Ölçü işaretini okuyamadım.', 'The bars fit {} best, so I took that.': 'Ölçülere en çok {} uyuyor, onu kullandım.', 'If the strong click is off, change the first bar in the song\'s settings.': 'Kuvvetli vuruş kaymışsa şarkının ayarlarından ilk ölçüyü değiştir.',
   'Earlier and Later also move the notes after it': 'Erken ve Geç, sonraki notaları da kaydırsın',
   // connecting
   'How should I hear your piano?': 'Piyanonu nasıl duyayım?', 'Cable or Bluetooth': 'Kablo veya Bluetooth', 'Checks every key exactly, chords and both hands too.': 'Akorlar ve iki el dahil her tuşu kesin olarak kontrol eder.', Microphone: 'Mikrofon',
@@ -66,7 +68,7 @@ const TR = {
   'I play it.': 'Ben çalarım.', 'Watch which keys light up.': 'Hangi tuşların yandığını izle.', 'The song stops until you play the right key.': 'Şarkı, sen doğru tuşa basana kadar bekler.', 'The microphone can\'t tell how long you hold it.': 'Mikrofon ne kadar basılı tuttuğunu anlayamaz.', 'The song keeps moving.': 'Şarkı durmadan ilerler.', 'I check your timing too.': 'Zamanlamana da bakarım.',
   'The melody alone, one note at a time.': 'Yalnızca melodi, teker teker notalar.', 'The melody with one bass note at a time.': 'Melodi ve her seferinde tek bas notası.', 'As written, with chords and grace notes.': 'Yazıldığı gibi, akorlar ve süs notalarıyla.',
   'The microphone can check about {}% of these notes, because it hears one key at a time.': 'Mikrofon tek seferde bir tuş duyduğu için bu notaların yaklaşık %{} kadarını kontrol edebilir.', 'Try one hand at a time.': 'Elleri ayrı ayrı dene.', 'One hand alone or a USB cable gets everything checked.': 'Tek elle ya da USB kablosuyla hepsi kontrol edilir.', 'Easy or a USB cable gets everything checked.': 'Kolay seviyede ya da USB kablosuyla hepsi kontrol edilir.',
-  'Notes not checked yet: some places look odd for one hand, so trust your ear.': 'Notalar henüz kontrol edilmedi: bazı yerler tek ele uygun görünmüyor, kulağına güven.', 'The source gives no speed, so 100% is my guess.': 'Kaynakta hız yazmıyor, %100 benim tahminim.', 'The source does not say which hand plays what, so the hands are my best guess.': 'Kaynakta hangi elin ne çaldığı yazmıyor, elleri ben tahmin ettim.',
+  'Notes not checked yet: some places look odd for one hand, so trust your ear.': 'Notalar henüz kontrol edilmedi: bazı yerler tek ele uygun görünmüyor, kulağına güven.', 'The source gives no speed, so 100% is only my suggestion.': 'Kaynakta hız yazmıyor, %100 yalnızca benim önerim.', 'The source gives no speed, so 100% is a typical speed on recordings.': 'Kaynakta hız yazmıyor, %100 kayıtlardaki yaygın hız.', 'The source does not say which hand plays what, so the hands are my best guess.': 'Kaynakta hangi elin ne çaldığı yazmıyor, elleri ben tahmin ettim.',
   'Notes from': 'Notaların kaynağı:', 'MuseScore, through the PDMX collection': 'PDMX koleksiyonu üzerinden MuseScore', 'the Mutopia Project': 'Mutopia Project', 'typed by {}.': 'yazan: {}.', 'Public domain.': 'Kamu malı.',
   // playing
   '‹ Songs': '‹ Şarkılar', 'Back to songs': 'Şarkılara dön', Skip: 'Atla', 'Skip this note': 'Bu notayı atla', Pause: 'Duraklat', 'No notes here': 'Burada nota yok', 'This hand rests in these bars.': 'Bu el bu ölçülerde susuyor.', 'Listen and watch': 'Dinle ve izle', 'Get ready': 'Hazırlan', Paused: 'Duraklatıldı', 'Carry on': 'Devam et', 'Start over': 'Baştan başla', 'Level and hands': 'Seviye ve eller',
@@ -86,14 +88,29 @@ const TR = {
   'Bars: green is clean, yellow has one slip or timing, red has more': 'Ölçüler: yeşil temiz, sarıda bir hata veya zamanlama sorunu var, kırmızıda daha fazla', 'Change settings': 'Ayarları değiştir', 'Now the whole song': 'Şimdi bütün şarkı', 'Now keep time, slowly': 'Şimdi tempolu, yavaşça', 'A little faster': 'Biraz daha hızlı', 'Now the left hand': 'Şimdi sol el', 'Now both hands': 'Şimdi iki el', 'Now as written': 'Şimdi yazıldığı gibi',
   'Falling notes above a piano keyboard': 'Piyano klavyesinin üstüne düşen notalar', 'Start one bar earlier': 'Bir ölçü önce başla', 'Start one bar later': 'Bir ölçü sonra başla', 'End one bar earlier': 'Bir ölçü önce bitir', 'End one bar later': 'Bir ölçü sonra bitir', 'Shorter first bar': 'Daha kısa ilk ölçü', 'Longer first bar': 'Daha uzun ilk ölçü',
 };
+// Songs that have a well-known Turkish name.
+const TITLES = {
+  'Silent Night': 'Sessiz Gece', 'Happy Birthday': 'İyi ki Doğdun', 'Twinkle, Twinkle, Little Star': 'Daha Dün Annemizin', 'Moonlight Sonata': 'Ay Işığı Sonatı', 'Turkish March': 'Türk Marşı', 'Ode to Joy': 'Neşeye Övgü',
+  'The Blue Danube': 'Mavi Tuna', 'Swan Lake theme': 'Kuğu Gölü', 'Brahms\' Lullaby': 'Brahms’ın Ninnisi', 'In the Hall of the Mountain King': 'Dağ Kralının Salonunda', 'Morning Mood': 'Sabah', 'Jingle Bells': 'Zil Sesleri', 'O Holy Night': 'Kutsal Gece', 'Frère Jacques': 'Tembel Çocuk',
+  'Spring (The Four Seasons)': 'İlkbahar (Dört Mevsim)', 'Bella Ciao': 'Çav Bella', 'Sakura': 'Kiraz Çiçekleri', 'O Christmas Tree': 'Çam Ağacı', 'Pathétique Sonata': 'Patetik Sonat', 'Pictures at an Exhibition, complete': 'Bir Sergiden Tablolar',
+};
+const VERSIONS = { easy: 'kolay', short: 'kısa', 'full version': 'tam sürüm', 'full accompaniment': 'tam eşlik', 'two hands': 'iki el', 'with chords': 'akorlu', 'four voices': 'dört sesli', medium: 'orta', 'main theme': 'ana tema' };
+// The Turkish name of a song, or null when it goes by its own name in Turkish too.
+export function titleIn(title) {
+  if (language !== 'tr') return null;
+  const [, name, version, movement] = /^(.*?)(?: \(([^)]*)\)|, (\d)(?:st|nd|rd|th) movement|, main theme)?$/.exec(title), known = TITLES[title] || TITLES[name];
+  if (!known) return null;
+  return TITLES[title] ? known : `${known}${version ? ` (${VERSIONS[version] || version})` : ''}${movement ? `, ${movement}. bölüm` : ''}`;
+}
+
 // Where Turkish puts the changing parts in another order.
 const ORDER = { 'Right hand: {} empty from beat {}.': [1, 0], 'Left hand: {} empty from beat {}.': [1, 0] };
 
 const exact = new Map(), patterns = [];
 for (const [en, tr] of Object.entries(TR)) {
-  if (!en.includes('{}')) { exact.set(en.toLowerCase(), tr); continue; }
+  if (!en.includes('{}')) { exact.set(en.toLowerCase(), { en, tr }); continue; }
   // A changing part is a number, a title, or something short within one sentence.
-  const part = /^\{\} (beats?|bars|notes?|songs|of|to check|wrong|slips)/.test(en) ? '([\\d⅛¼⅓½⅔¾.]+)' : /^(“|Remove|Now play|Opening|typed by)/.test(en) ? '(.+?)' : '((?:(?!, |[.?!:] ).)+?)';
+  const part = /^\{\}(%| (beats?|bars|notes?|songs|of|to check|wrong|slips))/.test(en) ? '([\\d⅛¼⅓½⅔¾.]+)' : /^(“|Remove|Now play|Opening|typed by)/.test(en) ? '(.+?)' : '((?:(?!, |[.?!:] ).)+?)';
   const source = en.split('{}').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(part);
   patterns.push({ test: new RegExp(`^${source}$`, 'i'), tr, order: ORDER[en], size: en.length });
 }
@@ -103,14 +120,16 @@ const like = (model, text) => (/^\p{Lu}/u.test(model) ? text[0].toLocaleUpperCas
 
 function whole(text) {
   const found = exact.get(text.toLowerCase());
-  if (found) return like(text, found);
+  if (found) return text[0] === found.en[0] ? found.tr : like(text, found.tr);
   for (const { test, tr, order } of patterns) {
     const m = test.exec(text);
     if (!m) continue;
     const parts = m.slice(1).map((p) => turkish(p) ?? p);
     let i = 0;
     const out = tr.replace(/\{\}/g, () => parts[order ? order[i++] : i++]);
-    return tr[0] === '{' ? out : like(text, out);
+    // “1½ vuruşundan”, but “2. vuruştan”.
+    const said = out.replace(/([⅛¼⅓½⅔¾])\. vuruştan/g, '$1 vuruşundan');
+    return tr[0] === '{' ? said : like(text, said);
   }
   return null;
 }
@@ -119,7 +138,7 @@ function whole(text) {
 export function turkish(text) {
   const done = whole(text) ?? (/[^.]\.$/.test(text) ? whole(text.slice(0, -1))?.concat('.') : null);
   if (done) return done;
-  for (const [cut, join] of [[/(?<=[.?!:]) (?=[\p{Lu}“(])/u, ' '], [/, /, ', ']]) {
+  for (const [cut, join] of [[/(?<=[.?!:]) (?=[\p{Lu}“(\d])/u, ' '], [/, /, ', ']]) {
     const parts = text.split(cut);
     if (parts.length < 2) continue;
     const mine = parts.map((p) => turkish(p));

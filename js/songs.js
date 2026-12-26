@@ -115,7 +115,7 @@ const source = [
   },
   {
     id: 'twinkle', also: 'Ah vous dirai-je maman, Daha dün annemizin', group: 'Easy tunes', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 88, beats: 4,
-    about: 'Repeated notes and one stretch to the A.',
+    about: 'Repeated notes and one wide stretch.',
     right: `${twinkleA} | ${twinkleB} | ${twinkleB} | ${twinkleA}`,
     left: 'C3~5/4 | F3~2/2 C3~5 | F3~2 C3~5 | G3~1 C3~5 | C3~5 F3~2 | C3~5 G3~1 | C3~5 F3~2 | C3~5 G3~1 |'
       + 'C3~5/4 | F3~2/2 C3~5 | F3~2 C3~5 | G3~1 C3~5',

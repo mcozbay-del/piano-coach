@@ -150,7 +150,9 @@ function readPage(page, number) {
 
   // The small note in a speed mark such as "♩ = 100" is not there to be played.
   const outside = (y) => !staves.some((s) => y > s.top - sp * 0.5 && y < s.bottom + sp * 0.5);
+  const speeds = [];
   for (const eq of letters.filter((l) => l.unicode === '=' && outside(l.y))) {
+    speeds.push({ y: eq.y, unit: speedUnit(eq, page.glyphs, symbols, sp) });
     for (let i = symbols.length - 1; i >= 0; i--) {
       const s = symbols[i];
       if (/^(head|flag|dot)/.test(s.cls) && Math.abs(s.cx - eq.x) < sp * 6 && Math.abs(s.cy - eq.y) < sp * (s.cls.startsWith('flag') ? 4 : 1.6) && outside(s.cy)) symbols.splice(i, 1);
@@ -206,7 +208,20 @@ function readPage(page, number) {
     };
     system.symbols = system.symbols.filter((s) => !s.cls.startsWith('head') || mine(s));
   });
-  return { systems, staves, sp, lines: joinLetters(letters) };
+  return { systems, staves, sp, speeds, lines: joinLetters(letters) };
+}
+
+// How many beats the note in "♩ = 100" lasts.
+function speedUnit(eq, glyphs, symbols, sp) {
+  const left = (x, y) => x < eq.x && eq.x - x < sp * 4 && Math.abs(y - eq.y) < sp * 3;
+  // Notation programs have a set of small notes for speed marks: whole, half, quarter and so on, each with the stem up and down.
+  const small = glyphs.filter((g) => left(g.x, g.y)).map((g) => g.unicode.codePointAt(0)).filter((c) => c >= 0xeca2 && c <= 0xecb7);
+  const kind = small.findLast((c) => c < 0xecb7);
+  if (kind) return (kind === 0xeca2 ? 4 : 2 / 2 ** Math.floor((kind - 0xeca3) / 2)) * (small.includes(0xecb7) ? 1.5 : 1);
+  const near = symbols.filter((s) => left(s.x1, s.cy)), head = near.filter((s) => s.cls.startsWith('head')).sort((a, b) => b.x1 - a.x1)[0];
+  if (!head) return 1;
+  const value = head.cls === 'headWhole' ? 4 : head.cls === 'headHalf' ? 2 : near.some((s) => s.cls.startsWith('flag') && s.x0 > head.x0 - sp * 0.3) ? 0.5 : 1;
+  return value * (near.some((s) => s.cls === 'dot' && s.x0 > head.x1 - 0.1) ? 1.5 : 1);
 }
 
 function findBars(system) {
@@ -412,6 +427,9 @@ function readSystem(system, state) {
 
   // Time signatures
   const digits = by((c) => c.startsWith('digit') || c === 'timeC' || c === 'timeCut');
+  // Some programs print the time signature with ordinary letters.
+  const { top: line1, bottom: line5 } = system.staves[0];
+  for (const l of system.letters) if (/^\d$/.test(l.unicode) && l.size > sp * 1.5 && l.y > line1 + sp && l.y < line5 + sp * 0.5) digits.push({ cls: `digit${l.unicode}`, x0: l.x, x1: l.x + l.size * 0.5, cx: l.x + l.size * 0.25, cy: l.y - l.size * 0.34 });
   const times = [];
   for (const d of digits) {
     const staff = staffOf(system, d), s = system.staves[staff];
@@ -585,7 +603,16 @@ function timeBar(events, groups, marks, want, sp, loose) {
 
 // ---------- the whole score ----------
 
-export function readScore(pages) {
+// times: [[bar, beats]], what the player says about the time signature. From that bar on the printed one is not used.
+export function readScore(pages, times = []) {
+  const first = readBars(pages, times), unsure = (s) => s.bars.filter((b) => b.doubtful).length;
+  if (times.length || first.bars.length < 6 || unsure(first) < first.bars.length / 2) return first;
+  // Most bars do not add up. Perhaps the time signature was missed: try the usual ones.
+  const tries = [4, 3, 2, 1.5, 6, 4.5].filter((b) => b !== first.beatsPerBar).map((b) => readBars(pages, [[0, b]])).sort((a, b) => unsure(a) - unsure(b));
+  return unsure(tries[0]) < first.bars.length / 5 ? { ...tries[0], guessedTime: true } : first;
+}
+
+function readBars(pages, times) {
   const state = { clef: [], key: [new Array(7).fill(0), new Array(7).fill(0)] };
   const read = pages.map(readPage), notes = [], bars = [], openTies = [];
   let clock = 0, want = 0, timeKnown = false, twoHands = false;
@@ -599,7 +626,8 @@ export function readScore(pages) {
     for (let b = 0; b < edges.length - 1; b++) {
       const from = edges[b], to = edges[b + 1], inBar = (x) => x > from && x <= to;
       const time = r.times.filter((t) => inBar(t.x) && t.x < from + Math.max(sp * 22, (to - from) / 2)).at(-1);
-      if (time) { want = time.beats; timeKnown = true; }
+      const told = times.findLast(([bar]) => bars.length >= bar);
+      if (told) { [, want] = told; timeKnown = true; } else if (time) { want = time.beats; timeKnown = true; }
       const later = r.times.filter((t) => inBar(t.x) && t !== time).at(-1);
       const chords = r.chords.filter((c) => inBar(c.x));
       const main = chords.filter((c) => !c.small);
@@ -695,9 +723,10 @@ export function readScore(pages) {
   const staffTop = read[0]?.staves[0]?.top ?? 0;
   const title = lines.filter((l) => l.page === 0 && l.y < staffTop && /[A-Za-z]{2}/.test(l.text)).sort((a, b) => b.size - a.size)[0]?.text || '';
   const tempo = lines.map((l) => /=\s*(?:ca?\.?\s*)?(\d{2,3})\b/.exec(l.text)).find(Boolean);
+  const unit = tempo ? read.flatMap((p) => p.speeds || [])[0]?.unit || 1 : 1;
   const kept = notes.filter((n) => !n.tied && n.pitch >= 21 && n.pitch <= 108);
   return {
-    title, bpm: tempo ? Math.max(30, Math.min(240, Number(tempo[1]))) : null, beatsPerBar: want || 4, bars, twoHands,
+    title, bpm: tempo ? Math.max(30, Math.min(240, Number(tempo[1]) * unit)) : null, beatsPerBar: want || 4, bars, twoHands,
     notes: kept.map(({ head, system, natural, signed, tied, tiedTo, ...n }) => n).sort((a, b) => a.start - b.start || a.pitch - b.pitch),
     staves: read.reduce((s, p) => s + p.staves.length, 0),
     repeats: systems.some((s) => s.repeats),

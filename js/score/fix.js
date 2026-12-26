@@ -35,6 +35,10 @@ export function setFirstBar(song, first) {
   song.sheet = Array.from({ length: song.bars }, () => ({ doubtful: false }));
 }
 
+// The time signatures somebody may choose, as beats in a bar.
+export const TIMES = { 1: '1/4', 1.5: '3/8', 2: '2/4', 2.5: '5/8', 3: '3/4 (6/8)', 3.5: '7/8', 4: '4/4', 4.5: '9/8', 5: '5/4', 6: '6/4 (12/8)', 7: '7/4', 8: '4/2' };
+export const nextTime = (beats, by) => { const list = Object.keys(TIMES).map(Number).sort((a, b) => a - b), at = list.findIndex((v) => v >= beats - 0.01); return list[Math.max(0, Math.min(list.length - 1, (at < 0 ? list.length : at) + by))]; };
+
 // Stretches of a bar where a hand that plays in it has neither a note nor a rest: { hand, at, length }, counted from the bar's start.
 export function gaps(song, bar) {
   const from = barStart(song, bar), length = barLength(song, bar), found = [];
@@ -53,7 +57,7 @@ export function gaps(song, bar) {
   return found;
 }
 
-// Moves a note, or that note and everything after it in its bar, to the next sensible place.
+// Moves a note, or that note and everything after it in its bar for the same hand, to the next sensible place.
 export function shift(song, note, later, all) {
   const bar = barOf(song, note.start), from = barStart(song, bar), length = barLength(song, bar), mine = notesIn(song, bar), at = note.start - from;
   const places = new Set(mine.flatMap((n) => [round(n.start - from), round(n.start + n.dur - from)]));
@@ -61,7 +65,7 @@ export function shift(song, note, later, all) {
   const sorted = [...places].filter((p) => p >= 0 && p < length - 0.01).sort((a, b) => a - b);
   const to = later ? sorted.find((p) => p > at + 0.01) : sorted.findLast((p) => p < at - 0.01);
   if (to === undefined) return false;
-  const moved = all ? mine.filter((n) => n.start >= note.start - 0.13) : [note], by = to - at;
+  const moved = all ? mine.filter((n) => n.hand === note.hand && n.start >= note.start - 0.13) : [note], by = to - at;
   if (moved.some((n) => n.start + by < from - 0.001 || n.start + by > from + length - 0.01)) return false;
   for (const n of moved) n.start = round(n.start + by);
   return true;

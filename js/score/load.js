@@ -20,17 +20,17 @@ async function openPdf(bytes) {
 }
 
 // Looks at the first bytes, not the name: phones often lose the ending.
-export async function readFile(bytes, onPage) {
+export async function readFile(bytes, onPage, times) {
   const head = String.fromCharCode(...bytes.subarray(0, 1024));
   if (head.startsWith('MThd')) return { score: readMidi(bytes), kind: 'MIDI' };
   if (head.startsWith('PK') || /<\?xml|<score-partwise|<!DOCTYPE score/.test(head.replaceAll('\0', ''))) return { score: await readMusicXml(bytes), kind: 'MusicXML' };
   // A photo: JPEG, PNG, or the iPhone's HEIC.
   if (head.startsWith('\xff\xd8') || head.startsWith('\x89PNG') || head.slice(4, 8) === 'ftyp') fail('scan');
-  return { ...(await readPdf(bytes, onPage)), kind: 'PDF' };
+  return { ...(await readPdf(bytes, onPage, times)), kind: 'PDF' };
 }
 
 // why: 'offline' | 'locked' | 'broken' | 'long' | 'scan' | 'none'
-export async function readPdf(bytes, onPage = () => {}) {
+export async function readPdf(bytes, onPage = () => {}, times = []) {
   let opened;
   try { opened = await openPdf(bytes); } catch (e) {
     throw new Unreadable(!library ? 'offline' : e.name === 'PasswordException' ? 'locked' : 'broken');
@@ -43,7 +43,7 @@ export async function readPdf(bytes, onPage = () => {}) {
     pages.push(await extractPage(await doc.getPage(i), OPS));
     await new Promise((r) => setTimeout(r)); // let the screen update
   }
-  const score = readScore(pages);
+  const score = readScore(pages, times);
   if (!score.bars.length || score.notes.length < 3) {
     const pictures = pages.some((p) => p.images > 0) && pages.every((p) => p.glyphs.length < 400 && !p.strokes.length);
     doc.destroy?.();

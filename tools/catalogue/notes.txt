@@ -1,0 +1,7 @@
+# Single notes corrected after comparing with a print: key bar beat note new. Beats count from 0.
+# "tie" joins the note to the same key held before it, "+dur hand" adds a note.
+p411 14 0 77 tie
+p482 13 3.75 53 54 F#
+p482 13 3.75 65 66 F#
+p482 21 3.75 89 91 G
+p37 46 0 71 +1 R B

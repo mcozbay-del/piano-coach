@@ -18,7 +18,7 @@ p15|La Bayadère, Act 2||Bayader
 p17|Promenade 6 (Pictures at an Exhibition)||Bir Sergiden Tablolar
 p18|Limoges (Pictures at an Exhibition)||Bir Sergiden Tablolar, The Market|120
 p19|Goldenberg and Schmuÿle (Pictures at an Exhibition)||Bir Sergiden Tablolar
-p20|Pictures at an Exhibition, complete||Bir Sergiden Tablolar
+p20|Promenade (Pictures at an Exhibition)||Bir Sergiden Tablolar
 p21|Promenade 4 (Pictures at an Exhibition)||Bir Sergiden Tablolar|90
 p22|The Great Gate of Kiev (Pictures at an Exhibition)||Bir Sergiden Tablolar, Kiev'in büyük kapısı
 p23|Baba Yaga (Pictures at an Exhibition)||Bir Sergiden Tablolar, The Hut on Hen's Legs
@@ -85,19 +85,19 @@ p113|Sonata No. 25, Op. 79, 3rd movement||
 p114|Sonata No. 25, Op. 79, 2nd movement||
 p115|Rage over a Lost Penny, Op. 129||Rondo a capriccio
 p116|Pathétique Sonata, 1st movement||Patetik Sonat, Sonata No. 8, Op. 13
-p117|Pathétique Sonata, 3rd movement||Patetik Sonat, Sonata No. 8, Op. 13, Rondo|96
-p118|Pathétique Sonata, 2nd movement||Patetik Sonat, Sonata No. 8, Op. 13, Adagio cantabile|60
+p117|Pathétique Sonata, 3rd movement||Patetik Sonat, Sonata No. 8, Op. 13, Rondo|192
+p118|Pathétique Sonata, 2nd movement||Patetik Sonat, Sonata No. 8, Op. 13, Adagio cantabile|30
 p119|Für Elise||Fur Elise, Elise için, Elize, Bagatelle in A minor, WoO 59
 p120|Minuet in E-flat, WoO 82||Menuet
-p121|Sonata No. 5, Op. 10 No. 1, 1st movement||
+p121|Sonata No. 5, Op. 10 No. 1, 1st movement|||207
 p122|Sonata No. 6, Op. 10 No. 2, 2nd movement||
 p123|Sonata No. 6, Op. 10 No. 2, 1st movement||
-p124|Sonata No. 5, Op. 10 No. 1, 3rd movement||
+p124|Sonata No. 5, Op. 10 No. 1, 3rd movement|||200
 p125|Sonata No. 6, Op. 10 No. 2, 3rd movement||
 p126|Prelude in F minor, WoO 55||Prelüd
 p127|Sonata No. 1, Op. 2 No. 1, 3rd movement||
 p128|Sonata No. 1, Op. 2 No. 1, 4th movement||
-p129|Sonata No. 1, Op. 2 No. 1, 2nd movement||
+p129|Sonata No. 1, Op. 2 No. 1, 2nd movement|||44
 p130|Sonata No. 1, Op. 2 No. 1, 1st movement||
 p131|Sonata No. 32, Op. 111, 1st movement||
 p132|Sonata No. 24, Op. 78, 1st movement||
@@ -245,7 +245,7 @@ p504|Impromptu in A-flat, Op. 90 No. 4||
 p505|Impromptu in C minor, Op. 90 No. 1||
 p506|Impromptu in G-flat, Op. 90 No. 3||
 p507|Impromptu in E-flat, Op. 90 No. 2||
-p526|Brindisi (La Traviata)||Libiamo ne' lieti calici, Drinking Song|200
+p526|Brindisi (La Traviata)||Libiamo ne' lieti calici, Drinking Song|104
 p521|La Traviata, Prelude||
 p533|The Dying Swan|||80
 p535|The Blue Danube, main theme||Mavi Tuna, An der schönen blauen Donau|150

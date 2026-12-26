@@ -5,10 +5,10 @@ import { Input } from './input.js';
 import { Stage } from './stage.js';
 import { library } from './library.js';
 import { review, unsureBars, beats } from './review.js';
-import { setFirstBar } from './score/fix.js';
+import { setFirstBar, TIMES, nextTime } from './score/fix.js';
 import { catalogue } from './catalogue.js';
 import { prepare as prepareSearch, search } from './search.js';
-import { speak } from './words.js';
+import { speak, titleIn } from './words.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
@@ -27,7 +27,11 @@ const store = {
   get(key, fallback) { try { return JSON.parse(localStorage.getItem(`pc.${key}`)) ?? fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem(`pc.${key}`, JSON.stringify(value)); } catch { /* private mode */ } },
 };
-const settings = { names: 'letters', click: 'on', language: /^tr\b/i.test(navigator.language) ? 'tr' : 'en', ...store.get('settings', {}) };
+const usualNames = (language) => (language === 'tr' ? 'solfege' : 'letters');
+const settings = { names: null, click: 'on', language: /^tr\b/i.test(navigator.language) ? 'tr' : 'en', ...store.get('settings', {}) };
+let namesChosen = Boolean(settings.names); // otherwise they follow the language
+settings.names ??= usualNames(settings.language);
+const keep = () => store.set('settings', { ...settings, names: namesChosen ? settings.names : null });
 speak(settings.language);
 const progress = store.get('progress', {});
 
@@ -100,7 +104,7 @@ function drawHome() {
 function row(s) {
   const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
   return `<button class="song" data-song="${s.id}">
-    <span class="text"><b data-as-is>${escape(s.title)}</b><small>${about(s)}</small></span>
+    <span class="text"><b data-as-is>${escape(titleIn(s.title) || s.title)}</b><small>${titleIn(s.title) ? `<i data-as-is>${escape(s.title)}</i>. ` : ''}${about(s)}</small></span>
     ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
 }
 function about(s) {
@@ -160,9 +164,15 @@ $('#home').addEventListener('click', (e) => {
   }
 });
 $('#source').onclick = () => soundCheck();
-segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; store.set('settings', settings); });
-segment($('#click'), settings.click, (v) => { settings.click = v; store.set('settings', settings); });
-segment($('#language'), settings.language, (v) => { settings.language = v; speak(v); store.set('settings', settings); });
+segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; namesChosen = true; keep(); });
+segment($('#click'), settings.click, (v) => { settings.click = v; keep(); });
+segment($('#language'), settings.language, (v) => {
+  settings.language = v;
+  speak(v);
+  if (!namesChosen) { settings.names = stage.names = usualNames(v); $('#names').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === settings.names))); }
+  keep();
+  drawHome();
+});
 stage.names = settings.names;
 
 // ---------- the player's own files ----------
@@ -226,7 +236,9 @@ function afterReading(added, kept, doc) {
     unsure ? `I am not sure about ${unsure === 1 ? 'one bar' : `${unsure} bars`}. Compare ${unsure === 1 ? 'it' : 'them'} with the page first.` : paper ? 'Every bar adds up. A wrong note can still slip through, so have a quick look.' : '',
     added.guessedHands && added.hasLeft ? 'The file does not say which hand plays what, so I shared the notes between the hands myself.' : '',
     added.live ? 'This was recorded from somebody playing, so note lengths and bars are rough.' : '',
-    added.upbeat ? `I think it starts with an upbeat of ${beats(added.upbeat)}. If the bar numbers are off, change the first bar in the song's settings.` : '',
+    added.guessedTime ? `I could not read the time signature. The bars fit ${TIMES[added.beatsPerBar]} best, so I took that.` : '',
+    added.upbeat ? `I think it starts with an upbeat of ${beats(added.upbeat)}. If the bar numbers are off, change the first bar in the song's settings.`
+      : added.kind === 'MIDI' ? 'A MIDI file doesn\'t always say where bars begin. If the strong click is off, change the first bar in the song\'s settings.' : '',
     added.guessedBpm ? 'It gives no speed in numbers, so I chose a calm one.' : '',
     added.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',
     added.soloist ? 'There is a voice or solo part above the piano. I took only the piano.' : '',
@@ -259,7 +271,16 @@ async function checkNotes(mine, then, doc = null) {
   const panel = openSheet('', () => { quiet(); input.muted = wasMuted; pages?.close(); });
   review(panel, mine, pages, {
     style: settings.names === 'solfege' ? 'solfege' : 'letters', play,
-    onChange: () => library.save(mine), onDone: () => { closeSheet(); drawHome(); then(); },
+    onChange: () => library.save(mine),
+    again: bytes && (async (times) => {
+      const { readPdf } = await import('./score/load.js'), { toSong } = await import('./score/song.js');
+      const read = await readPdf(bytes.slice(), undefined, times), { id, title, added } = mine;
+      read.doc.destroy?.();
+      for (const key of Object.keys(mine)) delete mine[key];
+      Object.assign(mine, toSong(read.score, { id, title }), { added, times });
+      await library.save(mine);
+    }),
+    onDone: () => { closeSheet(); drawHome(); then(); },
   });
 }
 
@@ -415,7 +436,7 @@ function setup() {
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
     ${song.own ? `<div class="actions">${(song.kind || 'PDF') === 'PDF' ? '<button data-do="check">Compare with the page</button>' : ''}<button class="quiet" data-do="remove">Remove song</button></div>
-    ${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
+    ${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
     <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
     ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
   const notes = {
@@ -428,6 +449,7 @@ function setup() {
     $('#from', panel).textContent = `Bar ${plan.from + 1}`;
     $('#to', panel).textContent = `Bar ${plan.to}`;
     if ($('#first', panel)) $('#first', panel).textContent = beats(song.barStarts[1]);
+    if ($('#time', panel)) $('#time', panel).textContent = TIMES[song.beatsPerBar] || beats(song.beatsPerBar);
     const note = $('#hands-note', panel);
     if (note) {
       $('#level-note', panel).textContent = LEVELS[plan.level];
@@ -460,6 +482,13 @@ function setup() {
       plan.to = Math.max(1, Math.min(song.bars, plan.to));
       if (plan.to <= plan.from) { if (end === 'from') plan.to = plan.from + 1; else plan.from = plan.to - 1; }
       refresh();
+    }
+    if (b.dataset.time) {
+      song.beatsPerBar = nextTime(song.beatsPerBar, Number(b.dataset.time));
+      setFirstBar(song, Math.min(song.barStarts[1], song.beatsPerBar));
+      library.save(song);
+      Object.assign(plan, { from: 0, to: song.bars });
+      prepare(); refresh();
     }
     if (b.dataset.first) {
       const first = song.barStarts[1] + Number(b.dataset.first);

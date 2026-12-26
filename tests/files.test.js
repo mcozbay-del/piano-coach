@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readMidi, findUpbeat } from '../js/score/midi.js';
-import { setFirstBar } from '../js/score/fix.js';
+import { setFirstBar, shift, nextTime } from '../js/score/fix.js';
 import { splitHands } from '../js/score/hands.js';
 import { toSong as ownSong } from '../js/score/song.js';
 import { prepare, search } from '../js/search.js';
@@ -111,4 +111,13 @@ test('texts with changing parts come out in Turkish', () => {
     ['Remove Polonaise, Op. 1?', 'Polonaise, Op. 1 silinsin mi?'], ['F is 2 white keys to the left.', 'F, 2 beyaz tuş solda.'],
   ]) assert.equal(turkish(en), tr);
   assert.equal(turkish('Prelude in C major, BWV 846'), null);
+});
+
+test('moving the notes after a note leaves the other hand alone', () => {
+  const song = { bars: 1, barStarts: [0, 4], notes: [{ pitch: 60, start: 0, dur: 1, hand: 'R' }, { pitch: 62, start: 1, dur: 1, hand: 'R' }, { pitch: 40, start: 1, dur: 1, hand: 'L' }] };
+  assert.ok(shift(song, song.notes[0], true, true));
+  assert.deepEqual(song.notes.map((n) => n.start), [0.25, 1.25, 1]);
+});
+test('time signatures step up and down and stop at the ends', () => {
+  assert.deepEqual([nextTime(4, 1), nextTime(4, -1), nextTime(8, 1), nextTime(1, -1), nextTime(3, 0)], [4.5, 3.5, 8, 1, 3]);
 });

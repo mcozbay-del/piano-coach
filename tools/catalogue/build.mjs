@@ -10,6 +10,7 @@ import { JSDOM } from 'jsdom';
 globalThis.DOMParser = new JSDOM('').window.DOMParser;
 
 const [mutopia, pdmx] = process.argv.slice(2), here = import.meta.dirname, out = path.join(here, '../../library');
+const r3 = (v) => Math.round(v * 1000) / 1000;
 const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const picks = (f) => fs.readFileSync(path.join(here, f), 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => { const [key, title, by = '', also = '', bpm = '', licence = ''] = l.split('|').map((v) => v.trim()); return { key, title, by, also, bpm: Number(bpm), licence }; });
 const COMPOSERS = {
@@ -85,9 +86,37 @@ function faults(p) {
 
 // ---------- the two sources ----------
 
+// notes.txt: single notes that a print shows to be wrong.
+const repairs = picks('notes.txt').map(({ key }) => key.split(' '));
+function repair(key, p) {
+  for (const [, bar, beat, pitch, what, extra, name] of repairs.filter(([k]) => k === key)) {
+    const at = p.starts[bar - 1] + Number(beat), here = (n) => n[0] === Number(pitch) && Math.abs(n[1] - at) < 0.02;
+    const note = p.notes.find(here);
+    if (what[0] === '+') p.notes.push([Number(pitch), at, Number(what), extra, name, 0, 0]);
+    else if (!note) throw new Error(`${key}: nothing to correct in bar ${bar}`);
+    else if (what === 'tie') {
+      const before = p.notes.find((n) => n[0] === note[0] && Math.abs(n[1] + n[2] - at) < 0.02);
+      before[2] = r3(before[2] + note[2]);
+      p.notes = p.notes.filter((n) => n !== note);
+    } else { note[0] = Number(what); note[4] = extra; }
+  }
+  // An upbeat that has only a rest in it is no bar for a player.
+  const [, first] = p.starts;
+  if (first < p.beats / 2 && !p.notes.some((n) => !n[6] && n[1] < first - 0.01)) {
+    p.starts = p.starts.slice(1).map((s) => r3(s - first));
+    p.speeds = p.speeds.map(([at, v]) => [Math.max(0, r3(at - first)), v]);
+    for (const n of p.notes) n[1] = Math.max(0, r3(n[1] - first));
+  }
+  p.notes.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+}
+
 const songs = [], refused = [];
+const typical = new Map(picks('typical.txt').map(({ key }) => key.split(' ')).map(([key, bpm, how]) => [key, { bpm: Number(bpm), recorded: how === 'recorded' }]));
 function add(pick, piece, credit) {
+  repair(pick.key, piece);
   Object.assign(piece, pick.bpm ? { bpm: pick.bpm, guessed: false } : tempoMap(piece.speeds, piece.starts.at(-1)));
+  const usual = typical.get(pick.key);
+  if (usual) { delete piece.tempos; Object.assign(piece, { bpm: usual.bpm, guessed: usual.recorded ? 'recorded' : true }); }
   if (!piece.bpm) { piece.bpm = 84; piece.guessed = true; }
   piece.faults = faults(piece);
   const why = check(piece) || (piece.faults.share > 0.08 ? `hands or ties doubtful ${JSON.stringify(piece.faults)}` : '');
@@ -144,7 +173,6 @@ function shareHands(key, notes, starts) {
 // Where the accompaniment starts: the first note well below the cut.
 const opening = (notes, pitch) => Math.min(...notes.filter((n) => n.pitch < pitch - 3).map((n) => n.start));
 
-const r3 = (v) => Math.round(v * 1000) / 1000;
 for (const pick of picks('pdmx.txt')) {
   if (songs.some((s) => s.title === pick.title && s.by === pick.by)) continue; // Mutopia's has the real hands
   const [hash, x] = [...scores].find(([h]) => h.startsWith(pick.key)), file = `${pdmx}/mxl/${hash}.mxl`;

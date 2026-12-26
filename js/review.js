@@ -3,7 +3,7 @@
 
 import { noteName, spellingOf, barStart } from './songs.js';
 import { suggestFingers, tidy } from './score/song.js';
-import { notesIn, barLength, usualLength, canLast, setBarLength, gaps, shift, addNote } from './score/fix.js';
+import { notesIn, barLength, usualLength, canLast, setBarLength, gaps, shift, addNote, TIMES, nextTime } from './score/fix.js';
 
 const LENGTHS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 const HANDS = { R: 'right hand', L: 'left hand' };
@@ -19,8 +19,8 @@ const beatName = (at) => beats(at + 1).replace(/ beats?$/, '');
 export const unsureBars = (song) => song.sheet.flatMap((b, i) => (b.doubtful ? [i] : []));
 
 // panel: where to draw. pages: drawings of the PDF, or null when the file is gone.
-export function review(panel, song, pages, { style, play, onChange, onDone, bar: first = null }) {
-  let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, adding = false, together = false, place = null;
+export function review(panel, song, pages, { style, play, onChange, onDone, again = null, bar: first = null }) {
+  let bar = first ?? unsureBars(song)[0] ?? 0, chosen = null, drawing = 0, adding = false, together = false, place = null, time = null;
   const name = (p) => noteName(p, style, spellingOf(song));
   const inBar = () => notesIn(song, bar);
   panel.innerHTML = `
@@ -42,6 +42,12 @@ export function review(panel, song, pages, { style, play, onChange, onDone, bar:
     jump.textContent = box.doubtful ? 'This bar is right' : `Next unsure bar (${left.length})`;
     const area = $('#rv-note');
     view.classList.toggle('adding', adding);
+    if (time) {
+      area.innerHTML = `<div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-do="less" aria-label="Fewer beats">−</button><output>${TIMES[time]}</output><button data-do="more" aria-label="More beats">+</button></div></div>
+        <p class="note">I read the page again with it.${song.touched ? ' Your corrections to this song are lost.' : ''}</p>
+        <div class="actions tight"><button data-do="stop">Cancel</button>${bar ? '<button data-do="from">From this bar</button>' : ''}<button data-do="whole">Whole song</button></div>`;
+      return;
+    }
     if (adding) { area.innerHTML = '<p class="note">Tap the page where the missing note is printed.</p><div class="actions tight"><button data-do="stop">Cancel</button></div>'; return; }
     if (!chosen) {
       const usual = usualLength(song, bar), mine = barLength(song, bar), holes = box.rests || box.doubtful ? gaps(song, bar) : [];
@@ -49,7 +55,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, bar:
       if (Math.abs(usual - mine) > 0.01) facts.unshift(`This bar lasts ${beats(mine)}, the bars around it ${beats(usual)}.`);
       area.innerHTML = `<p class="note">${notes.length ? 'If a note is wrong, tap it to correct it.' : 'I found no notes in this bar.'}</p>
         ${facts.length ? `<ul class="facts small">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
-        <div class="actions tight"><button data-do="add">Add a note</button>${Math.abs(usual - mine) > 0.01 && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}</div>`;
+        <div class="actions tight"><button data-do="add">Add a note</button>${Math.abs(usual - mine) > 0.01 && canLast(song, bar, usual) ? `<button data-do="length">Make it ${beats(usual)}</button>` : ''}${again ? '<button data-do="time">Time signature</button>' : ''}</div>`;
       return;
     }
     area.innerHTML = `<div class="label">${name(chosen.pitch)}, ${HANDS[chosen.hand]}, ${chosen.grace ? 'a quick grace note' : `from beat ${beatName(chosen.start - barStart(song, bar))}, ${beats(chosen.dur)}`}</div>
@@ -89,6 +95,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, bar:
   }
 
   function changed() {
+    song.touched = true;
     song.notes = tidy(song.notes);
     song.hasLeft = song.notes.some((n) => n.hand === 'L');
     suggestFingers(song.notes);
@@ -96,7 +103,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, bar:
     onChange();
     draw();
   }
-  const go = (to) => { bar = Math.max(0, Math.min(song.bars - 1, to)); chosen = null; adding = false; draw(); };
+  const go = (to) => { bar = Math.max(0, Math.min(song.bars - 1, to)); chosen = null; adding = false; time = null; draw(); };
   const add = (spot) => { adding = false; chosen = addNote(song, bar, spot); play([chosen], chosen.start); changed(); };
 
   // Fingers are wider than notes: take the note nearest to the touch.
@@ -120,7 +127,14 @@ export function review(panel, song, pages, { style, play, onChange, onDone, bar:
     if (what === 'hear') play(inBar(), barStart(song, bar));
     if (what === 'done') onDone();
     if (what === 'add') { if (view.hidden) add(null); else { adding = true; describe(); } }
-    if (what === 'stop') { adding = false; describe(); }
+    if (what === 'stop') { adding = false; time = null; describe(); }
+    if (what === 'time') { time = nextTime(song.times?.findLast(([b]) => b <= bar)?.[1] ?? song.beatsPerBar, 0); describe(); }
+    if (what === 'less' || what === 'more') { time = nextTime(time, what === 'more' ? 1 : -1); describe(); }
+    if (what === 'whole' || what === 'from') {
+      const times = what === 'whole' ? [[0, time]] : [...(song.times || []).filter(([b]) => b < bar), [bar, time]];
+      time = null;
+      again(times).then(() => { bar = Math.min(bar, song.bars - 1); chosen = null; draw(); });
+    }
     if (what === 'length') { setBarLength(song, bar, usualLength(song, bar)); changed(); }
     if (what === 'together') together = e.target.checked;
     if (what === 'unsure') {
