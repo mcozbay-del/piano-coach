@@ -3,15 +3,15 @@
 `library/` is generated. To rebuild it you need LilyPond 2.24, Python 3, Node, and:
 
 1. The Mutopia Project as a folder (`MutopiaProject-master`, from GitHub), with `piano.json` and `hymn.json`: one entry per piece with path, title, composer, opus, licence and maintainer from its header.
-2. PDMX (`PDMX.tar.gz` unpacked in `x/`), with `cand.json`: the piano scores worth a look.
+2. PDMX (`PDMX.tar.gz` unpacked in `x/`), with `cand.json`: the piano scores worth a look, and `mxl/`: the MusicXML files of those scores (`mxl.tar.gz` from Zenodo, record 15571083), named like the note files.
 
-Then:
+Run `npm install` in this folder once. Then:
 
 - `conv.sh <file.ly> <name>` runs LilyPond with `dump.ily`, which writes every note, bar and tie as text instead of drawing it.
 - `collect.py` joins those with `mut.py` into `mut.json`.
 - `node build.mjs <mutopia folder> <pdmx folder>` picks, checks and writes the pieces.
 
-`mutopia.txt` and `pdmx.txt` hold the choices: title, composer, other names, speed. PDMX pieces are only taken when they are listed there. `build.mjs` refuses a piece when bars are empty or do not add up, when notes fall outside the piano or when chords do not fit a hand.
+`mutopia.txt` and `pdmx.txt` hold the choices: title, composer, other names, speed. PDMX pieces are only taken when they are listed there and their MusicXML is at hand. The app's own importer reads it. PDMX's note files (`data/`) are not used for the notes: voices drift apart in them and 8va lines are ignored. `build.mjs` refuses a piece when bars are empty or do not add up, when notes fall outside the piano or when chords do not fit a hand.
 
 Leave out: arrangements by a named person who is not the one that released them, and anything with a copyright notice.
 

@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tempoMap, bpmAt } from '../../js/songs.js';
 import { splitHands } from '../../js/score/hands.js';
+import { readMusicXml } from '../../js/score/musicxml.js';
+import { JSDOM } from 'jsdom';
+
+globalThis.DOMParser = new JSDOM('').window.DOMParser;
 
 const [mutopia, pdmx] = process.argv.slice(2), here = import.meta.dirname, out = path.join(here, '../../library');
 const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -119,19 +123,6 @@ for (const s of json(`${mutopia}/mut.json`)) {
 }
 
 const scores = new Map(json(`${pdmx}/cand.json`).map((x) => [path.basename(x.path, '.json'), x]));
-// PDMX's own conversion sometimes writes a bar's first voice and then its second, as if one followed the other.
-// When the bars are exactly twice as long as they should be, the voices can be put back together.
-function unfold(notes, starts, time) {
-  const end = Math.max(...notes.map((n) => n.start + n.dur)), all = [...starts, end], lengths = all.slice(1).map((s, i) => s - all[i]);
-  if (starts.length < 4 || lengths.some((l) => l > 2 * time + 0.01) || lengths.filter((l) => Math.abs(l - 2 * time) < 0.01).length < lengths.length * 0.75) return;
-  const half = lengths.map((l, i) => (i === lengths.length - 1 && l > time ? time : l / 2)), fresh = half.map((_, i) => r3(half.slice(0, i).reduce((a, b) => a + b, 0)));
-  for (const n of notes) {
-    const bar = starts.findLastIndex((s) => s <= n.start + 0.01), at = n.start - starts[bar], low = at >= half[bar] - 0.01;
-    n.start = fresh[bar] + at - (low ? half[bar] : 0);
-  }
-  starts.splice(0, starts.length, ...fresh);
-}
-
 // hands.txt corrects the guess: "key from-to pitch" gives everything below that pitch to the left hand.
 const cuts = picks('hands.txt').map(({ key }) => key.split(' '));
 function shareHands(key, notes, starts) {
@@ -154,28 +145,20 @@ function shareHands(key, notes, starts) {
 const opening = (notes, pitch) => Math.min(...notes.filter((n) => n.pitch < pitch - 3).map((n) => n.start));
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const checked = new Set(picks('checked.txt').map((p) => p.key));
 for (const pick of picks('pdmx.txt')) {
-  if (![...checked].some((k) => pick.key.startsWith(k))) continue;
   if (songs.some((s) => s.title === pick.title && s.by === pick.by)) continue; // Mutopia's has the real hands
-  const [, x] = [...scores].find(([h]) => h.startsWith(pick.key)), j = json(`${pdmx}/x/PDMX/${x.path}`), q = j.resolution;
-  const info = json(`${pdmx}/x/PDMX/${x.meta}`).data.score;
-  const notes = j.tracks.flatMap((t) => t.notes).map((n) => ({ pitch: n.pitch, start: n.time / q, dur: n.duration / q, written: n.pitch_str, grace: n.is_grace }));
-  let signs = j.time_signatures;
-  const beats = !signs.length ? null : (signs.length > 1 && signs[1].time < j.song_length / 4 ? signs[1] : signs[0]);
-  const end = Math.max(...notes.map((n) => n.start + n.dur)), starts = [...new Set(j.barlines.map((b) => r3(b.time / q)))].sort((a, b) => a - b).filter((b) => b < end - 0.01);
-  const time = beats ? (beats.numerator * 4) / beats.denominator : 4;
-  unfold(notes, starts, time);
-  shareHands(pick.key, notes, starts);
-  const last = Math.max(...notes.map((n) => n.start + n.dur));
-  starts.push(r3(Math.max(last, starts.at(-1) + (starts.length > 1 ? Math.min(time, last - starts.at(-1)) : time))));
-  const tempo = j.tempos[0], given = tempo && (tempo.qpm !== 120 || tempo.text);
-  // PDMX's own conversion garbles some bars with several voices; their length then no longer fits the time signature.
-  const wrong = starts.slice(1, -1).filter((s, i) => { const sign = signs.findLast((t) => t.time / q <= starts[i] + 0.01) || signs[0], want = sign ? (sign.numerator * 4) / sign.denominator : 4; return s - starts[i] > want + 0.02 || (i > 0 && s - starts[i] < want - 0.02); }).length;
-  if (wrong > Math.max(2, starts.length * 0.02)) { refused.push(`${pick.key} ${pick.title}: ${wrong} of ${starts.length - 1} bars garbled`); continue; }
+  const [hash, x] = [...scores].find(([h]) => h.startsWith(pick.key)), file = `${pdmx}/mxl/${hash}.mxl`;
+  // PDMX's own note files (data/) let voices drift apart and ignore 8va lines, so only the MusicXML is used.
+  if (!fs.existsSync(file)) { refused.push(`${pick.key} ${pick.title}: no MusicXML`); continue; }
+  const info = json(`${pdmx}/x/PDMX/${x.meta}`).data.score, score = await readMusicXml(new Uint8Array(fs.readFileSync(file)));
+  const { bars, notes, beatsPerBar: beats } = score, starts = [...bars.map((b) => r3(b.start)), r3(bars.at(-1).start + bars.at(-1).length)];
+  if (score.skippedStaves) { refused.push(`${pick.key} ${pick.title}: more than one player`); continue; }
+  const wrong = bars.filter((b) => b.doubtful).length;
+  if (wrong) { refused.push(`${pick.key} ${pick.title}: ${wrong} of ${bars.length} bars do not add up`); continue; }
+  if (score.guessedHands) shareHands(pick.key, notes, starts);
   add(pick, {
-    speeds: given ? j.tempos.map((t) => [t.time / q, t.qpm]) : [], beats: time, starts, repeats: j.barlines.some((b) => /repeat/.test(b.subtype)),
-    notes: notes.map((n) => [n.pitch, r3(n.start), r3(n.grace ? 0.12 : n.dur), n.hand, n.written, 0, n.grace ? 1 : 0]).filter((n) => n[2] > 0).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
+    speeds: score.tempos || (score.bpm ? [[0, score.bpm]] : []), beats, starts, repeats: score.repeats,
+    notes: notes.map((n) => [n.pitch, r3(n.start), r3(n.dur), n.hand, n.written, 0, n.grace ? 1 : 0]).filter((n) => n[2] > 0).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
   }, { from: 'PDMX', who: info.user.name, licence: LICENCES[x.lic], url: `https://musescore.com/score/${info.id}` });
 }
 

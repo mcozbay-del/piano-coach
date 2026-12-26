@@ -51,7 +51,8 @@ export async function readMusicXml(bytes) {
     let start = 0, division = 1, beats = 4;
     const ties = new Map();
     [...part.children].filter((m) => m.tagName === 'measure').forEach((measure, number) => {
-      let at = 0, last = 0, long = 0;
+      let at = 0, last = 0, long = 0, astray = false;
+      const ends = new Map(), voices = new Map(); // where each voice stops, and which voices each staff has
       for (const el of measure.children) {
         if (el.tagName === 'attributes') {
           division = Number(text(el, 'divisions')) || division;
@@ -67,6 +68,10 @@ export async function readMusicXml(bytes) {
         if (!chord && !grace) { last = at; at += dur; }
         if (grace && !chord) last = at;
         long = Math.max(long, at);
+        const staff = text(el, 'staff'), voice = text(el, 'voice');
+        ends.set(voice, Math.max(ends.get(voice) || 0, at));
+        voices.set(staff, (voices.get(staff) || new Set()).add(voice));
+        if (at < -0.01) astray = true;
         const step = text(el, 'pitch > step');
         if (!step || (!dur && !grace)) continue;
         const alter = Math.round(Number(text(el, 'pitch > alter')) || 0), pitch = 12 * (Number(text(el, 'pitch > octave')) + 1) + STEPS[step] + alter;
@@ -82,12 +87,23 @@ export async function readMusicXml(bytes) {
         notes.push(note);
         if (marks.includes('start')) ties.set(key, note);
       }
-      if (!partNumber) bars.push({ start, length: long || beats, doubtful: false });
+      // Every staff has to reach the bar line, and the bar has to be as long as its time signature says.
+      if ([...voices.values()].some((v) => ![...v].some((k) => ends.get(k) > long - 0.01))) astray = true;
+      if (!partNumber) bars.push({ start, length: long || beats, doubtful: astray, beats, odd: Boolean(long) && Math.abs(long - beats) > 0.01, free: measure.getAttribute('implicit') === 'yes' });
+      else if (bars[number] && (astray || long > bars[number].length + 0.01)) bars[number].doubtful = true;
       if (!partNumber && number === 1) beatsPerBar = beats;
       start = bars[number] ? bars[number].start + bars[number].length : start + (long || beats);
     });
   });
   if (!notes.length) fail('none');
+  bars.forEach((b, i) => {
+    // An upbeat, the last bar, and a bar that a repeat sign cuts in two may be short. So may the bar where the time changes.
+    const turn = [bars[i - 1], bars[i + 1]].some((n) => n && n.beats !== b.beats), short = b.length < b.beats, halves = [bars[i - 1], bars[i + 1]].some((n) => n?.odd && Math.abs(n.length + b.length - b.beats) < 0.01);
+    if (b.odd && !b.free && !(short && (i === 0 || i === bars.length - 1 || halves || turn))) b.doubtful = true;
+  });
+  bars.forEach((b) => ['beats', 'odd', 'free'].forEach((k) => delete b[k]));
+  // Empty bars at the end are left over from writing the score.
+  while (bars.length > 1 && !notes.some((n) => n.start + n.dur > bars.at(-1).start + 0.01)) bars.pop();
   const alone = !piano && use.length === 1;
   if (alone && Math.min(...notes.map((n) => n.pitch)) < 55) splitHands(notes);
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
