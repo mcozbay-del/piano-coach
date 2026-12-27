@@ -47,7 +47,13 @@ export function sceneOf(song) {
   return pick(['sea', 'petals', 'sun', 'moon', 'arches', 'tiles']);
 }
 
-export function cover(song, { scene = sceneOf(song), palette = null } = {}) {
+// The songs on the first screens are chosen by hand, so that neighbours never look alike.
+const CHOSEN = {
+  gnossienne: ['arches', 'brick'], 'first-five': ['keys', 'plum'], wewish: ['pines', 'pine'], deck: ['house', 'ochre'], jingle: ['star', 'brick'], silent: ['house', 'night'],
+  ode: ['sun', 'rose'], twinkle: ['moon', 'plum'], minuet: ['petals', 'pine'], elise: ['sea', 'night'], prelude: ['tiles', 'ochre'],
+};
+
+export function cover(song, { scene = CHOSEN[song.id]?.[0] || sceneOf(song), palette = CHOSEN[song.id]?.[1] || null } = {}) {
   const p = PALETTES[palette || NAMES[hash(`${song.id}*`) % NAMES.length]];
   return { near: p.near, svg: `<svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" style="display:block" aria-hidden="true"><rect width="200" height="200" fill="${p.sky}"></rect>${SCENES[scene](dice(hash(song.id)), p)}</svg>` };
 }

@@ -113,9 +113,9 @@ function showView(view) {
   if (view === 'find') { shown = 40; drawFound(); }
 }
 
-const coverOf = (s) => cover(s, s.id === 'gnossienne' ? { palette: 'brick' } : {});
+const coverOf = (s) => cover(s);
 const SHELVES = [
-  ['first', 'First steps', { id: 'first-five', title: 'First five keys', by: '' }, { palette: 'ochre' }], ['christmas', 'Christmas', { id: 'wewish', title: '', by: '' }, { scene: 'pines', palette: 'pine' }],
+  ['first', 'First steps', { id: 'first-five', title: 'First five keys', by: '' }, { scene: 'sun', palette: 'ochre' }], ['christmas', 'Christmas', { id: 'wewish', title: '', by: '' }, { scene: 'pines', palette: 'pine' }],
   ['1', 'Easy', { id: 'ode', title: '', by: '' }, { scene: 'petals', palette: 'rose' }], ['classic', 'Classics', { id: 'lune', title: '', by: '' }, { scene: 'moon', palette: 'night' }],
 ];
 $('#shelves').innerHTML = SHELVES.map(([v, text, model, look]) => { const c = cover(model, look); return `<button class="shelf" data-shelf="${v}" style="background: ${c.near}"><span class="art">${c.svg}</span><b>${text}</b></button>`; }).join('');
@@ -1019,7 +1019,7 @@ const currentBar = () => {
 let whereShown = '', turnShown = null;
 // Many keys at once are easier to see on a phone held sideways. Said once for each song, in the place of the bars.
 function hintTurn(count) {
-  if (count < 5 || turnShown === song.id || innerWidth > innerHeight) return;
+  if ((count < 5 && stage.whiteWidth >= 17) || turnShown === song.id || innerWidth > innerHeight) return;
   turnShown = song.id;
   $('#where').innerHTML = `<span class="turn">${icon('phone', 22)}<span>Turn sideways</span></span>`;
   $('#where').dataset.stays = '1';
@@ -1033,7 +1033,7 @@ function drawWhere() {
   whereShown = text;
   const where = $('#where'), count = session.to - session.from, done = at - session.from;
   where.setAttribute('aria-label', `Bar ${at + 1} of ${song.bars}`);
-  where.innerHTML = count > 24 ? `<i class="line" style="--at: ${done / count}"></i>` : Array.from({ length: count }, (_, i) => `<i${i < done ? ' class="done"' : i === done ? ' class="now"' : ''}></i>`).join('');
+  where.innerHTML = count > 24 ? `<i class="line" style="--at: ${done / count}; --bar: ${1 / count}"></i>` : Array.from({ length: count }, (_, i) => `<i${i < done ? ' class="done"' : i === done ? ' class="now"' : ''}></i>`).join('');
 }
 
 function remember() {

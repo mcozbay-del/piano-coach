@@ -202,14 +202,15 @@ export class Stage {
       }
       if (main && !n.grace) {
         g.fillStyle = open ? COLORS.unsure : COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
-        const size = Math.min(20, Math.max(12, key.w * 0.55)), base = bottom - Math.max(0, Math.min(n.hand === 'R' && width > 12 ? 5 : 3, (height - size) / 2)), mark = missed ? '✕' : open ? '?' : hit ? '✓' : '';
+        const size = Math.min(20, Math.max(12, key.w * 0.55)), base = bottom - Math.max(0, Math.min(n.hand === 'R' && width > 12 ? 5 : 3, (height - size) / 2)), low = Math.min(base, top - 5), mark = missed ? '✕' : open ? '?' : hit ? '✓' : '';
         const narrow = this.whiteWidth < NARROW, name = this.names === 'off' || narrow ? '' : noteName(n.pitch, this.names, this.spelling);
         g.font = `800 ${size}px ${FONT}`;
-        if (mark) g.fillText(mark, x + width / 2, base);
+        // The sign stays above the keyboard as long as any of the note shows. Where the note is too low for it, it takes the note's colour.
+        if (mark) { if (low - size < y0) { g.globalAlpha = 1; if (!open) g.fillStyle = color; } g.fillText(mark, x + width / 2, low); }
         else if (name) {
           const used = this.label(name, x + width / 2, base, width - 2, size, color, mine.filter((m) => m !== n && Math.abs(m.start - n.start) < 0.3).map((m) => m.pitch));
           g.font = `800 ${size}px ${FONT}`;
-          if (n.finger && height > size * 2.3) g.fillText(n.finger, x + width / 2, base - used - 5);
+          if (n.finger && base - used - 5 - size >= y0) g.fillText(n.finger, x + width / 2, base - used - 5);
         } else if (n.finger) g.fillText(n.finger, x + width / 2, base);
       }
       g.restore();
@@ -274,12 +275,12 @@ export class Stage {
           const age = flash?.look === 'good' ? (now - flash.from) / 260 : 1, big = low ? 19 : Math.min(24, k.w * 0.72), full = big * 0.68, r = full * (age < 1 && !this.still.matches ? 1 + 0.35 * Math.sin(Math.PI * age) : 1), at = base - (name ? size : 0) - full - (low ? 1 : 5);
           g.fillStyle = COLORS.ink; g.beginPath(); g.arc(cx, at, r, 0, 7); g.fill();
           g.fillStyle = open ? COLORS.unsure : fill; g.textBaseline = 'middle'; g.font = `800 ${big}px ${FONT}`; g.fillText(second, cx, at + 1.5);
-        } else if (second && narrow) tags.push([second, cx, base + 3, fill, open]); // wider than its key
+        } else if (narrow) { const text = second || (this.names === 'off' ? '' : noteName(p, this.names, this.spelling)); if (text) tags.push([text, cx, base + 3, fill, open]); } // wider than its key
         else if (second) { g.font = `800 ${size * 1.1}px ${FONT}`; g.fillText(second, cx, base - (name ? size + 5 : 0)); }
       } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || !narrow)) {
         g.fillStyle = p % 12 === 0 ? COLORS.keyNameC : COLORS.keyName;
         const small = Math.min(14, Math.max(11, k.w * 0.5)), name = noteName(p, this.names, this.spelling);
-        g.font = `700 ${small}px ${FONT}`; if (narrow) marks.push([name, Math.max(g.measureText(name).width / 2 + 1, cx), base, g.font]); else { this.fit(name, k.w - 3, small); g.fillText(name, cx, base); }
+        g.font = `700 ${small}px ${FONT}`; if (narrow) { if (g.measureText(name).width < k.w) marks.push([name, cx, base, g.font]); } else { this.fit(name, k.w - 3, small); g.fillText(name, cx, base); }
       }
       if (p === 60) { g.fillStyle = n || look ? COLORS.ink : COLORS.keyNameC; g.beginPath(); g.arc(cx, top + keyHeight * 0.68, 3.5, 0, 7); g.fill(); }
     };
@@ -287,9 +288,13 @@ export class Stage {
     g.fillStyle = COLORS.keyNameC; g.textAlign = 'center'; g.textBaseline = 'bottom';
     for (const [text, x, base, font] of marks) { g.font = font; g.fillText(text, x, base); }
     for (const [p, k] of this.keys) if (k.black) paint(p, k);
-    for (const [text, x, base, color, open] of tags) {
+    const placed = [];
+    for (const [text, x, under, color, open] of tags.sort((a, b) => a[1] - b[1])) {
       g.font = `800 22px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom';
       const width = g.measureText(text).width + 6, at = Math.max(width / 2, Math.min(this.w - width / 2, x));
+      let base = under;
+      while (placed.some((q) => Math.abs(q.at - at) < (q.width + width) / 2 + 1 && Math.abs(q.base - base) < 25)) base -= 25; // one above the other where keys are close
+      placed.push({ at, width, base });
       g.fillStyle = open ? COLORS.ink : color; g.beginPath(); g.roundRect(at - width / 2, base - 24, width, 24, 5); g.fill();
       g.strokeStyle = COLORS.ink; g.lineWidth = 1.5; g.stroke();
       g.fillStyle = open ? COLORS.unsure : COLORS.ink; g.fillText(text, at, base);
