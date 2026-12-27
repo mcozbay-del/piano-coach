@@ -45,7 +45,7 @@ class Node:
 class InferenceSession:
     def __init__(self, path, *_, **__):
         name = path.split('/')[-1]
-        self.model = next(m for m in ('segnet', 'encoder', 'decoder', 'staff_pieces', 'staff_relations', 'numbers') if name.startswith(m))
+        self.model = next(m for m in ('segnet', 'encoder', 'decoder', 'staff_pieces', 'staff_relations', 'numbers', 'title_find', 'title_read') if name.startswith(m))
 
     def get_providers(self):
         return ['CPUExecutionProvider']
@@ -143,4 +143,17 @@ def read(path):
     import cv2
     new_angles(cv2)
     from watch import read_page
-    return json.dumps(read_page(path))
+    found = read_page(path)
+    if 'problem' not in found:
+        try:
+            found['title'] = title_of(cv2.imread(path), found['staves'])
+        except Exception as problem:  # without a title there is still a song
+            print('title:', problem, file=sys.stderr)
+    return json.dumps(found)
+
+
+def title_of(image, staves):
+    from title import find_title
+    with open('/lib/reader/letters.txt', encoding='utf-8') as file:
+        letters = file.read().split('\n')
+    return find_title(image, staves, InferenceSession('title_find'), InferenceSession('title_read'), letters)

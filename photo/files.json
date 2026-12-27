@@ -16,5 +16,7 @@
  "models/numbers.onnx": 7118731,
  "models/segnet.onnx": 28676656,
  "models/staff_pieces.onnx": 695218,
- "models/staff_relations.onnx": 791946
+ "models/staff_relations.onnx": 791946,
+ "models/title_find.onnx": 2498581,
+ "models/title_read.onnx": 4064225
 }

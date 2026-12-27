@@ -1,7 +1,7 @@
 // Runs the networks. reader.py asks for them through py.js and sleeps until the answer is in the shared memory.
 import * as ort from './ort/ort.wasm.min.mjs';
 
-const GROUPS = { segnet: 1, staff_pieces: 2, staff_relations: 2, numbers: 3, encoder: 3, decoder: 3 };
+const GROUPS = { segnet: 1, staff_pieces: 2, staff_relations: 2, numbers: 3, encoder: 3, decoder: 3, title_find: 4, title_read: 4 };
 const sessions = new Map(), kept = new Map();
 let state, room, handles = 0, line = 0;
 

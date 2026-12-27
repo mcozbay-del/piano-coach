@@ -28,7 +28,7 @@ onmessage = async ({ data }) => {
     const python = await loadPyodide({ indexURL: here('runtime/'), stdout: () => {}, stderr: (line) => postMessage({ log: line }) });
     await python.loadPackage(['numpy', 'opencv-python', 'pillow'], { messageCallback: () => {} });
     python.unpackArchive(await (await fetch(here('homr.zip'))).arrayBuffer(), 'zip', { extractDir: '/lib/reader' });
-    for (const name of ['reader.py', 'watch.py']) python.FS.writeFile(`/lib/reader/${name}`, await (await fetch(here(name))).text());
+    for (const name of ['reader.py', 'watch.py', 'title.py', 'letters.txt']) python.FS.writeFile(`/lib/reader/${name}`, await (await fetch(here(name))).text());
     // homr looks whether the file is there; the network itself lives in the other worker.
     python.FS.mkdirTree('/lib/reader/homr/number_recognition');
     python.FS.writeFile('/lib/reader/homr/number_recognition/numbers_v1.onnx', '');
