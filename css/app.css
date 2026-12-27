@@ -288,7 +288,7 @@ details .facts li { margin: 0; }
 details .note { margin-bottom: 10px; }
 
 /* setting the microphone */
-p.ask { font-size: var(--size-ask); font-weight: 700; margin: 12px 0; }
+p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 700; margin: 12px 0; }
 .field + .meter { margin-top: 12px; }
 .heard { display: flex; gap: 10px; margin: 18px 0 14px; }
 .heard span { flex: 1; min-width: 0; min-height: 72px; border-radius: var(--round-inner); background: var(--back); border: 2px dashed var(--line); display: grid; place-items: center; font-size: var(--size-heading); font-weight: 800; }
