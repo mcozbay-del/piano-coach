@@ -99,7 +99,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .art { flex: 1; min-height: 0; width: 100%; position: relative; overflow: hidden; display: block; }
 .art svg { position: absolute; inset: 0; }
 .strip { width: 100%; min-height: 94px; padding: 14px 100px 16px 20px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
-.strip b { font-size: var(--size-title); font-weight: 800; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.strip b { font-size: var(--size-title); font-weight: 800; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-top: 3px; }
 .track { height: 7px; border-radius: var(--round-line); background: var(--track); overflow: hidden; }
 .track i { display: block; height: 100%; background: var(--main); border-radius: var(--round-line); }
 .hero .go { position: absolute; right: 16px; bottom: 15px; width: 64px; height: 64px; padding: 0; border-radius: 50%; background: var(--main); color: var(--main-text); display: grid; place-items: center; }
