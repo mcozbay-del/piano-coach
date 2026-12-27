@@ -14,13 +14,13 @@ export function pills(dur) {
 
 // step: the notes to press now. heard: the pitches of a chord that are already down.
 export function askCards(notes, name, { loose = false, heard = new Set(), length = () => '' } = {}) {
-  const hands = ['L', 'R'].filter((h) => notes.some((n) => n.hand === h)), size = notes.length === 1 ? 'one' : notes.length <= 3 ? 'few' : notes.length === 4 ? 'four' : notes.length === 5 ? 'five' : 'many';
+  const hands = ['L', 'R'].filter((h) => notes.some((n) => n.hand === h)), size = notes.length === 1 ? 'one' : notes.length <= 3 ? 'few' : notes.length === 4 ? 'four' : notes.length === 5 ? 'five' : notes.length === 6 ? 'many' : `many crowd${notes.length > 8 ? ' nine' : ''}`;
   const fingers = notes.length > 1 && notes.some((n) => n.finger || heard.has(n.pitch)); // keeps the names on one line
   return hands.map((hand) => {
     const mine = notes.filter((n) => n.hand === hand).sort((a, b) => a.pitch - b.pitch), even = mine.every((n) => n.dur === mine[0].dur);
     const long = !even ? '' : loose ? `<span class="beats">${length(mine[0])}</span>` : pills(mine[0].dur);
     const names = mine.map((n) => `<span class="key"><b data-as-is>${escape(name(n.pitch))}</b>${heard.has(n.pitch) ? `<i class="finger done">${icon('ok', 22, 3.6)}</i>` : n.finger ? `<i class="finger" data-as-is>${n.finger}</i>` : fingers ? '<i class="finger none"></i>' : ''}</span>`).join('');
-    return `<div class="cue ask ${hand} ${size}" style="--count: ${mine.length}"><div class="side"><span>${HAND[hand]}</span>${long}</div><div class="keys">${names}</div></div>`;
+    return `<div class="cue ask ${hand} ${size}" style="--count: ${mine.length}; --columns: ${mine.length > 2 ? Math.ceil(mine.length / 2) : mine.length}"><div class="side"><span>${HAND[hand]}</span>${long}</div><div class="keys">${names}</div></div>`;
   }).join('');
 }
 

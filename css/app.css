@@ -18,7 +18,7 @@
   /* type */
   --font: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --size: 17px; --size-tiny: 13px; --size-bar: 14px; --size-note: 15px; --size-seg: 16px; --size-item: 18px; --size-big: 20px; --size-ask: 22px; --size-title: 25px; --size-heading: 28px; --size-key: 30px; --size-score: 32px; --size-ring: 54px; --size-ring-count: 40px; --size-count: 120px;
-  --size-one: 64px; --size-few: 40px; --size-four: 32px; --size-many: 28px; --size-finger: 24px; --size-finger-many: 20px; --size-low: 30px; --size-low-many: 24px;
+  --size-one: 64px; --size-few: 40px; --size-four: 32px; --size-many: 28px; --size-finger: 24px; --size-finger-many: 20px; --size-nine: 26px; --size-low: 30px; --size-low-many: 24px;
   /* corners */
   --round-sheet: 26px; --round-chip: 22px; --round-card: 18px; --round-inner: 14px; --round-bar: 10px; --round-left: 10px; --round-mark: 6px; --round-line: 5px; --round-full: 40px;
   /* touch sizes */
@@ -143,6 +143,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 #play { position: fixed; inset: 0; display: grid; grid-template: auto auto 1fr / auto 1fr auto auto; column-gap: 8px; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 #play > .round { margin: 6px 0 8px; }
 #back { margin-left: 12px !important; }
+#skip { width: auto; padding: 0 16px; border-radius: var(--round-sheet); font-size: var(--size-seg); }
 #pause { grid-column: 4; margin-right: 12px !important; }
 #where { display: flex; align-items: center; gap: 3px; min-width: 0; padding: 0 4px; }
 #where i { flex: 1; height: 8px; border-radius: var(--round-line); background: var(--raised); }
@@ -180,6 +181,16 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .five .finger, .many .finger { width: 28px; height: 28px; font-size: var(--size-finger-many); }
 .finger.none { visibility: hidden; }
 .finger.done { background: var(--ink); color: var(--good); }
+/* seven notes or more: a hand with three or more gets two rows, still low to high */
+.crowd .keys { display: grid; grid-template-columns: repeat(var(--columns), auto); gap: 6px 4px; }
+.crowd .key { flex-direction: row; gap: 2px; }
+.crowd .finger { align-self: flex-start; width: auto; height: auto; border: 0; }
+.crowd .finger.none { display: none; }
+.crowd .finger.done { background: none; color: inherit; }
+.nine .key b { font-size: var(--size-nine) !important; }
+.nine .finger:not(.done) { display: none; }
+.many.cue { min-width: 92px; }
+.many .side { font-size: var(--size-note); flex-wrap: wrap; row-gap: 2px; }
 .ask.one { flex-direction: row; justify-content: flex-start; gap: 18px; padding: 8px 20px; }
 .ask.one .keys, .ask.one .key { display: contents; }
 .ask.one b { order: 0; } .ask.one .key b { font-size: var(--size-one); }
@@ -393,6 +404,11 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .five .finger:not(.done), .many .finger:not(.done) { width: auto; height: auto; border: 0; }
   .five .key, .many .key { gap: 3px; }
   .ask.one .finger { width: 34px; height: 34px; border-width: 3px; font-size: var(--size-item); }
+  #play.tall { --cue: 68px; }
+  .ask.nine .key b { font-size: var(--size-low-many) !important; }
+  .nine .finger:not(.done) { display: grid; }
+  .crowd .keys { gap: 2px 8px; }
+  .many.cue { min-width: 150px; }
   .wants { flex-wrap: nowrap; }
   .sheet:not(.page) .panel { padding-top: 16px; }
   .cover.low { display: none; }

@@ -16,7 +16,7 @@ function readLook() {
   FONT = look.getPropertyValue('--font').trim() || FONT;
 }
 
-const NARROW = 30; // white keys thinner than this show only the finger; the names are in the card above
+const NARROW = 30; // white keys thinner than this have no room for a name of their own
 
 export class Stage {
   constructor(canvas, input) {
@@ -188,30 +188,32 @@ export class Stage {
       const main = own || session.mode === 'listen';
       const missed = st?.status === 'missed', open = !missed && st?.unchecked, hit = !missed && !open && st?.status === 'hit';
       const color = missed ? COLORS.bad : hit ? COLORS.good : COLORS[n.hand];
+      const thinNote = key.w - 3 < 16; // too thin for a white border: here the coming notes are dimmed instead
       const thin = n.grace ? key.w * 0.18 : 0;
       const x = key.x + 1.5 + thin, width = key.w - 3 - thin * 2, y0 = bottom - height;
       g.save();
       g.beginPath(); g.rect(0, 0, w, top); g.clip();
-      g.globalAlpha = main ? (hit ? 0.55 : wanted.has(n) || missed || open ? 1 : 0.85) : 0.22;
+      g.globalAlpha = main ? (hit ? 0.55 : wanted.has(n) || missed || open || !wanted.size ? 1 : thinNote ? 0.6 : 0.85) : 0.22;
       // Right hand round, left hand square with a dark line on top, so the hands differ without colour.
       g.beginPath(); g.roundRect(x, y0, width, height, n.hand === 'L' ? Math.min(3, width / 4) : Math.min(16, width / 2, height / 2));
       if (open) { g.strokeStyle = COLORS.unsure; g.lineWidth = 2; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); } else {
         g.fillStyle = color; g.fill();
-        if (wanted.has(n)) { g.strokeStyle = COLORS.text; g.lineWidth = 3; g.stroke(); }
+        if (wanted.has(n) && !thinNote) { g.strokeStyle = COLORS.text; g.lineWidth = 3; g.stroke(); }
         if (n.hand === 'L' && !n.grace && height > 14) { const before = g.globalAlpha; g.globalAlpha = before * 0.6; g.fillStyle = COLORS.ink; g.beginPath(); g.roundRect(x + width * 0.15, y0 + 5, width * 0.7, 3, 1.5); g.fill(); g.globalAlpha = before; }
       }
       if (main && !n.grace) {
         g.fillStyle = open ? COLORS.unsure : COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
         const size = Math.min(20, Math.max(12, key.w * 0.55)), base = bottom - Math.max(0, Math.min(n.hand === 'R' && width > 12 ? 5 : 3, (height - size) / 2)), low = Math.min(base, top - 5), mark = missed ? '✕' : open ? '?' : hit ? '✓' : '';
-        const narrow = this.whiteWidth < NARROW, name = this.names === 'off' || narrow ? '' : noteName(n.pitch, this.names, this.spelling);
+        const name = this.names === 'off' ? '' : noteName(n.pitch, this.names, this.spelling), beside = mine.filter((m) => m !== n && Math.abs(m.start - n.start) < 0.3).map((m) => m.pitch);
         g.font = `800 ${size}px ${FONT}`;
         // The sign stays above the keyboard as long as any of the note shows. Where the note is too low for it, it takes the note's colour.
         if (mark) { if (low - size < y0) { g.globalAlpha = 1; if (!open) g.fillStyle = color; } g.fillText(mark, x + width / 2, low); }
-        else if (name) {
-          const used = this.label(name, x + width / 2, base, width - 2, size, color, mine.filter((m) => m !== n && Math.abs(m.start - n.start) < 0.3).map((m) => m.pitch));
-          g.font = `800 ${size}px ${FONT}`;
-          if (n.finger && base - used - 5 - size >= y0) g.fillText(n.finger, x + width / 2, base - used - 5);
-        } else if (n.finger) g.fillText(n.finger, x + width / 2, base);
+        else {
+          // The name first, the finger above it when there is room. Without room for a name, the finger alone.
+          if (!hit) g.globalAlpha = Math.max(0.9, g.globalAlpha);
+          const used = name && height > 17 ? this.label(name, x + width / 2, base, width - 2, size, color, beside, 11) : 0, above = used ? base - used - 5 : base;
+          if (n.finger && (!used || above - size >= y0)) this.label(String(n.finger), x + width / 2, above, thinNote ? 1 : width - 1, size, color, beside);
+        }
       }
       g.restore();
     }
@@ -223,13 +225,15 @@ export class Stage {
   }
 
   // A name that would be too small inside its narrow bar or key gets a label of its own, as wide as its neighbours allow.
-  label(text, x, base, room, size, color, beside) {
+  // least: below this size nothing is drawn, and the answer is 0.
+  label(text, x, base, room, size, color, beside, least = 8) {
     const { g } = this, big = 15;
     g.font = `700 ${size}px ${FONT}`;
     if (!text || size * Math.min(1, room / g.measureText(text).width) >= 12) { this.fit(text, room, size); g.fillText(text, x, base); return size; }
     const near = beside.map((p) => this.keys.get(p)).filter(Boolean).map((k) => Math.abs(k.x + k.w / 2 - x)).filter((d) => d > 1);
     g.font = `700 ${big}px ${FONT}`;
     const full = g.measureText(text).width + 6, wide = Math.max(room, Math.min(full, ...near.map((d) => d - 1))), high = (big * wide) / full;
+    if (Math.min(big, high) < least) return 0;
     const at = Math.max(wide / 2, Math.min(this.w - wide / 2, x));
     g.fillStyle = color;
     g.beginPath(); g.roundRect(at - wide / 2, base - big - 1, wide, big + 3, 4); g.fill();

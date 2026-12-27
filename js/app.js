@@ -123,7 +123,7 @@ $('#shelves').innerHTML = SHELVES.map(([v, text, model, look]) => { const c = co
 function drawHome() {
   const heard = input.source !== 'screen', kept = store.get('listens', ''), set = heard || chose || kept, now = heard || chose ? input.source : kept, source = $('#source');
   source.innerHTML = `${icon({ midi: 'cable', mic: 'mic', screen: 'phone' }[now] || 'cable', 22)}${set ? '' : '<span>Connect your piano</span>'}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>`;
-  source.setAttribute('aria-label', heard || chose ? `${sourceText()}. Change` : set ? 'Piano' : 'Connect your piano');
+  source.setAttribute('aria-label', heard || chose ? `${sourceText()}. ${heard ? pianoHeard ? 'Piano heard. ' : 'Not heard yet. ' : ''}Change` : set ? 'Piano' : 'Connect your piano');
 
   // The big card: the song that was left halfway, or else the last one that was open.
   const known = (kept) => kept && (findSong(kept.id) || catalogue.entry(kept.id)), last = store.get('resume', null), going = known(last), s = going || known(store.get('recent', null)) || songById('first-five'), c = coverOf(s);
@@ -191,6 +191,7 @@ function drawFound() {
   const words = finder.value.trim();
   index ??= [...library.songs, ...SONGS, ...catalogue.entries].map(prepareSearch);
   const hits = (words ? search(index, words) : index.map((p) => p.entry)).filter(FILTERS[chip] || (() => true));
+  if (chip === 'classic' && !words) hits.sort((x, y) => (y.id === 'gnossienne') - (x.id === 'gnossienne'));
   const elsewhere = words ? `<div class="elsewhere"><h3>${hits.length ? 'Not the one you mean?' : `“${escape(words)}” is not in the library`}</h3>
     <p class="note">Do you have it as a file? Add a PDF, MIDI or MusicXML and I teach it to you. You can also look for one:</p>
     <div class="actions"><button class="main" data-to="add">Add a file</button>${webSearch(words)}</div></div>` : '';
@@ -796,6 +797,7 @@ async function openSong(id, preset = {}, go = false) {
   $('#home').hidden = true;
   $('#play').hidden = false;
   window.scrollTo(0, 0);
+  stage.resize(); // it had no size while the menu was open
   prepare();
   const then = go ? start : setup;
   if (input.source !== 'screen' || chose) then();
@@ -826,6 +828,7 @@ function prepare() {
   $('#count').hidden = true;
   say(titleOf(song), '');
   drawWhere();
+  $('#play').classList.toggle('tall', session.steps.some((s) => s.notes.length > 6)); // held sideways, one height for the whole song
 }
 
 // A draft made from a recording: the recording to compare with, and what the learner can put right.
