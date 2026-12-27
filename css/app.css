@@ -8,6 +8,8 @@
   --right: #5aaff5; --left: #f5b04c; --good: #63d69b; --bad: #ff7f6b; --unsure: #e4dafa; --slip: #efdc8a; --right-deep: #1d6fae;
   /* buttons and links: one cream button on each screen, the next thing to do */
   --main: #f6e3b4; --main-text: #10202a; --link: #5aaff5;
+  /* bars that have passed: the cream, dimmed. Never the colour of a right note, because nobody says they were right. */
+  --passed: #9c937a;
   /* the kinds of files */
   --photo: #e4a5a2; --pdf: #eabd72; --sound: #8cc5de; --notes: #8ccbae;
   /* falling notes and keyboard */
@@ -144,9 +146,9 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 #pause { grid-column: 4; margin-right: 12px !important; }
 #where { display: flex; align-items: center; gap: 3px; min-width: 0; padding: 0 4px; }
 #where i { flex: 1; height: 8px; border-radius: var(--round-line); background: var(--raised); }
-#where .done { background: var(--good); }
+#where .done { background: var(--passed); }
 #where .now { background: var(--main); }
-#where .line { background: linear-gradient(to right, var(--good) calc((100% - 8px) * var(--at)), var(--main) 0 calc((100% - 8px) * var(--at) + max(8px, 100% * var(--bar))), var(--raised) 0); }
+#where .line { background: linear-gradient(to right, var(--passed) calc((100% - 8px) * var(--at)), var(--main) 0 calc((100% - 8px) * var(--at) + max(8px, 100% * var(--bar))), var(--raised) 0); }
 #where .turn { margin: 0 auto; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--round-chip); background: var(--raised); font-size: var(--size-note); font-weight: 700; white-space: nowrap; }
 #where .turn svg { transform: rotate(-90deg); }
 #say { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding: 0 12px 10px; }
