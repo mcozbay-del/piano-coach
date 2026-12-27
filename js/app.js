@@ -121,9 +121,9 @@ const SHELVES = [
 $('#shelves').innerHTML = SHELVES.map(([v, text, model, look]) => { const c = cover(model, look); return `<button class="shelf" data-shelf="${v}" style="background: ${c.near}"><span class="art">${c.svg}</span><b>${text}</b></button>`; }).join('');
 
 function drawHome() {
-  const heard = input.source !== 'screen', set = heard || chose, source = $('#source');
-  source.innerHTML = `${icon({ midi: 'cable', mic: 'mic', screen: set ? 'phone' : 'cable' }[input.source], 22)}${set ? '' : '<span>Connect your piano</span>'}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>`;
-  source.setAttribute('aria-label', set ? `${sourceText()}. Change` : 'Connect your piano');
+  const heard = input.source !== 'screen', kept = store.get('listens', ''), set = heard || chose || kept, now = heard || chose ? input.source : kept, source = $('#source');
+  source.innerHTML = `${icon({ midi: 'cable', mic: 'mic', screen: 'phone' }[now] || 'cable', 22)}${set ? '' : '<span>Connect your piano</span>'}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>`;
+  source.setAttribute('aria-label', heard || chose ? `${sourceText()}. Change` : set ? 'Piano' : 'Connect your piano');
 
   // The big card: the song that was left halfway, or else the last one that was open.
   const known = (kept) => kept && (findSong(kept.id) || catalogue.entry(kept.id)), last = store.get('resume', null), going = known(last), s = going || known(store.get('recent', null)) || songById('first-five'), c = coverOf(s);
