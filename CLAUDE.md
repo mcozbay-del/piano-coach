@@ -12,6 +12,7 @@ What each file does: [README.md](README.md), "Run it". Song library: [tools/cata
 - Large downloads have their own caches (`piano-photo-1`, `piano-record-1`). Raise those only when a model or runtime file changes.
 - Screen texts are written in English in the code and translated in `js/words.js`. Every new text needs its Turkish there; `tests/words.test.js` checks most of them.
 - Don't edit `library/` by hand. Correct single notes in `tools/catalogue/notes.txt` and build again.
+- Colours, sizes, corners and the font are set once, in `:root` of `css/app.css`. `js/stage.js` draws with the same values, so write no colour anywhere else.
 
 ## Rules
 - Never praise a wrong key and never blame a right one. When the sound does not tell, say so.

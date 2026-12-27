@@ -3,16 +3,22 @@
 import { say as translate } from './words.js';
 import { barStart, isBlack, noteName, spellingOf } from './songs.js';
 
-export const COLORS = {
-  R: '#5db4ff', L: '#ffb547', good: '#45d483', bad: '#ff6b5e', unsure: '#c9b8ff',
-  back: '#121417', lane: '#181b20', line: '#2b3037', text: '#f4efe4', dim: '#8f948f',
-  white: '#f4efe4', black: '#1d2025', ink: '#14161a',
+// The colours and the font come from css/app.css, so that one place sets the whole look.
+const FROM = {
+  R: 'right', L: 'left', good: 'good', bad: 'bad', unsure: 'unsure', back: 'back', lane: 'lane', line: 'grid', text: 'text', dim: 'bar-name', ink: 'ink', glow: 'glow',
+  white: 'key-white', black: 'key-black', whiteDown: 'key-white-down', blackDown: 'key-black-down', edge: 'key-edge', keyName: 'key-name', keyNameC: 'key-name-c',
 };
-
-const FONT = 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
+const COLORS = {};
+let FONT = 'system-ui, sans-serif';
+function readLook() {
+  const look = getComputedStyle(document.documentElement);
+  for (const [name, variable] of Object.entries(FROM)) COLORS[name] = look.getPropertyValue(`--${variable}`).trim();
+  FONT = look.getPropertyValue('--font').trim() || FONT;
+}
 
 export class Stage {
   constructor(canvas, input) {
+    readLook();
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.input = input;
@@ -222,14 +228,14 @@ export class Stage {
       const look = flash?.look || this.down.get(p);
       let fill = k.black ? COLORS.black : COLORS.white;
       if (n) fill = COLORS[n.hand];
-      if (look === 'plain' && !n) fill = k.black ? '#59606a' : '#cfcabd';
+      if (look === 'plain' && !n) fill = k.black ? COLORS.blackDown : COLORS.whiteDown;
       if (look === 'good') fill = COLORS.good;
       if (look === 'bad') fill = COLORS.bad;
       if (look === 'unsure') fill = COLORS.unsure;
       g.fillStyle = fill;
       g.beginPath(); g.roundRect(k.x + 0.75, top, k.w - 1.5, height - 1, [0, 0, 6, 6]); g.fill();
-      if (k.black && !n && !look) { g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); }
-      if (n && !look) { g.strokeStyle = `rgba(20,22,26,${0.25 + 0.6 * pulse})`; g.lineWidth = 3; g.stroke(); }
+      if (k.black && !n && !look) { g.strokeStyle = COLORS.edge; g.lineWidth = 1; g.stroke(); }
+      if (n && !look) { g.globalAlpha = 0.25 + 0.6 * pulse; g.strokeStyle = COLORS.glow; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; }
       const cx = k.x + k.w / 2, base = top + height - 8;
       const size = Math.min(22, Math.max(10, k.w * 0.56));
       g.textAlign = 'center'; g.textBaseline = 'bottom';
@@ -243,11 +249,11 @@ export class Stage {
         const second = mark || n?.finger;
         if (second) { g.font = `800 ${size * 1.15}px ${FONT}`; g.fillText(second, cx, base - size - 5); }
       } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || k.w >= 24)) {
-        g.fillStyle = p % 12 === 0 ? '#5a5a52' : '#a19d90';
+        g.fillStyle = p % 12 === 0 ? COLORS.keyNameC : COLORS.keyName;
         const small = Math.min(14, k.w * 0.5), name = noteName(p, this.names, this.spelling);
         g.font = `600 ${small}px ${FONT}`; this.fit(name, k.w - 3, small); g.fillText(name, cx, base);
       }
-      if (p === 60) { g.fillStyle = n || look ? COLORS.ink : '#5a5a52'; g.beginPath(); g.arc(cx, top + keyHeight * 0.68, 3.5, 0, 7); g.fill(); }
+      if (p === 60) { g.fillStyle = n || look ? COLORS.ink : COLORS.keyNameC; g.beginPath(); g.arc(cx, top + keyHeight * 0.68, 3.5, 0, 7); g.fill(); }
     };
     for (const [p, k] of this.keys) if (!k.black) paint(p, k);
     for (const [p, k] of this.keys) if (k.black) paint(p, k);
