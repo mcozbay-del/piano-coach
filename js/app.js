@@ -13,17 +13,19 @@ import { compare, isBackup, pack, unpack } from './backup.js';
 import { forget, stored } from './stored.js';
 import { CARE, TEST_KEYS, TEST_SONG, advise, report } from './tune.js';
 import { speak, titleIn } from './words.js';
-import { HANDS, barsText, endText, stepText } from './report.js';
+import { HANDS, barsText, endText, lengthWord, stepText } from './report.js';
+import { cover } from './covers.js';
+import { drawIcons, icon } from './icons.js';
+import { askCards, handCards, wordCard, wrongCards } from './cards.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const MIDI_BROWSER = 'https://apps.apple.com/app/midiweb-browser/id6757226617';
-const GROUPS = ['New to piano? Start here', 'Christmas songs', 'Piano pieces', 'Easy tunes'];
 const LEVELS = {
   easy: 'The melody alone, one note at a time.',
   medium: 'The melody with one bass note at a time.',
   full: 'As written, with chords and grace notes.',
 };
-const SPEEDS = '<button data-v="0.25">25%</button><button data-v="0.5">50%</button><button data-v="0.7">70%</button><button data-v="0.85">85%</button><button data-v="1">100%</button>';
+const SPEEDS = [0.25, 0.5, 0.7, 0.85, 1];
 
 // ---------- saved data ----------
 
@@ -52,12 +54,14 @@ let song = null, session = null, running = false, plan = null, chose = false, wa
 
 // ---------- sheets ----------
 
-function openSheet(html, onClose = null) {
+// page: it fills the whole screen.
+function openSheet(html, onClose = null, page = false) {
   sheetClosed?.();
   sheetClosed = onClose;
   const panel = $('#sheet .panel');
   panel.innerHTML = html;
   panel.style.animation = 'none'; panel.offsetWidth; panel.style.animation = '';
+  $('#sheet').classList.toggle('page', page);
   $('#sheet').hidden = false;
   panel.scrollTop = 0;
   panel.focus({ preventScroll: true });
@@ -72,6 +76,14 @@ function segment(root, value, pick) {
   const paint = (v) => root.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
   root.onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { paint(b.dataset.v); pick(b.dataset.v); } };
   paint(value);
+}
+const speedField = () => '<div class="speed"><span class="label">Speed</span><input type="range" id="speed" min="0" max="4" step="1" aria-label="Speed"><output></output></div>';
+function speedSlider(panel, value, pick) {
+  const slider = $('#speed', panel), out = $('.speed output', panel);
+  const paint = () => { const text = `${Math.round(SPEEDS[slider.value] * 100)}%`; out.textContent = text; slider.setAttribute('aria-valuetext', text); slider.style.setProperty('--at', slider.value / 4); };
+  slider.value = Math.max(0, SPEEDS.indexOf(value));
+  slider.oninput = () => { paint(); pick(SPEEDS[slider.value]); };
+  paint();
 }
 
 // ---------- home ----------
@@ -92,55 +104,78 @@ function showHome() {
   drawHome();
 }
 
+// The parts of the menu: play, find, add, mine, settings.
+function showView(view) {
+  $('#home').dataset.view = view;
+  document.querySelectorAll('.view').forEach((el) => { el.hidden = el.id !== `view-${view}`; });
+  document.querySelectorAll('#nav button').forEach((b) => { if (b.dataset.to === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  scrollTo(0, 0);
+  if (view === 'find') { shown = 40; drawFound(); }
+}
+
+const coverOf = (s) => cover(s, s.id === 'gnossienne' ? { palette: 'brick' } : {});
+const SHELVES = [
+  ['first', 'First steps', { id: 'first-five', title: 'First five keys', by: '' }, { palette: 'ochre' }], ['christmas', 'Christmas', { id: 'wewish', title: '', by: '' }, { scene: 'pines', palette: 'pine' }],
+  ['1', 'Easy', { id: 'ode', title: '', by: '' }, { scene: 'petals', palette: 'rose' }], ['classic', 'Classics', { id: 'lune', title: '', by: '' }, { scene: 'moon', palette: 'night' }],
+];
+$('#shelves').innerHTML = SHELVES.map(([v, text, model, look]) => { const c = cover(model, look); return `<button class="shelf" data-shelf="${v}" style="background: ${c.near}"><span class="art">${c.svg}</span><b>${text}</b></button>`; }).join('');
+
 function drawHome() {
-  $('#source .what').textContent = sourceText();
-  $('#source .dot').classList.toggle('on', input.source !== 'screen');
-  $('#source .go').textContent = chose || input.source !== 'screen' ? 'Change' : 'Set up';
+  const heard = input.source !== 'screen', set = heard || chose, source = $('#source');
+  source.innerHTML = `${icon({ midi: 'cable', mic: 'mic', screen: set ? 'phone' : 'cable' }[input.source], 22)}${set ? '' : '<span>Connect your piano</span>'}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>`;
+  source.setAttribute('aria-label', set ? `${sourceText()}. Change` : 'Connect your piano');
 
-  const last = store.get('resume', null), lastSong = last && (findSong(last.id) || catalogue.entry(last.id));
-  $('#resume').innerHTML = lastSong && last.bar > 0
-    ? `<h2>Continue</h2><button class="song next" data-resume><span class="text"><b data-as-is>${escape(titleOf(lastSong))}</b><small>${HANDS[last.hands]}, from bar ${last.bar + 1}</small></span></button>` : '';
+  // The big card: the song that was left halfway, or else the last one that was open.
+  const known = (kept) => kept && (findSong(kept.id) || catalogue.entry(kept.id)), last = store.get('resume', null), going = known(last), s = going || known(store.get('recent', null)) || songById('first-five'), c = coverOf(s);
+  const at = going && last.bar > 0 && s.bars ? last.bar / s.bars : 0;
+  $('#hero').innerHTML = `<div class="hero" style="background: ${c.near}"><button class="open" data-song="${s.id}"><span class="art">${c.svg}</span><span class="strip"><b data-as-is>${escape(titleOf(s))}</b>${at ? `<span class="track"><i style="width: ${Math.round(at * 100)}%"></i></span>` : ''}</span></button>
+    <button class="go" data-go="${s.id}" aria-label="${at ? `Carry on from bar ${last.bar + 1}` : 'Play'}">${icon('play', 32)}</button></div>`;
 
-  $('#own').innerHTML = library.songs.length ? `<h2>My songs</h2>${library.songs.map(row).join('')}` : '';
-  $('#songs').innerHTML = GROUPS.map((group) => `<h2>${group}</h2>${SONGS.filter((s) => s.group === group).map(row).join('')}`).join('');
+  $('#own').innerHTML = `${library.songs.map(card).join('')}<button class="song new" data-to="add" aria-label="Add a song"><span class="pic">${icon('add', 40)}</span></button>`;
+  $('#keep-note').hidden = !library.songs.length;
   $('#lost').innerHTML = library.gone ? `<div class="warn"><p>${library.gone === 1 ? 'A song you added is no longer on this phone. The browser deleted it.' : `${library.gone} songs you added are no longer on this phone. The browser deleted them.`}</p><p>If you saved a backup, open it. If not, you have to add them again.</p><div class="actions"><button data-lost="open">Open a backup</button><button data-lost="ok">Hide this</button></div></div>` : '';
   drawFound();
 }
 $('#lost').onclick = (e) => {
   const what = e.target.closest('[data-lost]')?.dataset.lost;
-  if (what === 'open') picker.click();
+  if (what === 'open') pick();
   if (what === 'ok') { library.gone = 0; drawHome(); }
 };
 
 const translated = (s) => (s.renamed ? null : titleIn(s.title)); // a name the player typed stays as it is
 const titleOf = (s) => translated(s) || s.title;
-function row(s) {
-  const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null);
-  return `<button class="song" data-song="${s.id}">
-    <span class="text"><b data-as-is>${escape(titleOf(s))}</b><small>${translated(s) ? `<i data-as-is>${escape(s.title)}</i>. ` : ''}${about(s)}</small></span>
-    ${best.length ? `<span class="best">Best ${Math.round(Math.max(...best) * 100)}%</span>` : ''}</button>`;
+const KINDS = { picture: 'Photo', recording: 'Recording' };
+function card(s) {
+  const best = Object.values(progress[s.id] || {}).map((p) => p.best).filter((b) => b != null), top = Math.round(Math.max(...best) * 100), unsure = s.own ? unsureBars(s).length : 0;
+  const level = s.level ? `<span class="level" role="img" aria-label="${DIFFICULTY[s.level]}">${[1, 2, 3].map((i) => `<i${i <= s.level ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+  return `<button class="song" data-song="${s.id}"><span class="pic">${coverOf(s).svg}${best.length ? `<span class="badge" aria-label="Best ${top}%">${top}%</span>` : ''}</span>
+    <b data-as-is>${escape(titleOf(s))}</b><small>${level}<span>${s.own ? unsure ? `${unsure} to check` : KINDS[s.kind] || s.kind || 'PDF' : escape(s.by)}</span></small></button>`;
 }
 function about(s) {
   if (s.own) { const unsure = unsureBars(s).length; return `From your ${s.kind || 'PDF'}, ${s.bars} bars${unsure ? `. ${unsure} to check` : ''}`; }
-  if (s.about) return `${s.by}. ${s.about}`;
-  return `${escape(s.by)}. ${DIFFICULTY[s.level]} as written, ${s.bars} bars${s.short ? ', short version' : ''}`;
+  if (s.about) return `${translated(s) ? `${escape(s.title)}. ` : ''}${s.by}. ${s.about}`;
+  return `${translated(s) ? `${escape(s.title)}. ` : ''}${escape(s.by)}. ${DIFFICULTY[s.level]} as written, ${s.bars} bars${s.short ? ', short version' : ''}`;
 }
 
 // ---------- search ----------
 
 const DIFFICULTY = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 const CHIPS = [['christmas', 'Christmas'], ['1', 'Easy'], ['2', 'Medium'], ['3', 'Hard']];
-const finder = $('#find');
-let chip = '', index = null, shown = 0;
-
-$('#chips').innerHTML = CHIPS.map(([v, text]) => `<button data-v="${v}" aria-pressed="false">${text}</button>`).join('');
-$('#chips').onclick = (e) => {
-  const v = e.target.closest('button')?.dataset.v;
-  if (!v) return;
-  chip = chip === v ? '' : v;
-  $('#chips').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === chip)));
-  shown = 40; drawFound();
+const isChristmas = (s) => s.christmas || s.group === 'Christmas songs';
+const FILTERS = {
+  first: (s) => s.group === 'New to piano? Start here' || s.group === 'Easy tunes', christmas: isChristmas, classic: (s) => s.level >= 2 && !isChristmas(s),
+  1: (s) => s.level === 1, 2: (s) => s.level === 2, 3: (s) => s.level === 3,
 };
+const finder = $('#find');
+let chip = '', index = null, shown = 40;
+
+function setChip(v) {
+  chip = v;
+  const own = { first: 'First steps', classic: 'Classics' }[chip]; // these two are only reached from their shelf
+  $('#chips').innerHTML = [...(own ? [[chip, own]] : []), ...CHIPS].map(([k, text]) => `<button data-v="${k}" aria-pressed="${k === chip}">${text}</button>`).join('');
+  shown = 40; drawFound();
+}
+$('#chips').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setChip(chip === v ? '' : v); };
 finder.oninput = () => { shown = 40; drawFound(); };
 finder.onkeydown = (e) => { if (e.key === 'Enter') finder.blur(); };
 
@@ -152,30 +187,40 @@ const webSearch = (words) => {
 };
 
 function drawFound() {
-  const words = finder.value.trim(), active = Boolean(words || chip);
-  $('#found').hidden = !active;
-  $('#start').hidden = active;
-  if (!active) return;
+  if ($('#view-find').hidden) return;
+  const words = finder.value.trim();
   index ??= [...library.songs, ...SONGS, ...catalogue.entries].map(prepareSearch);
-  const wanted = (s) => !chip || (chip === 'christmas' ? s.christmas || s.group === 'Christmas songs' : s.level === Number(chip));
-  const hits = (words ? search(index, words) : index.map((p) => p.entry)).filter(wanted);
+  const hits = (words ? search(index, words) : index.map((p) => p.entry)).filter(FILTERS[chip] || (() => true));
   const elsewhere = words ? `<div class="elsewhere"><h3>${hits.length ? 'Not the one you mean?' : `“${escape(words)}” is not in the library`}</h3>
     <p class="note">Do you have it as a file? Add a PDF, MIDI or MusicXML and I teach it to you. You can also look for one:</p>
-    <div class="actions"><button class="main" data-add>Add a file</button>${webSearch(words)}</div></div>` : '';
-  $('#found').innerHTML = `${hits.length ? `<p class="count" role="status">${hits.length === 1 ? '1 song' : `${hits.length} songs`}</p>` : ''}${hits.slice(0, shown).map(row).join('')}
-    ${hits.length > shown ? '<button class="song" data-more><span class="text"><b>Show more</b></span></button>' : ''}${elsewhere}`;
+    <div class="actions"><button class="main" data-to="add">Add a file</button>${webSearch(words)}</div></div>` : '';
+  $('#found').innerHTML = `<p class="spoken" role="status">${hits.length === 1 ? '1 song' : `${hits.length} songs`}</p><div class="grid">${hits.slice(0, shown).map(card).join('')}</div>
+    ${hits.length > shown ? '<button class="plain" data-more>Show more</button>' : ''}${elsewhere}`;
 }
 
 $('#home').addEventListener('click', (e) => {
-  const button = e.target.closest('button');
-  if (button?.dataset.song) openSong(button.dataset.song);
-  if (button && 'add' in button.dataset) addSong();
-  if (button && 'more' in button.dataset) { shown += 80; drawFound(); }
-  if (button && 'resume' in button.dataset) {
+  const button = e.target.closest('button'), does = button?.dataset;
+  if (!does) return;
+  if (does.to) showView(does.to);
+  if (does.song) openSong(does.song);
+  if (does.go) {
     const last = store.get('resume', null);
-    openSong(last.id, { mode: 'wait', hands: last.hands, level: last.level || 'full', from: last.bar });
+    openSong(does.go, last?.id === does.go ? { mode: 'wait', hands: last.hands, level: last.level || 'full', from: last.bar } : {}, true);
   }
+  if (does.shelf) {
+    if (does.shelf === 'first' && !progress['first-five']) { openSong('first-five'); return; }
+    finder.value = '';
+    showView('find');
+    setChip(does.shelf);
+  }
+  if ('more' in does) { shown += 80; drawFound(); }
+  if (does.pick) pick(does.pick);
+  if ('web' in does) lookOnWeb();
+  if (does.keep === 'save') saveSongs();
+  if (does.keep === 'open') pick();
+  if (does.keep === 'home') homeScreen();
 });
+$('#to-settings').onclick = () => showView('settings');
 $('#source').onclick = () => soundCheck();
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; namesChosen = true; keep(); });
 const setCare = (v, byTest = false) => { settings.care = v; settings.lowered = byTest && v === 'low'; input.setCare(CARE[v]); $('#care').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); keep(); };
@@ -193,15 +238,22 @@ stage.names = settings.names;
 
 async function drawStored() {
   const parts = await stored().catch(() => []);
-  $('#stored').innerHTML = parts.length ? `<h2>Downloads on this phone</h2>${parts.map((p) => `<div class="row"><span>${p.name}, ${Math.round(p.size / 1e6)} MB</span><button data-forget="${p.id}">Delete</button></div>`).join('')}<p class="note">Your songs stay. The app offers the download again when you need it.</p>` : '';
+  $('#stored').hidden = !parts.length;
+  $('#stored small').textContent = `${Math.round(parts.reduce((sum, p) => sum + p.size, 0) / 1e6)} MB`;
+  return parts;
 }
-$('#stored').onclick = async (e) => {
-  const button = e.target.closest('[data-forget]');
-  if (!button) return;
-  if (!button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Really delete?'; return; }
-  button.disabled = true;
-  await forget(button.dataset.forget);
-  drawStored();
+$('#stored').onclick = async () => {
+  const parts = await drawStored();
+  const panel = openSheet(`<h2>Downloads on this phone</h2>${parts.map((p) => `<div class="row"><span>${p.name}, ${Math.round(p.size / 1e6)} MB</span><button data-forget="${p.id}">Delete</button></div>`).join('')}<p class="note">Your songs stay. The app offers the download again when you need it.</p><div class="actions"><button class="main" data-do="close">Close</button></div>`);
+  panel.onclick = async (e) => {
+    if (e.target.closest('[data-do]')) { closeSheet(); return; }
+    const button = e.target.closest('[data-forget]');
+    if (!button) return;
+    if (!button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Really delete?'; return; }
+    button.disabled = true;
+    await forget(button.dataset.forget);
+    if ((await drawStored()).length) $('#stored').onclick(); else closeSheet();
+  };
 };
 drawStored();
 
@@ -211,13 +263,6 @@ drawStored();
 const inSafari = navigator.standalone === false && !navigator.requestMIDIAccess && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
 $('#keep-note').textContent = inSafari ? 'Safari can delete the songs you added when you don\'t open this page for a week. Save them in a file, or use the app from the Home Screen.' : 'The songs you added are only on this device. Keep a copy in a file.';
 $('#to-home').hidden = !inSafari;
-document.querySelector('.settings').addEventListener('click', (e) => {
-  const what = e.target.closest('[data-keep]')?.dataset.keep;
-  if (what === 'save') saveSongs();
-  if (what === 'open') picker.click();
-  if (what === 'home') homeScreen();
-});
-
 async function saveSongs(then = null) {
   let gone = false;
   const close = () => { closeSheet(); then?.(); };
@@ -295,23 +340,26 @@ const PROBLEMS = {
 
 function problem(why) {
   const panel = openSheet(`<h2>${PROBLEMS[why][0]}</h2><p>${PROBLEMS[why][1]}</p><div class="actions"><button class="main" data-do="other">Choose another file</button><button data-do="close">Close</button></div>`);
-  panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); picker.click(); } };
+  panel.onclick = (e) => { const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'close') closeSheet(); if (what === 'other') { closeSheet(); pick(); } };
 }
 
 const picker = $('#file');
-$('#add').onclick = () => addSong();
-function addSong() {
+// The files each tile offers. An iPhone greys out endings it does not know, such as .mxl, so those are not narrowed.
+const ACCEPT = { photo: 'image/*', pdf: 'application/pdf,.pdf', sound: 'audio/*' };
+function pick(kind = '') {
   sound.unlock();
-  if (inSafari && !library.songs.length && !store.get('home-shown', false)) { homeScreen(addSong); return; }
-  const words = finder.value.trim();
-  const panel = openSheet(`<h2>Add a song</h2><p>Choose a file with the notes. It stays on this phone.</p>
-    <ul class="facts"><li><b>PDF</b> made by a notation program.</li><li><b>MusicXML</b> (.musicxml, .mxl). The most exact.</li><li><b>MIDI</b> (.mid). I guess the hands if the file does not say.</li><li><b>Photo or scan</b>, one page at a time. This is an early test.</li><li><b>Recording</b> of a piano. Solo piano only. Songs with singing or a band won't work. This is an early test.</li></ul>
-    <div class="actions"><button class="main" data-do="pick">Choose a file</button>${words ? webSearch(words) : ''}<button class="quiet" data-do="close">Not now</button></div>`);
-  panel.onclick = (e) => {
-    const what = e.target.closest('[data-do]')?.dataset.do;
-    if (what === 'pick') picker.click();
-    if (what === 'close') closeSheet();
-  };
+  if (kind && inSafari && !library.songs.length && !store.get('home-shown', false)) { homeScreen(() => pick(kind)); return; }
+  picker.accept = ACCEPT[kind] || '';
+  picker.click();
+}
+function lookOnWeb() {
+  const panel = openSheet(`<h2>Look for notes on the web</h2><p>Save what you find as a file, then add it here.</p><form class="name"><input type="search" enterkeyhint="search" autocomplete="off" aria-label="Name of the song" placeholder="Name of the song" value="${escape(finder.value.trim())}"></form><div class="actions" id="links"></div><div class="actions"><button class="quiet" data-do="close">Close</button></div>`), box = $('input', panel);
+  const draw = () => { $('#links', panel).innerHTML = box.value.trim() ? webSearch(box.value.trim()) : ''; };
+  box.oninput = draw;
+  $('form', panel).onsubmit = (e) => { e.preventDefault(); box.blur(); };
+  panel.onclick = (e) => { if (e.target.closest('[data-do]')) closeSheet(); };
+  draw();
+  box.focus();
 }
 picker.onchange = async () => {
   const file = picker.files[0];
@@ -350,7 +398,7 @@ function readRecording(file, bytes) {
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'close') closeSheet();
-    if (what === 'other') { closeSheet(); picker.click(); }
+    if (what === 'other') { closeSheet(); pick(); }
     if (what !== 'listen') return;
     try { await library.hand({ bytes, sound: true, title: file.name.replace(/\.\w+$/, '') }); location.href = 'record/'; } catch (e2) { console.error(e2); problem('store'); }
   };
@@ -369,7 +417,7 @@ async function readPicture(file, bytes) {
   panel.onclick = async (e) => {
     const button = e.target.closest('[data-do]'), what = button?.dataset.do;
     if (what === 'close') closeSheet();
-    if (what === 'other') { closeSheet(); picker.click(); }
+    if (what === 'other') { closeSheet(); pick(); }
     if (what === 'less' || what === 'more') { page = Math.max(1, Math.min(pages, page + (what === 'more' ? 1 : -1))); $('output', panel).textContent = page; }
     if (what !== 'read') return;
     button.disabled = true;
@@ -503,22 +551,26 @@ function askRemove(mine) {
 
 // ---------- sound check ----------
 
+let pianoHeard = false; // a note from the piano itself, in this visit
 async function soundCheck(then = () => drawHome(), problem = '') {
-  const canMidi = input.hasMidi;
-  const panel = openSheet(`
-    <h2>How should I hear your piano?</h2>
+  const canMidi = input.hasMidi, ready = () => chose || input.source !== 'screen', now = input.source !== 'screen' ? input.source : chose ? 'screen' : canMidi ? 'midi' : 'mic';
+  const tile = (what, sign, text, small = '') => `<button class="tile${what === now ? ' on' : ''}" data-do="${what}">${icon(sign, 44, 2)}${what === now && ready() ? `<i class="tick">${icon('ok', 30, 3)}</i>` : ''}<span>${text}${small ? `<small>${small}</small>` : ''}</span></button>`;
+  const panel = openSheet(`<div class="top"><button class="round" data-do="close" aria-label="Back">${icon('back')}</button><h1>Piano</h1></div><div class="inside">
     ${problem}
-    ${canMidi ? '<button class="choice main" data-do="midi"><b>Cable or Bluetooth</b><small>Checks every key exactly, chords and both hands too.</small></button>' : ''}
-    <button class="choice ${canMidi ? '' : 'main'}" data-do="mic"><b>Microphone</b><small>Turn the piano's speaker on and unplug headphones. Checks single notes, and most notes in chords and with both hands.</small></button>
-    <button class="choice" data-do="screen"><b>No piano right now</b><small>Try the app with the keys on the screen.</small></button>
-    ${canMidi ? `<details><summary>How to connect</summary><ol>
-      <li>By cable: join the piano's USB TO HOST port to the iPhone. An iPhone with a Lightning port also needs Apple's camera adapter.</li>
-      <li>By Bluetooth: switch on Bluetooth on the piano, then connect it in this browser's Bluetooth MIDI menu, not in iPhone Settings.</li></ol></details>`
-    : `<details><summary>More exact: use a cable or Bluetooth</summary><ol>
-      <li>Safari can't read a piano directly. The free app <a href="${MIDI_BROWSER}" target="_blank" rel="noopener">MIDIWeb Browser</a> is made for that.</li>
+    ${tile('mic', 'mic', 'Microphone', 'Turn the piano\'s speaker on and unplug headphones.')}
+    <div class="grid">${tile('midi', 'cable', 'Cable')}${tile('screen', 'phone', 'Play on the phone')}</div>
+    ${input.source === 'mic' ? `<div class="live"><div class="vu" aria-hidden="true">${'<i></i>'.repeat(12)}</div><b role="status">${pianoHeard ? 'I can hear you well' : 'Press a key'}</b><button class="plain" data-do="tune">Set the microphone</button></div>` : ''}
+    <details><summary>${canMidi ? 'How to connect' : 'More exact: use a cable or Bluetooth'}</summary><p class="note">The microphone checks single notes, and most notes in chords and with both hands. A cable checks every key exactly.</p><ol>
+    ${canMidi ? `<li>By cable: join the piano's USB TO HOST port to the iPhone. An iPhone with a Lightning port also needs Apple's camera adapter.</li>
+      <li>By Bluetooth: switch on Bluetooth on the piano, then connect it in this browser's Bluetooth MIDI menu, not in iPhone Settings.</li>`
+    : `<li>Safari can't read a piano directly. The free app <a href="${MIDI_BROWSER}" target="_blank" rel="noopener">MIDIWeb Browser</a> is made for that.</li>
       <li>Open this page in it: <button class="quiet" data-do="copy" style="padding:0">Copy the link</button></li>
-      <li>Connect the piano by USB cable or Bluetooth and choose “Cable or Bluetooth” there.</li></ol></details>`}
-    <div class="actions"><button class="quiet" data-do="close">Not now</button></div>`);
+      <li>Connect the piano by USB cable or Bluetooth and choose “Cable” there.</li>`}</ol></details></div>`, () => { clearInterval(timer); off(); }, true);
+  const bars = panel.querySelectorAll('.vu i'), timer = bars.length ? setInterval(() => {
+    const at = Math.min(1, Math.max(0, 1 + Math.log10(Math.max(input.level, 1e-6)) / 4.3)) * bars.length;
+    bars.forEach((el, i) => { el.className = at > i ? 'on' : ''; });
+  }, 60) : 0;
+  const off = input.listen((e) => { if (e.type === 'on' && e.source === 'mic' && e.sure && $('.live b', panel)) $('.live b', panel).textContent = 'I can hear you well'; });
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (!what) return;
@@ -526,9 +578,11 @@ async function soundCheck(then = () => drawHome(), problem = '') {
       try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Copied'; } catch { e.target.textContent = location.href; }
       return;
     }
-    if (what === 'close') { closeSheet(); drawHome(); return; }
+    if (what === 'close') { if (song) { if (ready()) setup(); else showHome(); } else { closeSheet(); drawHome(); } return; }
+    if (what === 'tune') { tune(() => soundCheck(then)); return; }
+    if (what === 'midi' && !canMidi) { $('details', panel).open = true; $('details', panel).scrollIntoView({ block: 'nearest' }); return; }
     await sound.unlock();
-    if (what === 'screen') { input.use('screen'); chose = true; closeSheet(); then(); return; }
+    if (what === 'screen') { input.use('screen'); chose = true; store.set('listens', 'screen'); closeSheet(); then(); return; }
     try {
       if (what === 'mic') { await input.startMic(); testKeys('mic', then); }
       else { input.stopMic(); await input.startMidi(); testKeys('midi', then); }
@@ -557,7 +611,7 @@ function testKeys(kind, then) {
     <div class="actions"><button data-do="other">Use something else</button><button class="main" data-do="ok" disabled>Continue</button></div>`,
   () => { off(); clearInterval(timer); });
   const hint = $('#hint', panel), started = performance.now();
-  const done = () => { chose = true; closeSheet(); then(); };
+  const done = () => { chose = true; store.set('listens', kind); closeSheet(); then(); };
   const off = input.listen((e) => {
     if (e.type === 'status' && kind === 'midi' && input.device && !heard.length) hint.textContent = `Found ${input.device}. Play a key.`;
     if (e.type !== 'on' || e.source === 'screen' || heard.length >= 3) return;
@@ -606,7 +660,7 @@ $('#not-heard').onclick = () => { if (!running) return; stop(); remember(); tune
 // First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
 async function tune(then) {
   if (input.source !== 'mic') {
-    try { await sound.unlock(); await input.startMic(); chose = true; } catch (error) { soundCheck(then, explain('mic', error)); return; }
+    try { await sound.unlock(); await input.startMic(); chose = true; store.set('listens', 'mic'); } catch (error) { soundCheck(then, explain('mic', error)); return; }
   }
   let falseNotes = 0, misses = 0, first = 0, tried = 0, test = null, room = 0;
   const levels = [], lowered = settings.lowered;
@@ -725,7 +779,8 @@ async function handOver(file) {
 
 // ---------- song setup ----------
 
-async function openSong(id, preset = {}) {
+// go: play at once, without the page with the choices.
+async function openSong(id, preset = {}, go = false) {
   sound.unlock();
   if (!findSong(id)) {
     try { await catalogue.open(id); } catch {
@@ -734,14 +789,31 @@ async function openSong(id, preset = {}) {
     }
   }
   song = findSong(id);
-  plan = { mode: 'wait', level: input.source === 'mic' && song.hasLeft && song.kind !== 'recording' ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
+  store.set('recent', { id });
+  const listens = input.source === 'screen' && !chose ? store.get('listens', '') : input.source; // what worked last time on this phone
+  plan = { mode: 'wait', level: listens === 'mic' && song.hasLeft && song.kind !== 'recording' ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
   document.body.classList.add('playing');
   $('#home').hidden = true;
   $('#play').hidden = false;
   window.scrollTo(0, 0);
   prepare();
-  if (input.source === 'screen' && !chose) soundCheck(setup);
-  else setup();
+  const then = go ? start : setup;
+  if (input.source !== 'screen' || chose) then();
+  else if (listens) again(listens, then);
+  else soundCheck(then);
+}
+
+// Starts what worked last time, without asking for the three keys again. If notes are not heard, the button for that appears while playing.
+async function again(what, then) {
+  const mine = song;
+  try {
+    if (what === 'mic') await input.startMic(); else if (what === 'midi') await input.startMidi(); else chose = true;
+  } catch (error) { if (song === mine) soundCheck(then, explain(what, error)); return; }
+  if (song !== mine) return;
+  if (what === 'midi' && !input.device) { testKeys('midi', then); return; }
+  chose = true;
+  prepare(); // now with the right listener
+  then();
 }
 
 // Puts the song on the stage, standing still.
@@ -749,7 +821,6 @@ function prepare() {
   session = new Session(atLevel(song, plan.level), { byMic: input.source === 'mic', ...plan, emit: onSession });
   stage.setSong(session);
   running = false;
-  $('#pause').textContent = 'Pause';
   $('#pause').disabled = true;
   $('#skip').hidden = true;
   $('#count').hidden = true;
@@ -766,20 +837,60 @@ function setup() {
   if (!song) { drawHome(); return; }
   const byMic = input.source === 'mic';
   prepare();
-  const panel = openSheet(`
-    <h2 data-as-is>${escape(titleOf(song))}</h2><p>${sourceText()}. <button class="quiet" data-do="source" style="padding:0">Change</button></p>
-    <div class="field"><div class="label">How</div><div class="seg" id="mode"><button data-v="listen">Listen</button><button data-v="wait">Wait for me</button>${song.loose ? '' : '<button data-v="time">Keep time</button>'}</div><p class="note" id="mode-note"></p></div>
-    ${song.hasLeft ? `<div class="field"><div class="label">Level</div><div class="seg" id="level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">As written</button></div><p class="note" id="level-note"></p></div>
-    <div class="field"><div class="label">Hand</div><div class="seg" id="hands"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="B">Both</button></div><p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p></div>` : ''}
-    <div class="field" id="speed-field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
+  const mode = (v, sign, text) => `<button data-v="${v}">${icon(sign, 26)}<span>${text}</span></button>`;
+  const panel = openSheet(`<div class="cover">${coverOf(song).svg}<button class="round" data-do="home" aria-label="Back to songs">${icon('back')}</button><button class="round" data-do="more" aria-label="Bars, repeat and more">${icon('more', 24, 4)}</button></div><div class="inside">
+    <h1 data-as-is>${escape(titleOf(song))}</h1><p class="by">${about(song)}</p>
+    <div class="modes" id="mode" role="group" aria-label="How">${mode('listen', 'ear', 'Listen')}${mode('wait', 'hand', 'Wait for me')}${song.loose ? '' : mode('time', 'clock', 'Keep time')}</div>
+    ${song.hasLeft ? `<div class="seg" id="hands" role="group" aria-label="Hand"><button data-v="L"><i class="shape L"></i>Left hand</button><button data-v="B">Both hands</button><button data-v="R">Right hand<i class="shape R"></i></button></div>` : ''}
+    <p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p>${song.loose ? '<p class="note">The beat is not set, so the song can only wait for you.</p>' : ''}
+    ${song.hasLeft ? '<div class="seg" id="level" role="group" aria-label="Level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">As written</button></div>' : ''}
+    ${speedField()}${plan.from || plan.to < song.bars || plan.loop ? `<button class="note part" data-do="more">${barsText(plan).replace(/^b/, 'B')}${plan.loop ? ', again and again' : ''}</button>` : ''}
+    <div class="stay"><button class="big" data-do="start">${icon('play', 26)}<span>Start</span></button></div></div>`, null, true);
+  const refresh = () => {
+    const share = micShare(session), note = $('#hands-note', panel);
+    $('#turn', panel).hidden = !(song.hasLeft && stage.whiteWidth < 17 && innerHeight > innerWidth);
+    note.textContent = song.hasLeft && byMic && share < 0.95 && plan.mode !== 'listen' ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes.` : '';
+    note.hidden = !note.textContent;
+  };
+  segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
+  if (song.hasLeft) {
+    segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; plan.picked = true; prepare(); refresh(); });
+    segment($('#level', panel), plan.level, (v) => {
+      plan.level = v;
+      if (!plan.picked) plan.hands = v === 'easy' || byMic ? 'R' : 'B';
+      $('#hands', panel).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === plan.hands)));
+      prepare(); refresh();
+    });
+  }
+  speedSlider(panel, plan.speed, (v) => { plan.speed = v; });
+  refresh();
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'home') showHome();
+    if (what === 'more') more();
+    if (what === 'start') start();
+  };
+}
+
+const MODES = { listen: 'I play it. Watch which keys light up.', wait: 'The song stops until you play the right key.', time: 'The song keeps moving. I check your timing too.' };
+const row = (sign, text, what) => `<button class="item" data-do="${what}"><span class="ico">${icon(sign)}</span><span>${text}</span>${icon('next', 20)}</button>`;
+// Everything about a song that is not needed each time.
+function more() {
+  prepare();
+  const paper = song.own && ['PDF', 'picture'].includes(song.kind || 'PDF'), byMic = input.source === 'mic';
+  const panel = openSheet(`<h2>Bars, repeat and more</h2>
     <div class="field"><div class="label">Bars</div><div class="steppers">
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
       <div class="stepper"><b>To</b><button data-step="to:-1" aria-label="End one bar earlier">−</button><output id="to"></output><button data-step="to:1" aria-label="End one bar later">+</button></div></div></div>
     <div class="field"><div class="label">Repeat these bars</div><div class="seg" id="loop"><button data-v="false">Once</button><button data-v="true">Again and again</button></div></div>
-    ${song.own ? `<div class="actions">${['PDF', 'picture'].includes(song.kind || 'PDF') ? '<button data-do="check">Compare with the page</button>' : ''}<button data-do="rename">Rename</button><button class="quiet" data-do="remove">Remove song</button></div>
-    ${song.kind === 'recording' ? recordingFields() : ''}${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}<p class="note">Finger numbers are only suggestions.</p>` : ''}
-    <div class="actions stay"><button data-do="home">Other songs</button><button class="main" data-do="start">Start</button></div>
-    ${song.credit ? `<p class="note">${song.credit}</p>` : ''}`);
+    ${song.kind === 'recording' ? recordingFields() : ''}${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}
+    <div class="items">${paper ? row('pdf', 'Compare with the page', 'check') : ''}${song.own ? row('gear', 'Rename', 'rename') + row('no', 'Remove song', 'remove') : ''}${row({ midi: 'cable', mic: 'mic', screen: 'phone' }[input.source], sourceText(), 'source')}</div>
+    <details><summary>What the choices mean</summary><ul class="facts">
+      <li><b>Listen</b>: <span>${MODES.listen}</span></li><li><b>Wait for me</b>: <span>${MODES.wait}</span></li><li><b>Keep time</b>: <span>${MODES.time}</span></li>
+      ${song.hasLeft ? `<li><b>Easy</b>: <span>${LEVELS.easy}</span></li><li><b>Medium</b>: <span>${LEVELS.medium}</span></li><li><b>As written</b>: <span>${LEVELS.full}</span></li>` : ''}
+      ${byMic ? '<li>The microphone can\'t tell how long you hold it. It can\'t hear when a key is a whole octave off. A quiet room helps. One hand alone or a USB cable gets everything checked.</li>' : ''}</ul></details>
+    ${song.own || song.credit ? `<p class="note">${song.own ? 'Finger numbers are only suggestions.' : song.credit}</p>` : ''}
+    <div class="actions stay"><button class="main" data-do="done">Done</button></div>`);
   if (song.kind === 'recording') {
     const id = song.id, audio = $('#recording', panel);
     library.file(id).then((bytes) => {
@@ -793,37 +904,12 @@ function setup() {
     });
     $('#split', panel).textContent = song.split == null ? 'Automatic' : `${noteName(song.split, settings.names === 'solfege' ? 'solfege' : 'letters')}${Math.floor(song.split / 12) - 1}`;
   }
-  const notes = {
-    listen: 'I play it. Watch which keys light up.',
-    wait: `The song stops until you play the right key.${input.source === 'mic' ? ' The microphone can\'t tell how long you hold it.' : ''}`,
-    time: 'The song keeps moving. I check your timing too.',
-  };
   const refresh = () => {
-    $('#mode-note', panel).textContent = notes[plan.mode];
     $('#from', panel).textContent = `Bar ${plan.from + 1}`;
     $('#to', panel).textContent = `Bar ${plan.to}`;
     if ($('#first', panel)) $('#first', panel).textContent = beats(song.barStarts[1]);
     if ($('#time', panel)) $('#time', panel).textContent = TIMES[song.beatsPerBar] || beats(song.beatsPerBar);
-    const note = $('#hands-note', panel);
-    if (note) {
-      $('#level-note', panel).textContent = LEVELS[plan.level];
-      const share = micShare(session);
-      $('#turn', panel).hidden = !(stage.whiteWidth < 17 && innerHeight > innerWidth);
-      note.textContent = byMic && share < 0.95 && plan.mode !== 'listen'
-        ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes. It can't hear when a key is a whole octave off. A quiet room helps. ${plan.hands === 'B' ? 'Try one hand at a time.' : ''} ${plan.level === 'easy' ? 'One hand alone' : 'Easy'} or a USB cable gets everything checked.` : '';
-    }
   };
-  segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
-  if (song.hasLeft) {
-    segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; plan.picked = true; prepare(); refresh(); });
-    segment($('#level', panel), plan.level, (v) => {
-      plan.level = v;
-      if (!plan.picked) plan.hands = v === 'easy' || byMic ? 'R' : 'B';
-      $('#hands', panel).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === plan.hands)));
-      prepare(); refresh();
-    });
-  }
-  segment($('#speed', panel), plan.speed, (v) => { plan.speed = Number(v); });
   segment($('#loop', panel), plan.loop, (v) => { plan.loop = v === 'true'; });
   refresh();
   panel.onclick = (e) => {
@@ -857,17 +943,16 @@ function setup() {
         const split = by ? moveBorder(song.notes, song.split ?? borderOf(song.notes), by) : null;
         song = redraft(song, split);
         await library.save(song);
-        prepare(); setup();
+        more();
         panel.scrollTop = old;
       });
     }
     if (b.dataset.do === 'beat') location.href = `record/#beat=${song.id}`;
-    if (b.dataset.do === 'home') showHome();
+    if (b.dataset.do === 'done') setup();
     if (b.dataset.do === 'check') checkNotes(song, () => { prepare(); setup(); });
     if (b.dataset.do === 'rename') askName(song);
     if (b.dataset.do === 'remove') askRemove(song);
     if (b.dataset.do === 'source') soundCheck(setup);
-    if (b.dataset.do === 'start') start();
   };
 }
 
@@ -890,8 +975,8 @@ function resume() {
   input.lastHeard = performance.now();
   input.muted = plan.mode === 'listen';
   $('#pause').disabled = false;
-  $('#pause').textContent = 'Pause';
   $('#skip').hidden = plan.mode !== 'wait';
+  if (plan.mode === 'time') hintTurn(Math.max(...session.steps.map((s) => s.notes.length)));
   navigator.wakeLock?.request('screen').then((l) => { if (running) wakeLock = l; else l.release(); }).catch(() => {});
 }
 
@@ -913,10 +998,11 @@ function pause() {
   paused();
 }
 function paused() {
-  const panel = openSheet(`<h2>Paused</h2><p>${escape(titleOf(song))}, bar ${currentBar() + 1}</p>
-    <div class="field"><div class="label">Speed</div><div class="seg" id="speed">${SPEEDS}</div></div>
-    <div class="actions"><button class="main" data-do="go">Carry on</button><button data-do="again">Start over</button><button data-do="setup">Level and hands</button><button data-do="home">Other songs</button></div>`);
-  segment($('#speed', panel), plan.speed, (v) => { plan.speed = session.speed = Number(v); });
+  const c = coverOf(song), small = (what, sign, text) => `<button class="plain" data-do="${what}">${icon(sign)}<span>${text}</span></button>`;
+  const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>
+    ${speedField()}<button class="big" data-do="go">${icon('play', 26)}<span>Carry on</span></button>
+    <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div>`);
+  speedSlider(panel, plan.speed, (v) => { plan.speed = session.speed = v; });
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'go') { closeSheet(); await sound.unlock(); stage.down.clear(); resume(); if (plan.mode === 'wait') askForStep(); }
@@ -930,31 +1016,48 @@ const currentBar = () => {
   const beat = session.mode === 'wait' ? session.current()?.start ?? session.endBeat - 1e-3 : session.pos;
   return Math.max(session.from, Math.min(session.to - 1, session.barOf(beat)));
 };
-let whereShown = '';
-const drawWhere = () => { const text = `Bar ${currentBar() + 1} of ${song.bars}`; if (text !== whereShown) $('#where').textContent = whereShown = text; };
+let whereShown = '', turnShown = null;
+// Many keys at once are easier to see on a phone held sideways. Said once for each song, in the place of the bars.
+function hintTurn(count) {
+  if (count < 5 || turnShown === song.id || innerWidth > innerHeight) return;
+  turnShown = song.id;
+  $('#where').innerHTML = `<span class="turn">${icon('phone', 22)}<span>Turn sideways</span></span>`;
+  $('#where').dataset.stays = '1';
+  setTimeout(() => { delete $('#where').dataset.stays; whereShown = ''; }, 4000);
+}
+// One piece for each bar. In a long song one line that grows.
+function drawWhere() {
+  if ($('#where').dataset.stays) return;
+  const at = currentBar(), text = `${song.id} ${session.from} ${session.to} ${at}`;
+  if (text === whereShown) return;
+  whereShown = text;
+  const where = $('#where'), count = session.to - session.from, done = at - session.from;
+  where.setAttribute('aria-label', `Bar ${at + 1} of ${song.bars}`);
+  where.innerHTML = count > 24 ? `<i class="line" style="--at: ${done / count}"></i>` : Array.from({ length: count }, (_, i) => `<i${i < done ? ' class="done"' : i === done ? ' class="now"' : ''}></i>`).join('');
+}
 
 function remember() {
   if (session && session.mode === 'wait' && !session.finished && !plan.loop) store.set('resume', { id: song.id, hands: plan.hands, level: plan.level, bar: currentBar() });
 }
 
 let sayTimer = 0;
-function say(text, more = '', look = '', then = 0) {
+// spoken: the whole sentence, for a screen reader. cards: the same as a picture (cards.js).
+function put(spoken, cards, then = 0) {
   clearTimeout(sayTimer);
-  const el = $('#say');
-  el.className = look;
-  // One part for each hand, in the colour of its notes.
-  if (Array.isArray(text)) $('strong', el).innerHTML = text.map((t) => `<span class="${t.hand}">${t.text}</span>`).join(' ');
-  else $('strong', el).textContent = text;
-  $('#more').textContent = more;
+  $('#say .spoken').innerHTML = [spoken].flat().filter(Boolean).map((t) => `<span>${escape(t)}</span>`).join(' ');
+  $('#say .cues').innerHTML = cards;
   if (then) sayTimer = setTimeout(() => { if (running && session.mode === 'wait') askForStep(); }, then);
 }
+// names: shown large instead of the sentence.
+const say = (text, more = '', look = '', then = 0, names = '') => put([text, more], text ? wordCard(look, names || text, more, Boolean(names)) : '', then);
 
 const list = (notes) => notes.map((n) => name(n.pitch)).join(' + ');
 function askForStep() {
   const step = session.current();
   if (!step) { say('Well done', ''); return; }
+  hintTurn(step.notes.length);
   const { parts, more } = stepText(step, session.hands === 'B', name, song.loose);
-  say(parts, more);
+  put([...parts.map((p) => p.text), more], askCards(step.notes, name, { loose: song.loose, heard: step.held, length: lengthWord }));
 }
 
 const position = (p) => { let n = 0; for (let i = 0; i < p; i++) if (!isBlack(i)) n++; return n; };
@@ -980,7 +1083,7 @@ function onSession(e) {
     case 'play':
       // The microphone would hear this and take it for the player.
       if (session.mode === 'listen' || input.source !== 'mic') sound.play(e.note.pitch, e.seconds * 0.95, session.mode === 'listen' ? 0.8 : 0.45);
-      if (session.mode === 'listen') say(list(session.others.filter((n) => n.start === e.note.start)), 'Listen and watch');
+      if (session.mode === 'listen') { const now = list(session.others.filter((n) => n.start === e.note.start)); say(now, '', '', 0, now); }
       break;
     case 'beat': {
       const count = $('#count');
@@ -992,34 +1095,40 @@ function onSession(e) {
     case 'right':
       if (!$('#not-heard').dataset.stays) $('#not-heard').hidden = true;
       flash(e.notes, 'good');
-      if (session.mode === 'time') say('Right', '', 'good');
-      else if (e.notes.length > 1) say(`Right, ${list(e.notes)}`, '', 'good', 700);
-      else say(`Right, ${name(e.pitch)}`, '', 'good', 600);
+      if (session.mode === 'time') say('Right', '', 'good', 0, list(e.notes));
+      else say(`Right, ${list(e.notes)}`, '', 'good', e.notes.length > 1 ? 700 : 600, list(e.notes));
       if (session.mode === 'wait') remember();
       break;
     case 'early': flash(e.notes, 'good'); say('Right key, a bit early', '', 'good'); break;
     case 'late': flash(e.notes, 'good'); say('Right key, a bit late', '', 'good'); break;
     case 'short': say(`Hold ${list(e.notes)} longer`, 'Keep the key down until its bar has passed'); break;
     case 'grace': stage.flash(e.pitch, 'good', 350); break;
-    case 'partial': stage.flash(e.pitch, 'good'); say(`Hold it, and add ${list(e.wanted)}`, 'Press them together'); break;
-    case 'unchecked':
-      flash(e.notes, 'unsure');
+    case 'partial': stage.flash(e.pitch, 'good'); {
+        const { notes, held } = session.current() || { notes: e.wanted, held: new Set() };
+        put([`Hold it, and add ${list(e.wanted)}`, 'Press them together'], askCards(notes, name, { loose: song.loose, heard: held, length: lengthWord }));
+      } break;
+    case 'unchecked': {
+      const open = (n) => session.state.get(n)?.unchecked, hands = Object.fromEntries(['L', 'R'].filter((h) => e.notes.some((n) => n.hand === h)).map((h) => [h, !e.notes.some((n) => n.hand === h && open(n))]));
+      for (const n of e.notes) stage.flash(n.pitch, open(n) ? 'unsure' : 'good');
       // Explained once. After that the mark on the keys is enough, and the next notes are already asked for.
-      if (!session.told) say(e.notes.length > 1 ? 'Chord not checked' : 'Not sure about that one', 'I left it out of your score', 'unsure', 1200);
-      else if (session.mode === 'wait') askForStep();
+      if (!session.told) {
+        const text = [e.notes.length > 1 ? 'Chord not checked' : 'Not sure about that one', 'I left it out of your score'];
+        if (Object.values(hands).includes(true)) put(text, handCards(hands), 1200); else say(...text, 'unsure', 1200);
+      } else if (session.mode === 'wait') askForStep();
       session.told = true;
       break;
+    }
     case 'unsure':
       if (session.current()?.unsure >= 2) offerTune();
-      say('I could not hear that clearly', session.mode === 'wait' ? 'Not counted as a mistake. Play it again, a little louder.' : 'Not counted as a mistake.', 'unsure');
+      say('I could not hear that', session.mode === 'wait' ? 'Not counted as a mistake. Play it again.' : 'Not counted as a mistake.', 'unsure');
       break;
     case 'faint': offerTune(); say('That was very soft', 'Play a little louder, or turn the piano up', 'unsure'); break;
     case 'wrong': {
       const target = e.wanted.length === 1 ? e.wanted[0].pitch : null;
       const octave = target != null && (e.pitch - target) % 12 === 0;
       stage.flash(e.pitch, 'bad', 1100);
-      say(octave ? `Right name, but too ${e.pitch > target ? 'high' : 'low'}` : e.wanted.length ? `That was ${name(e.pitch)}, not ${list(e.wanted)}` : `That was ${name(e.pitch)}`,
-        e.wanted.length === 1 ? wayTo(e.pitch, e.wanted[0].pitch) : '', 'bad');
+      if (e.wanted.length > 1) put([`That was ${name(e.pitch)}, not ${list(e.wanted)}`], wrongCards(`That was ${name(e.pitch)}`, e.wanted, name));
+      else say(octave ? `Right name, but too ${e.pitch > target ? 'high' : 'low'}` : `That was ${name(e.pitch)}`, e.wanted.length ? wayTo(e.pitch, target) : '', 'bad');
       break;
     }
     case 'missed': say(`Missed ${list(e.notes)}`, '', 'bad'); break;
@@ -1048,6 +1157,7 @@ input.listen((e) => {
   if (e.type === 'maybe') { if (running) session.maybe(e.lag, e.sound); return; }
   if (e.type !== 'on') return;
   if (e.source !== 'mic') stage.press(e.pitch);
+  if (e.source !== 'screen' && e.sure && !pianoHeard) { pianoHeard = true; if (!song) drawHome(); }
   if (!running) return;
   let { sure } = e;
   const step = session.mode === 'wait' ? session.current() : null;
@@ -1078,25 +1188,33 @@ function finished(result) {
   const { partly, weak, facts, headline, why, scores, quiet, unheard, gap, where } = endText(result, { hands: plan.hands, byMic: session.byMic });
   const next = partly ? null : nextStep(result, whole);
   const range = repeat && barsText(repeat);
-  const map = Array.from({ length: plan.to - plan.from }, (_, i) => {
-    const h = result.hard.find((x) => x.bar === plan.from + i);
-    const slips = h ? h.wrong + h.missed : 0, silent = result.quietBars.some((q) => plan.from + i >= q.from && plan.from + i < q.to);
-    return `<span class="${slips > 1 ? 'many' : silent ? 'none' : h ? 'some' : result.judged && !result.quietHands.length ? '' : 'none'}">${plan.from + i + 1}</span>`;
+  const partOpen = (bar) => { const own = session.steps.flatMap((s) => s.notes).filter((n) => session.barOf(n.start) === bar); return own.length && own.filter((n) => session.state.get(n)?.unchecked).length * 2 >= own.length; };
+  const many = plan.to - plan.from, tall = many > 24 ? 44 : many > 12 ? 64 : 92;
+  const sky = Array.from({ length: many }, (_, i) => {
+    const bar = plan.from + i, h = result.hard.find((x) => x.bar === bar), slips = h ? h.wrong + h.missed : 0, silent = [...result.quietBars, ...(result.maybeQuiet || [])].some((q) => bar >= q.from && bar < q.to);
+    const look = slips > 1 ? 'many' : silent ? 'none' : h ? 'some' : result.judged && !result.quietHands.length && !partOpen(bar) ? 'clean' : 'none';
+    const [sign, text] = { many: ['no', 'mistakes'], none: ['ask', 'not checked'], some: ['clock', 'one slip or timing'], clean: ['ok', 'clean'] }[look];
+    return `<button data-bar="${bar}" class="${look}" aria-label="${`Bar ${bar + 1}: ${text}`}"><i>${icon(sign, 18, 3.4)}</i><span data-as-is>${bar + 1}</span></button>`;
   }).join('');
   const slower = weak === 'time' && plan.speed > 0.5 ? { label: 'Again, slower', plan: { speed: plan.speed > 0.85 ? 0.85 : plan.speed > 0.7 ? 0.7 : 0.5 } } : null;
-  const all = '<button data-do="again">Play it all again</button>';
-  const main = quiet ? `<button class="main" data-do="quiet">Only the ${quiet}${where ? `, ${where}` : ''}</button>${all}` : slower ? `<button class="main" data-do="slower">${slower.label}</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : all}`
-    : weak && repeat ? `<button class="main" data-do="repeat">Repeat ${range}</button>${all}`
-      : !weak && next ? `<button class="main" data-do="next">${next.label}</button><button data-do="again">Play it again</button>${repeat ? `<button data-do="repeat">Repeat ${range}</button>` : ''}`
-        : '<button class="main" data-do="again">Play it again</button>';
-  const cells = scores.map(([value, label, more]) => `<div><b>${value}</b><span>${label}</span>${more ? `<small>${more}</small>` : ''}</div>`).join('');
-  const panel = openSheet(`<h2>${headline}</h2>
-    ${why ? `<p>${why}</p>` : ''}${cells ? `<div class="scores">${cells}</div>` : ''}
-    <div class="barmap" aria-label="Bars: green is clean, yellow has one slip or timing, red has more">${map}</div>
-    ${facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : ''}
-    <div class="actions">${main}<button class="quiet" data-do="setup">Change settings</button><button class="quiet" data-do="home">Other songs</button></div>`);
+  const all = ['again', 'Play it all again', 'again'], again = ['again', 'Play it again', 'again'], part = repeat && ['repeat', `Repeat ${range}`, 'again'];
+  const [first, ...others] = quiet ? [['quiet', `Only the ${quiet}${where ? `, ${where}` : ''}`, 'hand'], all] : slower ? [['slower', slower.label, 'clock'], part || all]
+    : weak && repeat ? [part, all] : !weak && next ? [['next', next.label, 'play'], again, part] : [again];
+  if (partly && session.byMic) others.splice(1, 1, ['tune', 'Set the microphone', 'mic']);
+  const whole360 = 2 * Math.PI * 86, arc = (from, share, look) => (share > 0 ? `<circle class="${look}" cx="100" cy="100" r="86" stroke-dasharray="${(share * whole360).toFixed(1)} ${whole360.toFixed(1)}" stroke-dashoffset="${(-from * whole360).toFixed(1)}" transform="rotate(-90 100 100)"/>` : '');
+  const cells = scores.slice(1).map(([value, label]) => `<div><b>${value}</b><span>${label}</span></div>`).join('');
+  const notes = result.judged + result.unchecked, ring = scores.length ? `<button class="ring" aria-expanded="false"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="${partly ? 'open' : 'rest'}" cx="100" cy="100" r="86"/>${partly ? arc(0, result.right / notes, 'right') + arc(result.right / notes, (result.judged - result.right) / notes, 'wrong') : arc(0, result.accuracy, 'right')}</svg><div><b class="${partly ? 'count' : ''}">${scores[0][0]}</b><span>${scores[0][1]}</span>${facts.length || cells ? icon('down', 18, 3) : ''}</div></button>` : '';
+  const doubt = result.unchecked ? `${result.unchecked} not checked` : facts.find((f) => /: not checked$/.test(f)) || '';
+  const panel = openSheet(`<div class="top"><button class="round" data-do="home" aria-label="Other songs">${icon('back')}</button><button class="round" data-do="setup" aria-label="Change settings">${icon('gear')}</button></div><div class="inside end">
+    ${ring}${doubt ? `<p class="doubt">${icon('ask', 22, 3)}<span>${doubt}</span></p>` : ''}<h1>${headline}</h1>${why ? `<p class="note">${why}</p>` : ''}
+    ${facts.length || cells ? `<div class="how"${ring ? ' hidden' : ''}>${cells ? `<div class="scores">${cells}</div>` : ''}<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul></div>` : ''}
+    <div class="sky" style="--tall: ${tall}px" role="group" aria-label="Bars">${sky}</div>
+    <div class="stay"><button class="big" data-do="${first[0]}">${icon(first[2], 26)}<span>${first[1]}</span></button>${others.some(Boolean) ? `<div class="row">${others.filter(Boolean).map(([what, text, sign]) => `<button class="plain" data-do="${what}">${sign === 'mic' ? icon(sign) : ''}<span>${text}</span></button>`).join('')}</div>` : ''}</div></div>`, null, true);
   panel.onclick = (e) => {
-    const what = e.target.closest('[data-do]')?.dataset.do;
+    const what = e.target.closest('[data-do]')?.dataset.do, bar = e.target.closest('[data-bar]')?.dataset.bar;
+    if (e.target.closest('.ring') && $('.how', panel)) { const how = $('.how', panel); how.hidden = !how.hidden; $('.ring', panel).setAttribute('aria-expanded', String(!how.hidden)); }
+    if (bar) { Object.assign(plan, { from: Number(bar), to: Number(bar) + 1, loop: false }); start(); }
+    if (what === 'tune') tune(setup);
     if (what === 'repeat') { Object.assign(plan, repeat, { loop: true, speed: plan.mode === 'time' ? Math.min(plan.speed, 0.7) : plan.speed }); start(); }
     if (what === 'again') { if (!whole) Object.assign(plan, { loop: false }); start(); }
     if (what === 'quiet') { Object.assign(plan, { hands: unheard }, gap ? { from: gap.from, to: gap.to, loop: false } : {}); start(); }
@@ -1164,4 +1282,7 @@ for (const source of [library, catalogue]) source.load().catch(() => {}).then(()
   checkNotes(made, () => openSong(made.id), null, made.worst);
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+drawIcons(document);
+setChip('');
+showView('play');
 drawHome();

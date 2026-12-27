@@ -5,7 +5,7 @@ import { barStart, isBlack, noteName, spellingOf } from './songs.js';
 
 // The colours and the font come from css/app.css, so that one place sets the whole look.
 const FROM = {
-  R: 'right', L: 'left', good: 'good', bad: 'bad', unsure: 'unsure', back: 'back', lane: 'lane', line: 'grid', text: 'text', dim: 'bar-name', ink: 'ink', glow: 'glow',
+  R: 'right', L: 'left', good: 'good', bad: 'bad', unsure: 'unsure', back: 'back', lane: 'lane', line: 'grid', text: 'text', main: 'main', dim: 'bar-name', ink: 'ink',
   white: 'key-white', black: 'key-black', whiteDown: 'key-white-down', blackDown: 'key-black-down', edge: 'key-edge', keyName: 'key-name', keyNameC: 'key-name-c',
 };
 const COLORS = {};
@@ -15,6 +15,8 @@ function readLook() {
   for (const [name, variable] of Object.entries(FROM)) COLORS[name] = look.getPropertyValue(`--${variable}`).trim();
   FONT = look.getPropertyValue('--font').trim() || FONT;
 }
+
+const NARROW = 30; // white keys thinner than this show only the finger; the names are in the card above
 
 export class Stage {
   constructor(canvas, input) {
@@ -26,8 +28,10 @@ export class Stage {
     this.flashes = [];
     this.down = new Map(); // pitch -> 'plain' | 'good' | 'bad'
     this.touches = new Map();
+    this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.setRange(60, 76);
     this.view = 0;
+    this.lit = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     canvas.addEventListener('pointerdown', (e) => this.touch(e, true));
@@ -126,9 +130,38 @@ export class Stage {
       // Glide instead of jumping when the player is ahead of the song.
       const gap = session.pos - this.view;
       this.view = gap < -0.5 || gap > 6 ? session.pos : this.view + gap * Math.min(1, dt * 18);
+      this.lit = this.keysToPress();
+      this.drawColumns();
       this.drawNotes(now);
     }
     this.drawKeys(now);
+  }
+
+  // The keys to press now, with the note each belongs to.
+  keysToPress() {
+    const { session } = this;
+    const lit = new Map();
+    if (!session.finished) {
+      if (session.mode === 'wait') {
+        for (const n of session.current()?.notes ?? []) lit.set(n.pitch, n);
+      } else {
+        const pool = session.mode === 'listen' ? session.others : session.steps.flatMap((s) => s.notes);
+        for (const n of pool) {
+          const until = session.mode === 'listen' ? n.start + n.dur * 0.9 : n.start + 0.15;
+          const lead = session.mode === 'listen' ? 0 : 0.45 * session.beatsPerSecond;
+          if (session.pos >= n.start - lead && session.pos < until && session.state.get(n)?.status !== 'hit') lit.set(n.pitch, n);
+        }
+      }
+    }
+    return lit;
+  }
+
+  // A faint column leads the eye from the note to its key.
+  drawColumns() {
+    const { g, top } = this;
+    g.globalAlpha = 0.14;
+    for (const [p, n] of this.lit) { const k = this.keys.get(p); if (k) { g.fillStyle = COLORS[n.hand]; g.fillRect(k.x, 0, k.w, top); } }
+    g.globalAlpha = 1;
   }
 
   drawNotes() {
@@ -153,30 +186,31 @@ export class Stage {
       if (!key || bottom < 0 || bottom - height > top) continue;
       const st = session.state.get(n);
       const main = own || session.mode === 'listen';
-      let color = COLORS[n.hand];
-      if (st?.status === 'missed') color = COLORS.bad;
-      else if (st?.unchecked) color = COLORS.unsure;
-      else if (st?.status === 'hit') color = COLORS.good;
+      const missed = st?.status === 'missed', open = !missed && st?.unchecked, hit = !missed && !open && st?.status === 'hit';
+      const color = missed ? COLORS.bad : hit ? COLORS.good : COLORS[n.hand];
       const thin = n.grace ? key.w * 0.18 : 0;
-      const x = key.x + 1.5 + thin, width = key.w - 3 - thin * 2;
+      const x = key.x + 1.5 + thin, width = key.w - 3 - thin * 2, y0 = bottom - height;
       g.save();
       g.beginPath(); g.rect(0, 0, w, top); g.clip();
-      g.globalAlpha = main ? (st?.status === 'hit' ? 0.55 : 1) : 0.22;
-      g.fillStyle = color;
-      g.beginPath(); g.roundRect(x, bottom - height, width, height, Math.min(8, width / 3)); g.fill();
-      if (wanted.has(n)) { g.strokeStyle = COLORS.text; g.lineWidth = 2.5; g.stroke(); }
+      g.globalAlpha = main ? (hit ? 0.55 : wanted.has(n) || missed || open ? 1 : 0.85) : 0.22;
+      // Right hand round, left hand square with a dark line on top, so the hands differ without colour.
+      g.beginPath(); g.roundRect(x, y0, width, height, n.hand === 'L' ? Math.min(3, width / 4) : Math.min(16, width / 2, height / 2));
+      if (open) { g.strokeStyle = COLORS.unsure; g.lineWidth = 2; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); } else {
+        g.fillStyle = color; g.fill();
+        if (wanted.has(n)) { g.strokeStyle = COLORS.text; g.lineWidth = 3; g.stroke(); }
+        if (n.hand === 'L' && !n.grace && height > 14) { const before = g.globalAlpha; g.globalAlpha = before * 0.6; g.fillStyle = COLORS.ink; g.beginPath(); g.roundRect(x + width * 0.15, y0 + 5, width * 0.7, 3, 1.5); g.fill(); g.globalAlpha = before; }
+      }
       if (main && !n.grace) {
-        g.fillStyle = COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
-        const size = Math.min(20, Math.max(11, key.w * 0.55));
-        g.font = `700 ${size}px ${FONT}`;
-        const finger = n.finger && height > size * 2.3;
-        const name = this.names === 'off' ? '' : noteName(n.pitch, this.names, this.spelling);
-        if (st?.status === 'missed') g.fillText('✕', x + width / 2, bottom - 3);
-        else {
-          const used = this.label(name, x + width / 2, bottom - 3, width - 2, size, color, mine.filter((m) => m !== n && Math.abs(m.start - n.start) < 0.3).map((m) => m.pitch));
-          g.font = `700 ${size}px ${FONT}`;
-          if (finger || (n.finger && !name)) g.fillText(n.finger, x + width / 2, bottom - (name ? used + 5 : 3));
-        }
+        g.fillStyle = open ? COLORS.unsure : COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
+        const size = Math.min(20, Math.max(12, key.w * 0.55)), base = bottom - Math.max(0, Math.min(n.hand === 'R' && width > 12 ? 5 : 3, (height - size) / 2)), mark = missed ? '✕' : open ? '?' : hit ? '✓' : '';
+        const narrow = this.whiteWidth < NARROW, name = this.names === 'off' || narrow ? '' : noteName(n.pitch, this.names, this.spelling);
+        g.font = `800 ${size}px ${FONT}`;
+        if (mark) g.fillText(mark, x + width / 2, base);
+        else if (name) {
+          const used = this.label(name, x + width / 2, base, width - 2, size, color, mine.filter((m) => m !== n && Math.abs(m.start - n.start) < 0.3).map((m) => m.pitch));
+          g.font = `800 ${size}px ${FONT}`;
+          if (n.finger && height > size * 2.3) g.fillText(n.finger, x + width / 2, base - used - 5);
+        } else if (n.finger) g.fillText(n.finger, x + width / 2, base);
       }
       g.restore();
     }
@@ -205,21 +239,9 @@ export class Stage {
   }
 
   drawKeys(now) {
-    const { g, top, keyHeight, session } = this;
-    const lit = new Map();
-    if (session && !session.finished) {
-      if (session.mode === 'wait') {
-        for (const n of session.current()?.notes ?? []) lit.set(n.pitch, n);
-      } else {
-        const pool = session.mode === 'listen' ? session.others : session.steps.flatMap((s) => s.notes);
-        for (const n of pool) {
-          const until = session.mode === 'listen' ? n.start + n.dur * 0.9 : n.start + 0.15;
-          const lead = session.mode === 'listen' ? 0 : 0.45 * session.beatsPerSecond;
-          if (session.pos >= n.start - lead && session.pos < until && session.state.get(n)?.status !== 'hit') lit.set(n.pitch, n);
-        }
-      }
-    }
-    const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    const { g, top, keyHeight } = this;
+    const lit = this.lit;
+    const tags = [], marks = []; // drawn after all keys, and the names of narrow keys after the white ones
     const wide = []; // names of the keys to press, drawn over their neighbours
     const paint = (p, k) => {
       const height = k.black ? keyHeight * 0.62 : keyHeight;
@@ -231,34 +253,49 @@ export class Stage {
       if (look === 'plain' && !n) fill = k.black ? COLORS.blackDown : COLORS.whiteDown;
       if (look === 'good') fill = COLORS.good;
       if (look === 'bad') fill = COLORS.bad;
-      if (look === 'unsure') fill = COLORS.unsure;
+      const open = look === 'unsure';
+      if (open) fill = k.black ? COLORS.black : COLORS.white; // never a filled colour: nobody knows
       g.fillStyle = fill;
       g.beginPath(); g.roundRect(k.x + 0.75, top, k.w - 1.5, height - 1, [0, 0, 6, 6]); g.fill();
-      if (k.black && !n && !look) { g.strokeStyle = COLORS.edge; g.lineWidth = 1; g.stroke(); }
-      if (n && !look) { g.globalAlpha = 0.25 + 0.6 * pulse; g.strokeStyle = COLORS.glow; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; }
+      if (k.black) { g.strokeStyle = COLORS.edge; g.lineWidth = n || look ? 2.5 : 1; g.stroke(); }
+      if (open) { g.save(); g.beginPath(); g.roundRect(k.x + 3, top + 3, k.w - 6, height - 7, 4); g.strokeStyle = k.black ? COLORS.unsure : COLORS.ink; g.lineWidth = 2; g.setLineDash([5, 4]); g.stroke(); g.restore(); }
       const cx = k.x + k.w / 2, base = top + height - 8;
-      const size = Math.min(22, Math.max(10, k.w * 0.56));
+      const size = Math.min(22, Math.max(12, k.w * 0.56)), narrow = this.whiteWidth < NARROW, low = keyHeight < 110;
+      if (n && !look && !k.black) { g.strokeStyle = COLORS.ink; g.lineWidth = Math.min(4, Math.max(1.5, k.w * 0.11)); g.beginPath(); g.roundRect(k.x + g.lineWidth / 2, top + 1, k.w - g.lineWidth, height - 4, [0, 0, 6, 6]); g.stroke(); } // the hand colours alone are weak next to white
       g.textAlign = 'center'; g.textBaseline = 'bottom';
-      const mark = look === 'good' ? '✓' : look === 'bad' ? '✕' : look === 'unsure' ? '•' : '';
-      g.fillStyle = COLORS.ink;
+      const mark = { good: '✓', bad: '✕', unsure: '?' }[look] || '', on = open && k.black ? COLORS.unsure : COLORS.ink;
       if (mark || n) {
-        g.font = `800 ${size}px ${FONT}`;
-        const name = this.names === 'off' ? '' : noteName(p, this.names, this.spelling);
+        const name = this.names === 'off' || narrow ? '' : noteName(p, this.names, this.spelling), second = mark || n?.finger;
+        g.fillStyle = on; g.font = `800 ${size}px ${FONT}`;
         if (n && !look) wide.push([name, cx, base, k.w - 3, size, fill, [...lit.keys()].filter((q) => q !== p)]);
-        else { this.fit(name, k.w - 3, size); g.fillText(name, cx, base); }
-        const second = mark || n?.finger;
-        if (second) { g.font = `800 ${size * 1.15}px ${FONT}`; g.fillText(second, cx, base - size - 5); }
-      } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || k.w >= 24)) {
+        else if (name) { this.fit(name, k.w - 3, size); g.fillText(name, cx, base); }
+        if (second && !narrow && k.w >= 26) {
+          // The same ring as in the card. It grows once when the key was right.
+          const age = flash?.look === 'good' ? (now - flash.from) / 260 : 1, big = low ? 19 : Math.min(24, k.w * 0.72), full = big * 0.68, r = full * (age < 1 && !this.still.matches ? 1 + 0.35 * Math.sin(Math.PI * age) : 1), at = base - (name ? size : 0) - full - (low ? 1 : 5);
+          g.fillStyle = COLORS.ink; g.beginPath(); g.arc(cx, at, r, 0, 7); g.fill();
+          g.fillStyle = open ? COLORS.unsure : fill; g.textBaseline = 'middle'; g.font = `800 ${big}px ${FONT}`; g.fillText(second, cx, at + 1.5);
+        } else if (second && narrow) tags.push([second, cx, base + 3, fill, open]); // wider than its key
+        else if (second) { g.font = `800 ${size * 1.1}px ${FONT}`; g.fillText(second, cx, base - (name ? size + 5 : 0)); }
+      } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || !narrow)) {
         g.fillStyle = p % 12 === 0 ? COLORS.keyNameC : COLORS.keyName;
-        const small = Math.min(14, k.w * 0.5), name = noteName(p, this.names, this.spelling);
-        g.font = `600 ${small}px ${FONT}`; this.fit(name, k.w - 3, small); g.fillText(name, cx, base);
+        const small = Math.min(14, Math.max(11, k.w * 0.5)), name = noteName(p, this.names, this.spelling);
+        g.font = `700 ${small}px ${FONT}`; if (narrow) marks.push([name, Math.max(g.measureText(name).width / 2 + 1, cx), base, g.font]); else { this.fit(name, k.w - 3, small); g.fillText(name, cx, base); }
       }
       if (p === 60) { g.fillStyle = n || look ? COLORS.ink : COLORS.keyNameC; g.beginPath(); g.arc(cx, top + keyHeight * 0.68, 3.5, 0, 7); g.fill(); }
     };
     for (const [p, k] of this.keys) if (!k.black) paint(p, k);
+    g.fillStyle = COLORS.keyNameC; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    for (const [text, x, base, font] of marks) { g.font = font; g.fillText(text, x, base); }
     for (const [p, k] of this.keys) if (k.black) paint(p, k);
+    for (const [text, x, base, color, open] of tags) {
+      g.font = `800 22px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      const width = g.measureText(text).width + 6, at = Math.max(width / 2, Math.min(this.w - width / 2, x));
+      g.fillStyle = open ? COLORS.ink : color; g.beginPath(); g.roundRect(at - width / 2, base - 24, width, 24, 5); g.fill();
+      g.strokeStyle = COLORS.ink; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = open ? COLORS.unsure : COLORS.ink; g.fillText(text, at, base);
+    }
     g.fillStyle = COLORS.ink; g.textAlign = 'center'; g.textBaseline = 'bottom';
     for (const l of wide) this.label(...l);
-    g.fillStyle = COLORS.text; g.globalAlpha = 0.5; g.fillRect(0, top - 1.5, this.w, 1.5); g.globalAlpha = 1;
+    g.fillStyle = COLORS.main; g.fillRect(0, top - 3, this.w, 3);
   }
 }

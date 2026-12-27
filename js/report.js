@@ -9,6 +9,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const LENGTHS = { 0.25: 'a quarter beat', 0.5: 'half a beat', 1: '1 beat', 1.5: '1½ beats', 0.75: '¾ beat' };
 const beatsOf = (note) => LENGTHS[note.dur] || `${Math.round(note.dur * 10) / 10} beats`;
 
+export const lengthWord = (note) => (note.dur < 0.35 ? 'short' : note.dur < 1.2 ? 'not too long' : 'long');
+
 // What to press now. parts: [{ text, hand }] in large letters, one per hand when both play; more: the line under it.
 // loose: the beat is not known, so lengths are only short or long.
 export function stepText(step, both, name, loose = false) {
@@ -17,7 +19,7 @@ export function stepText(step, both, name, loose = false) {
   if (both && hands.length === 1) more.push(HANDS[hands[0]]);
   if (!together && step.notes[0].finger) more.push(`finger ${step.notes[0].finger}`);
   if (together) more.push('together');
-  const lengthOf = loose ? (n) => (n.dur < 0.35 ? 'short' : n.dur < 1.2 ? 'not too long' : 'long') : beatsOf, even = step.notes.every((n) => n.dur === step.notes[0].dur);
+  const lengthOf = loose ? lengthWord : beatsOf, even = step.notes.every((n) => n.dur === step.notes[0].dur);
   more.push(even ? `hold ${lengthOf(step.notes[0])}` : step.notes.map((n) => `${name(n.pitch)}: ${lengthOf(n)}`).join(', '));
   const line = more.join(', ');
   return { parts, more: line[0].toUpperCase() + line.slice(1) };
