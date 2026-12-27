@@ -180,6 +180,7 @@ export class Stage {
     const wanted = new Set(session.mode === 'wait' ? session.current()?.notes : []);
     const mine = session.steps.flatMap((s) => s.notes);
     const all = [...session.graces.map((n) => [n, true]), ...session.others.map((n) => [n, false]), ...mine.map((n) => [n, true])];
+    const named = new Map(); // key -> the upper edge of the last name on it
     for (const [n, own] of all) {
       const key = this.keys.get(n.pitch);
       const bottom = y(n.start), height = n.grace ? 15 : Math.max(20, n.dur * scale - 4);
@@ -211,8 +212,10 @@ export class Stage {
         else {
           // The name first, the finger above it when there is room. Without room for a name, the finger alone.
           if (!hit) g.globalAlpha = Math.max(0.9, g.globalAlpha);
-          const used = name && height > 17 ? this.label(name, x + width / 2, base, width - 2, size, color, beside, 11) : 0, above = used ? base - used - 5 : base;
-          if (n.finger && (!used || above - size >= y0)) this.label(String(n.finger), x + width / 2, above, thinNote ? 1 : width - 1, size, color, beside);
+          const free = !(base > named.get(n.pitch)); // the same key again so soon: one name is enough
+          const used = name && height > 17 && free ? this.label(name, x + width / 2, base, width - 2, size, color, beside, 11) : 0, above = used ? base - used - 5 : base;
+          if (used) named.set(n.pitch, base - used - 2);
+          if (n.finger && free && (!used || above - size >= y0)) this.label(String(n.finger), x + width / 2, above, thinNote ? 1 : width - 1, size, color, beside);
         }
       }
       g.restore();

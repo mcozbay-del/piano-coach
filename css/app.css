@@ -189,7 +189,11 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .crowd .finger.done { background: none; color: inherit; }
 .nine .key b { font-size: var(--size-nine) !important; }
 .nine .finger:not(.done) { display: none; }
+.crowd.wide .key b { font-size: var(--size-nine); } /* three columns or more */
+.crowd.wide .finger:not(.done) { font-size: var(--size-note); }
+.crowd .key { gap: 1px; min-width: auto; }
 .many.cue { min-width: 92px; }
+.crowd.cue:has(.key + .key) { min-width: 140px; }
 .many .side { font-size: var(--size-note); flex-wrap: wrap; row-gap: 2px; }
 .ask.one { flex-direction: row; justify-content: flex-start; gap: 18px; padding: 8px 20px; }
 .ask.one .keys, .ask.one .key { display: contents; }
@@ -405,10 +409,10 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .five .key, .many .key { gap: 3px; }
   .ask.one .finger { width: 34px; height: 34px; border-width: 3px; font-size: var(--size-item); }
   #play.tall { --cue: 68px; }
-  .ask.nine .key b { font-size: var(--size-low-many) !important; }
+  .ask.nine .key b, .crowd.wide .key b { font-size: var(--size-low-many) !important; }
   .nine .finger:not(.done) { display: grid; }
   .crowd .keys { gap: 2px 8px; }
-  .many.cue { min-width: 150px; }
+  .many.cue, .crowd.cue:has(.key + .key) { min-width: 150px; }
   .wants { flex-wrap: nowrap; }
   .sheet:not(.page) .panel { padding-top: 16px; }
   .cover.low { display: none; }
