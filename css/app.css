@@ -448,6 +448,7 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
 
 /* ---------- narrow, and sideways ---------- */
 @media (max-width: 390px) {
+  .mid { gap: 4px; }
   .seg button { padding: 4px; gap: 5px; font-size: var(--size-note); }
   .chips { gap: 6px; } .chips button { padding: 6px 11px; }
   .shape { width: 11px; height: 11px; }
