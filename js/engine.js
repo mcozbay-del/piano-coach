@@ -326,7 +326,7 @@ export class Session {
   shows(step, pitch, sure, sound, voice) {
     const keys = [...new Set(step.notes.map((n) => n.pitch))], like = likeness(sound, keys);
     if (!like) return false;
-    const found = (sure && keys.includes(pitch)) || keys.some((k) => fits(sound, k)) || (this.isMasked(step) && [...this.verdicts(step, sound).values()].includes('right'));
+    const found = (keys.length > 1 && like > CLEAR + TALKING) || (sure && keys.includes(pitch)) || keys.some((k) => fits(sound, k)) || (this.isMasked(step) && [...this.verdicts(step, sound).values()].includes('right'));
     if (!found) return false;
     if (like > (voice ? CLEAR + TALKING : this.clock - this.strayAt < NOISY ? CLEAR : 0)) return true;
     const again = this.clock - step.almost < 6;
