@@ -328,6 +328,16 @@ test('waiting by microphone, only the sound of a wanted key moves the song on', 
   assert.equal(s.index, 1);
 });
 
+test('waiting by microphone, another key over a ringing bass never moves the song on', () => {
+  const song = { bpm: 60, beatsPerBar: 4, bars: 1, notes: [{ pitch: 41, start: 0, dur: 4, hand: 'L' }, { pitch: 72, start: 2, dur: 1, hand: 'R' }] };
+  const { s } = make(song, { mode: 'wait', hands: 'B', byMic: true });
+  s.noteOn(41, { chords: false, sound: soundOf([41]) });
+  assert.equal(s.index, 1);
+  for (const pitch of [65, 60, 53, 70, 65, 65]) { s.tick(1); s.noteOn(pitch, { chords: false, sound: soundOf([pitch]) }); assert.equal(s.index, 1, `${pitch}`); }
+  s.tick(1); s.noteOn(72, { chords: false, sound: soundOf([72]) });
+  assert.equal(s.index, 2);
+});
+
 test('what was skipped because it was not heard is no missed note', () => {
   const { s } = make(songById('jingle'), { mode: 'wait', hands: 'B', byMic: true });
   const n = s.current().notes.length;

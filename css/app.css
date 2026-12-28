@@ -229,7 +229,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 #past[hidden] { display: none; }
 #past .big { width: auto; min-height: 60px; padding: 0 26px 0 22px; box-shadow: 0 0 0 6px var(--back); }
 #past .round { width: 60px; height: 60px; background: var(--raised); box-shadow: 0 0 0 6px var(--back); }
-.paper #past { top: auto; bottom: 8px; }
+.paper #past { top: auto; bottom: 8px; } .paper #past button { box-shadow: none; }
 @keyframes come { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #past { animation: none; } }
 #count { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--size-count); font-weight: 800; pointer-events: none; }
