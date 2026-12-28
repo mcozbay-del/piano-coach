@@ -43,3 +43,11 @@ test('Gnossienne No. 1 begins softly and grows loud where it is printed', () => 
   const song = SONGS.find((s) => s.id === 'gnossienne'), s = shape(song.force, song.notes), at = (from, to) => song.notes.filter((n) => n.start >= from && n.start < to).map((n) => s.get(n).volume);
   assert.ok(Math.max(...at(1, 20)) < Math.min(...at(28, 35)));
 });
+
+test('hairpins without a sign at their end never add up', () => {
+  const v = loud({ marks: [[0, 'B', 'mf']], hairs: [[1, 2, 'B', -1], [4, 5, 'B', -1], [7, 8, 'B', -1], [9, 10, 'B', 1]] });
+  assert.equal(v[2], v[5]);
+  assert.equal(v[5], v[8]);
+  assert.equal(v[4], v[0]);
+  assert.equal(v[10], v[0]);
+});

@@ -26,12 +26,15 @@ export function readSign(sign) {
 function course(marks, hairs) {
   const signs = marks.map(([at, , sign]) => ({ at, ...readSign(sign) })).filter((s) => s.level != null).sort((x, y) => x.at - y.at), line = [{ from: -Infinity, to: -Infinity, a: MF, b: MF }];
   const events = [...signs.map((s) => ({ at: s.at, level: s.level })), ...hairs.map(([from, to, , way]) => ({ at: from, to, way }))].sort((x, y) => x.at - y.at || (x.way ? 1 : 0) - (y.way ? 1 : 0));
+  // A hairpin with no sign at its end goes one step from the last printed sign and never further, however many follow each other.
+  let printed = MF, before = 0; // before: which way the last such hairpin went since that sign
   for (const e of events) {
     const last = line.at(-1);
-    if (!e.way) { line.push({ from: e.at, to: e.at, a: e.level, b: e.level }); continue; }
+    if (!e.way) { line.push({ from: e.at, to: e.at, a: e.level, b: e.level }); printed = e.level; before = 0; continue; }
     if (e.at < last.to - 0.01 && Math.sign(last.b - last.a) === e.way) continue; // the same one, printed at both staves
-    const inside = signs.find((s) => s.at > e.at + 0.01 && s.at < e.to - 0.01), to = inside ? inside.at : e.to, next = signs.find((s) => s.at > e.at + 0.01 && s.at <= to + 1.05), a = levelAt(line, e.at);
-    const b = next && Math.sign(next.level - a) === e.way ? next.level : Math.max(1, Math.min(8, a + e.way));
+    const inside = signs.find((s) => s.at > e.at + 0.01 && s.at < e.to - 0.01), to = inside ? inside.at : e.to, next = signs.find((s) => s.at > e.at + 0.01 && s.at <= to + 1.05), a = before === e.way && e.at > last.to + 0.51 ? printed : levelAt(line, e.at);
+    const b = next && Math.sign(next.level - a) === e.way ? next.level : Math.max(printed - 1, Math.min(printed + 1, a + e.way));
+    before = e.way;
     line.push({ from: e.at, to: Math.max(to, e.at + 0.01), a, b });
   }
   return line;
@@ -44,7 +47,7 @@ function levelAt(line, beat) {
 const volume = (level) => { const l = Math.max(0, Math.min(VOLUME.length - 1, level)), i = Math.min(VOLUME.length - 2, Math.floor(l)); return VOLUME[i] + (VOLUME[i + 1] - VOLUME[i]) * (l - i); };
 export const hasLoudness = (force) => Boolean(force?.marks?.length || force?.hairs?.length);
 
-// For every note { volume, until }: until is the beat where it stops sounding.
+// For every note { volume, until, held }: until is the beat where it stops sounding, held says that the pedal holds it.
 export function shape(force, notes) {
   const { marks = [], hairs = [], accents = [], pedal: all = [] } = force || {}, pedal = all.filter(([a, b]) => b - a <= LONGEST), near = (a, b) => Math.abs(a - b) < 0.05, out = new Map(), loud = hasLoudness(force);
   const alone = ![...marks, ...hairs.map(([a, , who]) => [a, who])].some(([, who]) => who !== 'L'); // signs only at the lower staff
@@ -58,7 +61,7 @@ export function shape(force, notes) {
     let level = levelAt(lines[n.hand], n.start);
     const sign = marks.filter(here).map(([, , s]) => readSign(s)).find((s) => s?.now || s?.more), accent = accents.find(here);
     if (sign) level = sign.now ?? level + sign.more; else if (accent) level += accent[2] === 'marcato' ? 1.5 : 1;
-    out.set(n, { volume: loud || sign || accent ? volume(level) : PLAIN, until: down ? down[1] : end });
+    out.set(n, { volume: loud || sign || accent ? volume(level) : PLAIN, until: down ? down[1] : end, held: Boolean(down) });
   }
   // A song that never gets loud is played as loud as the others: only the differences are printed.
   const most = Math.max(...[...out.values()].map((s) => s.volume));

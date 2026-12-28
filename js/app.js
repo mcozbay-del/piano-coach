@@ -1263,7 +1263,7 @@ function more() {
       ${song.hasLeft ? `<li><b>Easy</b>: <span>${LEVELS.easy}</span></li><li><b>Medium</b>: <span>${LEVELS.medium}</span></li><li><b>As written</b>: <span>${LEVELS.full}</span></li>` : ''}
       ${byMic ? '<li>The microphone can\'t tell how long you hold it. It can\'t hear when a key is a whole octave off. A quiet room helps. One hand alone or a USB cable gets everything checked.</li>' : ''}</ul></details>
     ${song.print || song.score ? `<p class="note"><span>The app writes the sheet of music. It has no slurs, loudness or pedal signs.</span>${song.id === 'gnossienne' ? ' <span>The app added the bar lines.</span>' : ''}${song.own && song.kind === 'PDF' ? ' <span>I read this one from your PDF. If something looks wrong, compare it with the page.</span>' : ''}</p>` : ''}
-    <p class="note"><span>${hasLoudness(song.force) ? 'When I play the song, it is as loud and as soft as the signs in its notes say.' : 'I have no signs for loud and soft for this song, so I play every note equally loud.'}</span>${song.force?.pedal ? ' <span>I use the pedal where it is printed.</span>' : ''}</p>
+    <p class="note"><span>${hasLoudness(song.force) ? 'When I play the song, I follow its printed signs for loud and soft. How big the steps between them are is my choice.' : 'I have no signs for loud and soft for this song, so I play every note equally loud.'}</span>${song.force?.pedal ? ' <span>I use the pedal where it is printed.</span>' : ''}</p>
     ${song.own || song.credit ? `<p class="note">${song.own ? 'Finger numbers are only suggestions.' : song.credit}</p>` : ''}
     <div class="actions stay"><button class="main" data-do="done">Done</button></div>`);
   if (song.kind === 'recording') {
@@ -1603,7 +1603,7 @@ function onSession(e) {
   switch (e.type) {
     case 'play':
       // The microphone would hear this and take it for the player.
-      if (heard) { const { volume, until } = heard.shape.get(e.note); sound.play(e.note.pitch, ((until - e.note.start) / session.beatsPerSecond) * 0.95, volume); } else if (input.source !== 'mic') sound.play(e.note.pitch, e.seconds * 0.95, 0.45);
+      if (heard) { const { volume, until, held } = heard.shape.get(e.note); sound.play(e.note.pitch, ((until - e.note.start) / session.beatsPerSecond) * (held ? 1 : 0.95), volume); } else if (input.source !== 'mic') sound.play(e.note.pitch, e.seconds * 0.95, 0.45);
       break;
     case 'beat': {
       const count = $('#count');
