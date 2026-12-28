@@ -2,9 +2,13 @@
 // node build.mjs <mutopia dir> <pdmx dir>
 import fs from 'node:fs';
 import path from 'node:path';
-import { tempoMap, bpmAt } from '../../js/songs.js';
+import { tempoMap, bpmAt, songById, atLevel } from '../../js/songs.js';
 import { splitHands } from '../../js/score/hands.js';
 import { readMusicXml } from '../../js/score/musicxml.js';
+import { printed, pack, unpack } from '../../js/score/printed.js';
+import { engrave } from '../../js/sheet.js';
+import { faults as misread } from '../../js/check.js';
+import { readDump } from './lily.mjs';
 import { JSDOM } from 'jsdom';
 
 globalThis.DOMParser = new JSDOM('').window.DOMParser;
@@ -106,10 +110,32 @@ function repair(key, p) {
   const [, first] = p.starts;
   if (first < p.beats / 2 && !p.notes.some((n) => !n[6] && n[1] < first - 0.01)) {
     p.starts = p.starts.slice(1).map((s) => r3(s - first));
+    p.moved = first;
     p.speeds = p.speeds.map(([at, v]) => [Math.max(0, r3(at - first)), v]);
     for (const n of p.notes) n[1] = Math.max(0, r3(n[1] - first));
   }
   p.notes.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+}
+
+// How the source prints the piece, small, or null: then the app shows no sheet of it. See js/score/printed.js.
+const unprinted = [];
+function sheetOf(pick, p) {
+  let print = p.print?.();
+  if (!print) print = { why: 'no print' };
+  if (p.moved && print.items) {
+    const back = (t) => Math.max(0, t - p.moved);
+    print = { ...print, items: print.items.filter((q) => q.at > p.moved - 0.01).map((q) => ({ ...q, at: back(q.at) })), key: print.key.map(([t, ...v]) => [back(t), ...v]), time: print.time.map(([t, ...v]) => [back(t), ...v]), clefs: print.clefs.map(([s, t, ...v]) => [s, back(t), ...v]), ottavas: (print.ottavas || []).map(([s, a, b, v]) => [s, back(a), back(b), v]) };
+  }
+  const notes = p.notes.map(([pitch, start, dur, hand, written, , grace]) => ({ pitch, start, dur, hand, written, ...(grace ? { grace: true } : {}) }));
+  let { score, why } = print.why ? print : printed(print, p.starts, notes);
+  if (score) {
+    score = pack(score);
+    // Read back from the paper at each level. Without the full one there is no sheet; the app looks again at the others.
+    const sheet = engrave({ ...atLevel({ notes, bars: p.starts.length - 1, barStarts: p.starts, beatsPerBar: p.beats }, 'full'), score: unpack(score) }), found = sheet.rough.length ? `bars ${sheet.rough.slice(0, 4).join()} do not add up` : misread(sheet)[0];
+    if (found) why = found.text ? `reads wrong in bar ${found.bar}: ${found.kind}, ${found.text}` : found;
+  }
+  if (why) unprinted.push(`${pick.key} ${pick.title}: ${why}`);
+  return why ? null : score;
 }
 
 const songs = [], refused = [];
@@ -125,7 +151,7 @@ function add(pick, piece, credit) {
   if (why) { refused.push(`${pick.key} ${pick.title}: ${why}`); return; }
   let id = slug(pick.title.length > 24 ? pick.title : `${pick.title} ${pick.by.split(' ').at(-1)}`);
   while (songs.some((s) => s.id === id)) id += '-2';
-  songs.push({ id, title: pick.title, by: pick.by, also: pick.also, level: level(piece), bars: piece.starts.length - 1, left: piece.notes.some((n) => n[3] === 'L'), key: pick.key, piece: { ...piece, odd: undefined }, credit, odd: piece.odd });
+  songs.push({ id, title: pick.title, by: pick.by, also: pick.also, level: level(piece), bars: piece.starts.length - 1, left: piece.notes.some((n) => n[3] === 'L'), key: pick.key, sheet: sheetOf(pick, piece), piece: { ...piece, odd: undefined }, credit, odd: piece.odd });
 }
 
 const piano = json(`${mutopia}/piano.json`), hymns = json(`${mutopia}/hymn.json`), chosen = new Map(picks('mutopia.txt').map((p) => [p.key, p]));
@@ -150,7 +176,7 @@ for (const s of json(`${mutopia}/mut.json`)) {
   const by = pick.by || COMPOSERS[x.comp], same = by + s.notes.slice(0, 60).map((n) => n[0]).join();
   if (seen.has(same)) continue;
   seen.add(same);
-  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}`, ...(x.own ? { simple: true } : {}) });
+  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep, print: () => { const f = `${mutopia}/sheet/${job}.txt`; return fs.existsSync(f) ? readDump(f) : null; } }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}`, ...(x.own ? { simple: true } : {}) });
 }
 
 const scores = new Map(json(`${pdmx}/cand.json`).map((x) => [path.basename(x.path, '.json'), x]));
@@ -187,6 +213,7 @@ for (const pick of picks('pdmx.txt')) {
   if (wrong) { refused.push(`${pick.key} ${pick.title}: ${wrong} of ${bars.length} bars do not add up`); continue; }
   if (score.guessedHands) shareHands(pick.key, notes, starts);
   add(pick, {
+    print: () => score.print,
     guessedHands: score.guessedHands, speeds: score.tempos || (score.bpm ? [[0, score.bpm]] : []), beats, starts, repeats: score.repeats,
     notes: notes.map((n) => [n.pitch, r3(n.start), r3(n.dur), n.hand, n.written, 0, n.grace ? 1 : 0]).filter((n) => n[2] > 0).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
   }, { from: 'PDMX', who: info.user.name, licence: LICENCES[x.lic], url: `https://musescore.com/score/${info.id}` });
@@ -195,16 +222,21 @@ for (const pick of picks('pdmx.txt')) {
 // ---------- write ----------
 
 fs.rmSync(out, { recursive: true, force: true });
-fs.mkdirSync(out);
+fs.mkdirSync(`${out}/sheets`, { recursive: true });
 songs.sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }));
 let size = 0;
 for (const s of songs) {
   const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, tempos: piece.tempos, guessedBpm: piece.guessed || undefined, unchecked: piece.faults.share > 0.02 || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, guessedHands: piece.guessedHands || undefined, credit: s.credit, notes: piece.notes });
   fs.writeFileSync(`${out}/${s.id}.json`, text);
   size += text.length;
+  if (s.sheet) fs.writeFileSync(`${out}/sheets/${s.id}.json`, JSON.stringify(s.sheet));
 }
+// The one song of js/songs.js whose print matters: Gnossienne No. 1 has no bar lines, so the app adds them.
+const satie = songById('gnossienne'), page = printed({ ...readDump(`${mutopia}/sheet/gn1.txt`), addedBars: true }, Array.from({ length: satie.bars + 1 }, (_, i) => i * satie.beatsPerBar), satie.notes);
+if (page.why) throw new Error(page.why);
+fs.writeFileSync(`${out}/sheets/gnossienne.json`, JSON.stringify(pack(page.score)));
 const index = songs.map((s) => [s.id, s.title, s.by, s.also, s.level, s.bars, s.left ? 1 : 0, tags(s)].filter((v, i) => i < 7 || v));
-function tags(s) { return (CHRISTMAS.test(`${s.title} ${s.also}`) ? 'x' : '') + (KNOWN.test(s.title) ? 'k' : ''); }
+function tags(s) { return (CHRISTMAS.test(`${s.title} ${s.also}`) ? 'x' : '') + (KNOWN.test(s.title) ? 'k' : '') + (s.sheet ? 's' : ''); }
 fs.writeFileSync(`${out}/index.json`, `[\n${index.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
 // How long each piece takes, to find speeds that cannot be right.
 const minutes = ({ piece: p }) => (p.tempos || [[0, p.bpm]]).reduce((t, [at, bpm], i, all) => t + ((all[i + 1]?.[0] ?? p.starts.at(-1)) - at) / bpm, 0);
@@ -212,3 +244,4 @@ const dense = (s) => new Set(s.piece.notes.map((n) => n[1])).size / minutes(s) /
 fs.writeFileSync('/tmp/cat-odd.txt', songs.filter((s) => minutes(s) > 11 || dense(s) < 0.9 || dense(s) > 12).map((s) => `${s.key} ${s.title} | ${s.by}: ${minutes(s).toFixed(1)} min, ${dense(s).toFixed(1)} a second, ${JSON.stringify((s.piece.tempos || [[0, s.piece.bpm]]).slice(0, 8))}${s.piece.guessed ? ' guessed' : ''}`).join('\n'));
 fs.writeFileSync('/tmp/cat-report.txt', songs.map((s) => `${s.key.padEnd(12)} ${s.piece.hard.toFixed(2)} L${s.level} ${String(s.piece.bpm).padStart(3)}${s.piece.guessed ? '?' : ' '} beats ${s.piece.beats} bars ${s.bars} n ${s.piece.notes.length} odd ${s.odd.toFixed(2)} ${s.piece.repeats ? 'rep' : ''} ${JSON.stringify(s.piece.faults)} | ${s.title} | ${s.by} | ${s.credit.licence}`).join('\n'));
 console.log(`${songs.length} pieces, ${(size / 1e6).toFixed(1)} MB. Left out ${refused.length}:\n${refused.join('\n')}`);
+console.log(`\n${songs.length - unprinted.length} have a sheet. No sheet for ${unprinted.length}:\n${unprinted.join('\n')}`);

@@ -1,4 +1,4 @@
-import { SONGS, songById, atLevel, noteName, isBlack, bpmAt } from './songs.js';
+import { SONGS, songById, atLevel, noteName, isBlack, bpmAt, barStart } from './songs.js';
 import { Session, barsToRepeat, micShare } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
@@ -937,10 +937,109 @@ function deaf() {
   else whenDeaf?.();
 }
 
+// ---------- the sheet of music ----------
+
+const PAPER_NO = { beat: 'This song has no beat, so I can\'t write it as notes.', exact: 'I can\'t write this song as notes without mistakes.', net: 'I need the internet for these notes once.' };
+let sheetTools = null, scores = new Map(); // scores: song id -> the source's own print
+
+const pitchOf = (written) => { const [, letter, signs, octave] = /^([A-G])([#b]*)(-?\d+)$/.exec(written); return { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter] + (signs[0] === 'b' ? -signs.length : signs.length) + 12 * (Number(octave) + 1); };
+
+const neverPaper = () => (song.loose ? PAPER_NO.beat : song.print === false || (song.own && !song.score) ? PAPER_NO.exact : '');
+// { sheet } drawn from this session's song, or { why }.
+async function paperFor(run) {
+  if (neverPaper()) return { why: neverPaper() };
+  try {
+    sheetTools ??= Promise.all([import('./sheet.js'), import('./check.js'), new FontFace('Piano Coach Notes', `url(${new URL('../fonts/notes.woff2', import.meta.url)})`).load().then((f) => document.fonts.add(f))]);
+    const mine = song, [tools, { readable }] = await sheetTools;
+    if (!scores.has(mine.id) && (mine.print || mine.score)) scores.set(mine.id, mine.score ? (await import('./score/printed.js')).unpack(mine.score) : await catalogue.score(mine.id));
+    const score = scores.get(mine.id);
+    // Corrected by the player since: then the print is no longer this song.
+    const shown = new Set(score?.items.flatMap((q) => q.keys.map((k) => k.note))), fits = score?.items.every((q) => q.keys.every((k) => mine.notes[k.note]?.pitch === pitchOf(k.written))) && shown.size === mine.notes.length;
+    if (score && !fits) return { why: PAPER_NO.exact };
+    // The names as they are printed, G♭ where the app's own list says F♯.
+    if (fits) { const names = new Map(score.items.flatMap((q) => q.keys.map((k) => [k.note, k.written.replace(/-?\d+$/, '')]))); for (const n of run.song.notes) n.written = names.get(n.index) || n.written; }
+    const sheet = tools.engrave({ ...run.song, score: fits ? score : undefined });
+    return !readable(sheet) ? { why: PAPER_NO.exact } : { sheet, tools };
+  } catch (error) { console.error(error); sheetTools = null; return { why: PAPER_NO.net }; }
+}
+
+async function layPaper() {
+  const run = session, { sheet, tools } = settings.view === 'sheet' ? await paperFor(run) : {};
+  if (session !== run) return;
+  stage.setPaper(sheet || null, tools, input.source === 'screen');
+  $('#play').classList.toggle('paper', Boolean(sheet));
+  $('#beats').hidden = !sheet;
+  beatsShown = '';
+}
+
+// Above the paper: the beats of the bar, and in time what was right, wrong and not checked so far.
+let beatsShown = '', hinted = null;
+function drawBeats() {
+  if (stage.looking != null) {
+    const bar = session.barOf(stage.looking + 0.02);
+    if (beatsShown === `look ${bar}`) return;
+    beatsShown = `look ${bar}`;
+    $('#beats').innerHTML = `<button class="plain" data-do="result">Result</button><b class="hint">${`Bar ${bar + 1}`}</b><button class="plain" data-do="bar">Play this bar</button>`;
+    return;
+  }
+  const { bars } = stage.paper.sheet, at = stage.beat ?? session.pos, bar = bars.findLast((b) => b.start <= at + 0.02) || bars[0], { unit } = bar.meter, long = bar.end - bar.start;
+  const count = Math.max(1, Math.round(long / unit)), now = Math.min(count - 1, Math.max(0, Math.floor((at - bar.start) / unit + 0.05))), step = session.mode === 'wait' ? session.current() : null;
+  const text = [bar.i, now, count, session.state.size, session.wrongs.length, step?.wrong > 1, hinted === step].join();
+  if (text === beatsShown) return;
+  beatsShown = text;
+  let more = '';
+  if (session.mode === 'time') {
+    const all = [...session.state.values()], open = all.filter((s) => s.unchecked).length, bad = all.filter((s) => s.status === 'missed').length + session.wrongs.length;
+    more = `<span class="tally">${[['ok', 'good', all.filter((s) => s.status === 'hit' && !s.unchecked).length, 'Right'], ['no', 'bad', bad, 'Wrong'], ['ask', 'unsure', open, 'Not checked']].map(([sign, look, n, word]) => `<span class="${look}" role="img" aria-label="${`${word}: ${n}`}">${icon(sign, 24, 3.4)}<b data-as-is>${n}</b></span>`).join('')}</span>`;
+  } else if (step && hinted === step) more = `<b class="hint" data-as-is>${escape(list(step.notes))}</b>`;
+  else if (step?.wrong > 1) more = '<button class="plain" data-do="hint">Hint</button>';
+  $('#beats').innerHTML = `<span class="dots" aria-hidden="true">${count > 12 ? '' : Array.from({ length: count }, (_, i) => `<i${i === now ? ' class="now"' : ''}></i>`).join('')}</span>${more}`;
+}
+$('#beats').onclick = (e) => {
+  const what = e.target.closest('[data-do]')?.dataset.do;
+  if (what === 'hint') hinted = session.current();
+  if (what === 'bar') { const bar = session.barOf(stage.looking + 0.02); Object.assign(plan, { from: bar, to: bar + 1, loop: false }); stage.looking = null; start(); }
+  if (what === 'result') { stage.looking = null; $('#sheet').hidden = false; }
+};
+
+// From the result to the paper, standing still at one bar with what became of each note. A finger moves it.
+function lookBack(bar) {
+  $('#sheet').hidden = true;
+  say('');
+  stage.looking = barStart(song, bar);
+  beatsShown = '';
+}
+
+// Two pictures: keys or notes. why: set when this song can't be written.
+const viewSwitch = () => `<div class="seg which" role="group" aria-label="What to play from"><button data-v="keys">${icon('keys', 24, 1.8)}<span>Keys</span></button><button data-v="sheet">${icon('notes', 24, 1.8)}<span>Notes</span></button></div>`;
+function wireSwitch(panel, changed = () => {}) {
+  const box = $('.which', panel), note = $('.which-why', panel);
+  const show = (view, why = '') => { box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === view))); note.textContent = why; note.hidden = !why; };
+  // Again for each level: the switch never says "Notes" where keys would come. The sheet is loaded only when it is wanted.
+  const check = async (asked) => {
+    const run = session, wanted = settings.view === 'sheet', why = wanted ? (await paperFor(run)).why : neverPaper();
+    if (run !== session || !box.isConnected) return;
+    box.lastElementChild.classList.toggle('faded', Boolean(why));
+    show(wanted && !why ? 'sheet' : 'keys', asked && why);
+    changed();
+  };
+  box.onclick = (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (!v) return;
+    const never = v === 'sheet' && neverPaper();
+    if (never) { show('keys', never); return; }
+    settings.view = v; keep(); show(v); check(true);
+  };
+  return check;
+}
+
 // Puts the song on the stage, standing still.
 function prepare() {
   session = new Session(atLevel(song, plan.level), { byMic: input.source === 'mic', ...plan, emit: onSession });
   stage.setSong(session);
+  stage.setPaper(null);
+  $('#play').classList.remove('paper');
+  $('#beats').hidden = true;
   running = false;
   $('#pause').disabled = true;
   $('#skip').hidden = true;
@@ -961,7 +1060,7 @@ function setup() {
   prepare();
   const mode = (v, sign, text) => `<button data-v="${v}">${icon(sign, 26)}<span>${text}</span></button>`;
   const panel = openSheet(`<div class="cover">${coverOf(song).svg}<button class="round" data-do="home" aria-label="Back to songs">${icon('back')}</button><button class="round" data-do="more" aria-label="Bars, repeat and more">${icon('more', 24, 4)}</button></div><div class="inside">
-    <h1 data-as-is>${escape(titleOf(song))}</h1><p class="by">${about(song)}</p>
+    <div class="head"><div><h1 data-as-is>${escape(titleOf(song))}</h1><p class="by">${about(song)}</p></div>${viewSwitch()}</div><p class="note which-why" hidden></p>
     <div class="modes" id="mode" role="group" aria-label="How">${mode('listen', 'ear', 'Listen')}${mode('wait', 'hand', 'Wait for me')}${song.loose ? '' : mode('time', 'clock', 'Keep time')}</div>
     ${song.hasLeft ? `<div class="seg" id="hands" role="group" aria-label="Hand"><button data-v="L"><i class="shape L"></i>Left hand</button><button data-v="B">Both hands</button><button data-v="R">Right hand<i class="shape R"></i></button></div>` : ''}
     <p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p>${song.loose ? '<p class="note">The beat is not set, so the song can only wait for you.</p>' : ''}
@@ -970,10 +1069,12 @@ function setup() {
     <div class="stay"><button class="big" data-do="start">${icon('play', 26)}<span>Start</span></button></div></div>`, null, true);
   const refresh = () => {
     const share = micShare(session), note = $('#hands-note', panel);
-    $('#turn', panel).hidden = !(song.hasLeft && stage.whiteWidth < 17 && innerHeight > innerWidth);
+    $('#turn', panel).hidden = settings.view === 'sheet' || !(song.hasLeft && stage.whiteWidth < 17 && innerHeight > innerWidth);
     note.textContent = song.hasLeft && byMic && share < 0.95 && plan.mode !== 'listen' ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes.` : '';
     note.hidden = !note.textContent;
+    writable();
   };
+  const writable = wireSwitch(panel, () => { $('#turn', panel).hidden ||= settings.view === 'sheet'; });
   segment($('#mode', panel), plan.mode, (v) => { plan.mode = v; refresh(); });
   if (song.hasLeft) {
     segment($('#hands', panel), plan.hands, (v) => { plan.hands = v; plan.picked = true; prepare(); refresh(); });
@@ -1011,6 +1112,7 @@ function more() {
       <li><b>Listen</b>: <span>${MODES.listen}</span></li><li><b>Wait for me</b>: <span>${MODES.wait}</span></li><li><b>Keep time</b>: <span>${MODES.time}</span></li>
       ${song.hasLeft ? `<li><b>Easy</b>: <span>${LEVELS.easy}</span></li><li><b>Medium</b>: <span>${LEVELS.medium}</span></li><li><b>As written</b>: <span>${LEVELS.full}</span></li>` : ''}
       ${byMic ? '<li>The microphone can\'t tell how long you hold it. It can\'t hear when a key is a whole octave off. A quiet room helps. One hand alone or a USB cable gets everything checked.</li>' : ''}</ul></details>
+    ${song.print || song.score ? `<p class="note"><span>The app writes the sheet of music. It has no slurs, loudness or pedal signs.</span>${song.id === 'gnossienne' ? ' <span>The app added the bar lines.</span>' : ''}</p>` : ''}
     ${song.own || song.credit ? `<p class="note">${song.own ? 'Finger numbers are only suggestions.' : song.credit}</p>` : ''}
     <div class="actions stay"><button class="main" data-do="done">Done</button></div>`);
   if (song.kind === 'recording') {
@@ -1086,6 +1188,8 @@ async function start() {
   if (!session.steps.length && plan.mode !== 'listen') { setup(); say('No notes here', 'This hand rests in these bars.'); return; }
   if (!await listening(start)) { if (document.hidden && song) paused(); return; }
   if (plan.mode === 'listen') await sound.loading;
+  await layPaper();
+  if (!song) return;
   resume();
   remindLow();
   if (plan.mode === 'wait') askForStep();
@@ -1122,15 +1226,31 @@ function pause() {
 function paused(why = '') {
   const c = coverOf(song), small = (what, sign, text) => `<button class="plain" data-do="${what}">${icon(sign)}<span>${text}</span></button>`;
   const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>${why ? `<p role="status">${why}</p>` : ''}
+    <div class="pair-of">${viewSwitch()}${plan.mode === 'listen' || song.loose ? '' : `<div class="seg which" id="flow" role="group" aria-label="How"><button data-v="wait">${icon('hand', 24)}<span>Wait</span></button><button data-v="time">${icon('clock', 24)}<span>Flow</span></button></div>`}</div><p class="note which-why" hidden></p>
     ${speedField()}<button class="big" data-do="go">${icon('play', 26)}<span>Carry on</span></button>
     <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div>`);
   speedSlider(panel, plan.speed, (v) => { plan.speed = session.speed = v; });
+  const was = session.mode;
+  wireSwitch(panel)();
+  if ($('#flow', panel)) segment($('#flow', panel), plan.mode, (v) => {
+    // The same song, the same place, the same marks: only the clock changes.
+    const old = session;
+    plan.mode = v;
+    session = new Session(old.song, { ...plan, byMic: old.byMic, emit: onSession });
+    session.goOn(old);
+    const paper = stage.paper;
+    stage.setSong(session);
+    if (paper) stage.setPaper(paper.sheet, paper, paper.keys);
+  });
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'go') {
       closeSheet();
       if (!await listening(paused)) { if (document.hidden && song) paused(); return; }
-      stage.down.clear(); resume();
+      stage.down.clear();
+      if (Boolean(stage.paper) !== (settings.view === 'sheet') || session.mode !== was) await layPaper();
+      if (!song) return;
+      resume();
       if (plan.mode === 'wait') askForStep();
     }
     if (what === 'again') start();
@@ -1146,7 +1266,7 @@ const currentBar = () => {
 let whereShown = '', turnShown = null;
 // Many keys at once are easier to see on a phone held sideways. Said once for each song, in the place of the bars.
 function hintTurn(count) {
-  if ((count < 5 && stage.whiteWidth >= 17) || turnShown === song.id || innerWidth > innerHeight) return;
+  if (stage.paper || (count < 5 && stage.whiteWidth >= 17) || turnShown === song.id || innerWidth > innerHeight) return;
   turnShown = song.id;
   $('#where').innerHTML = `<span class="turn">${icon('phone', 22)}<span>Turn sideways</span></span>`;
   $('#where').dataset.stays = '1';
@@ -1171,6 +1291,7 @@ let sayTimer = 0;
 // spoken: the whole sentence, for a screen reader. cards: the same as a picture (cards.js).
 function put(spoken, cards, then = 0) {
   clearTimeout(sayTimer);
+  if (stage.paper && !/^<div class="cue (plain-cue|unsure(?! hand))/.test(cards)) cards = ''; // the sheet itself shows what was right and wrong
   $('#say .spoken').innerHTML = [spoken].flat().filter(Boolean).map((t) => `<span>${escape(t)}</span>`).join(' ');
   $('#say .cues').innerHTML = cards;
   if (then) sayTimer = setTimeout(() => { if (running && session.mode === 'wait') askForStep(); }, then);
@@ -1216,6 +1337,7 @@ function onSession(e) {
       const count = $('#count');
       count.hidden = !e.countIn;
       count.textContent = e.countIn || '';
+      if (stage.paper && !e.countIn && e.strong) $('#say .cues').innerHTML = '';
       if (settings.click === 'on' && input.source !== 'mic') sound.click(e.strong);
       break;
     }
@@ -1254,6 +1376,8 @@ function onSession(e) {
       const target = e.wanted.length === 1 ? e.wanted[0].pitch : null;
       const octave = target != null && (e.pitch - target) % 12 === 0;
       stage.flash(e.pitch, 'bad', 1100);
+      if (e.pitch != null) stage.wrong = stage.wrong.filter((k) => performance.now() - k.at < 300);
+      if (e.pitch != null) stage.wrong.push({ pitch: e.pitch, hand: e.wanted[0]?.hand, step: session.current(), at: performance.now() });
       if (e.wanted.length > 1) put([`That was ${name(e.pitch)}, not ${list(e.wanted)}`], wrongCards(`That was ${name(e.pitch)}`, e.wanted, name));
       else say(octave ? `Right name, but too ${e.pitch > target ? 'high' : 'low'}` : `That was ${name(e.pitch)}`, e.wanted.length ? wayTo(e.pitch, target) : '', 'bad');
       break;
@@ -1341,6 +1465,7 @@ function finished(result) {
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do, bar = e.target.closest('[data-bar]')?.dataset.bar;
     if (e.target.closest('.ring') && $('.how', panel)) { const how = $('.how', panel); how.hidden = !how.hidden; $('.ring', panel).setAttribute('aria-expanded', String(!how.hidden)); }
+    if (bar && stage.paper) { lookBack(Number(bar)); return; }
     if (bar) { Object.assign(plan, { from: Number(bar), to: Number(bar) + 1, loop: false }); start(); }
     if (what === 'tune') tune(setup);
     if (what === 'repeat') { Object.assign(plan, repeat, { loop: true, speed: plan.mode === 'time' ? Math.min(plan.speed, 0.7) : plan.speed }); start(); }
@@ -1408,6 +1533,7 @@ function frame(now) {
       silenceShown = quiet;
     }
     if (song) stage.draw(dt);
+    if (song && stage.paper) drawBeats();
   }
   requestAnimationFrame(frame);
 }

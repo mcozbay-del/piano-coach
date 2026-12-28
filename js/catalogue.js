@@ -9,10 +9,11 @@ export const catalogue = {
   entries: [], loaded: new Map(),
   async load() {
     const rows = await (await fetch(new URL('index.json', HOME))).json();
-    this.entries = rows.map(([id, title, by, also, level, bars, left, tags = '']) => ({ id: PREFIX + id, title, by, also, level, bars, left: Boolean(left), christmas: tags.includes('x'), known: tags.includes('k') }));
+    this.entries = rows.map(([id, title, by, also, level, bars, left, tags = '']) => ({ print: tags.includes('s'), id: PREFIX + id, title, by, also, level, bars, left: Boolean(left), christmas: tags.includes('x'), known: tags.includes('k') }));
   },
   entry(id) { return this.entries.find((e) => e.id === id); },
   find(id) { return this.loaded.get(id); },
+  async score(id) { const { unpack } = await import('./score/printed.js'), answer = await fetch(new URL(`sheets/${id.replace(PREFIX, '')}.json`, HOME)); if (!answer.ok) throw new Error(`No sheet: ${id}`); return unpack(await answer.json()); },
   async open(id) {
     if (this.loaded.has(id)) return this.loaded.get(id);
     const entry = this.entry(id), answer = await fetch(new URL(`${id.slice(PREFIX.length)}.json`, HOME));
@@ -30,7 +31,7 @@ export function toSong(entry, piece) {
   notes.forEach((n, i) => { n.finger = printed[i] ?? n.finger; });
   const { from, who, licence, url, simple } = piece.credit;
   return {
-    id: entry.id, title: entry.title, by: entry.by, level: entry.level, bpm: piece.bpm, tempos: piece.tempos, beatsPerBar: piece.beats, bars: piece.starts.length - 1, barStarts: piece.starts,
+    id: entry.id, print: entry.print, title: entry.title, by: entry.by, level: entry.level, bpm: piece.bpm, tempos: piece.tempos, beatsPerBar: piece.beats, bars: piece.starts.length - 1, barStarts: piece.starts,
     hasLeft: notes.some((n) => n.hand === 'L'), start: entry.left ? 'easy' : 'full', notes,
     credit: [
       piece.unchecked ? 'Notes not checked yet: some places look odd for one hand, so trust your ear.' : '',

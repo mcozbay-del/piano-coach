@@ -8,12 +8,15 @@ const FROM = {
   R: 'right', L: 'left', good: 'good', bad: 'bad', unsure: 'unsure', back: 'back', lane: 'lane', line: 'grid', text: 'text', main: 'main', dim: 'bar-name', ink: 'ink',
   white: 'key-white', black: 'key-black', whiteDown: 'key-white-down', blackDown: 'key-black-down', edge: 'key-edge', keyName: 'key-name', keyNameC: 'key-name-c',
 };
-const COLORS = {};
+// The sheet has paper of its own, light under dark notes.
+const PAPER_FROM = { paper: 'sheet', next: 'sheet-next', line: 'sheet-line', ledger: 'sheet-ledger', ink: 'sheet-ink', dim: 'sheet-dim', now: 'sheet-now', good: 'sheet-good', bad: 'sheet-bad', unsure: 'sheet-unsure' };
+const COLORS = {}, PAPER = { font: 'Piano Coach Notes' };
 let FONT = 'system-ui, sans-serif';
 function readLook() {
   const look = getComputedStyle(document.documentElement);
   for (const [name, variable] of Object.entries(FROM)) COLORS[name] = look.getPropertyValue(`--${variable}`).trim();
-  FONT = look.getPropertyValue('--font').trim() || FONT;
+  for (const [name, variable] of Object.entries(PAPER_FROM)) PAPER[name] = look.getPropertyValue(`--${variable}`).trim();
+  FONT = PAPER.words = look.getPropertyValue('--font').trim() || FONT;
 }
 
 const NARROW = 30; // white keys thinner than this have no room for a name of their own
@@ -31,11 +34,14 @@ export class Stage {
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.setRange(60, 76);
     this.view = 0;
+    this.looking = this.held = null; // a beat: the paper stands still there after the song, and a finger moves it
+    this.paper = null; // the sheet of music, in place of the falling notes: see setPaper
+    this.wrong = []; // keys pressed that the song doesn't have here, for the sheet
     this.lit = new Map();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     canvas.addEventListener('pointerdown', (e) => this.touch(e, true));
-    canvas.addEventListener('pointermove', (e) => { if (this.touches.has(e.pointerId)) this.touch(e, true); });
+    canvas.addEventListener('pointermove', (e) => { if (this.held != null || this.touches.has(e.pointerId)) this.touch(e, true); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(t, (e) => this.touch(e, false));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -44,11 +50,20 @@ export class Stage {
     this.session = session;
     this.spelling = spellingOf(session.song);
     this.view = session.pos;
+    this.looking = this.held = null;
     this.flashes = [];
     this.down.clear();
     const notes = session.mode === 'listen' ? session.others : session.steps.flatMap((s) => s.notes);
     const pitches = notes.map((n) => n.pitch);
     this.setRange(Math.min(...pitches), Math.max(...pitches));
+  }
+
+  // sheet: what engrave() in js/sheet.js made of this session's song. keys: the keyboard stays below, for playing on the phone.
+  setPaper(sheet, draw = null, keys = false) {
+    this.paper = sheet ? { sheet, ...draw, keys, own: new Set([...this.session.steps.flatMap((s) => s.notes), ...this.session.graces]) } : null;
+    this.wrong = [];
+    this.moment = null;
+    this.layout();
   }
 
   // Shows at least two octaves, starting on a C or F so that the pattern of
@@ -79,7 +94,8 @@ export class Stage {
     for (let p = this.low; p <= this.high; p++) if (!isBlack(p)) whites.push(p);
     const w = this.w / whites.length;
     this.whiteWidth = w;
-    this.keyHeight = Math.min(this.h * 0.36, Math.max(96, Math.min(190, w * 4.6)));
+    if (this.paper) this.keyHeight = this.paper.keys ? Math.min(110, this.h * 0.36) : 0;
+    else this.keyHeight = Math.min(this.h * 0.36, Math.max(96, Math.min(190, w * 4.6)));
     this.top = this.h - this.keyHeight;
     whites.forEach((p, i) => this.keys.set(p, { x: i * w, w, black: false }));
     for (let p = this.low; p <= this.high; p++) {
@@ -101,6 +117,13 @@ export class Stage {
   }
 
   touch(e, isDown) {
+    if (this.paper && this.looking != null) {
+      if (!isDown) { this.held = null; return; }
+      const { xAt, sheet } = this.paper, wide = (xAt(sheet, this.looking + 0.5) - xAt(sheet, this.looking - 0.5)) * this.space;
+      if (this.held != null) this.looking = Math.max(this.session.steps[0]?.start ?? 0, Math.min(this.session.steps.at(-1)?.start ?? 0, this.looking - (e.clientX - this.held) / Math.max(12, wide)));
+      this.held = e.clientX;
+      return;
+    }
     const r = this.canvas.getBoundingClientRect();
     const was = this.touches.get(e.pointerId);
     const now = isDown ? this.keyAt(e.clientX - r.left, e.clientY - r.top) : null;
@@ -119,6 +142,7 @@ export class Stage {
     if (!w || !h) return;
     const now = performance.now();
     this.flashes = this.flashes.filter((f) => now - f.from < f.ms);
+    if (this.paper) { this.drawPaper(now); return; }
     g.fillStyle = COLORS.back;
     g.fillRect(0, 0, w, h);
     // Guide lines at every C and F, to match the gaps between black keys.
@@ -135,6 +159,33 @@ export class Stage {
       this.drawNotes(now);
     }
     this.drawKeys(now);
+  }
+
+  drawPaper(now) {
+    const { session, paper, top, w } = this, waits = session.mode === 'wait', step = session.current();
+    // Waiting, the paper stands still and glides to the next notes once these are right.
+    const to = this.looking ?? (waits ? step?.start ?? session.steps.at(-1)?.start ?? 0 : session.pos);
+    if (!this.moment || (this.looking == null && !waits) || this.still.matches || Math.abs(to - this.moment.to) > 12) this.moment = { from: to, to, at: now };
+    else if (to !== this.moment.to) this.moment = { from: this.beat, to, at: now };
+    const t = Math.min(1, (now - this.moment.at) / 250);
+    this.beat = this.moment.from + (this.moment.to - this.moment.from) * t * t * (3 - 2 * t);
+    if (this.held != null) this.beat = to;
+    this.wrong = this.wrong.filter((k) => (waits ? k.step === step : now - k.at < 1200));
+    const rows = w < top && top > 400 ? 2 : 1, inset = parseFloat(getComputedStyle(this.canvas).paddingLeft) || 0;
+    this.space = paper.sizeAt(paper.sheet, top / rows, 12, this.beat);
+    paper.drawSheet(this.g, paper.sheet, { x: 0, y: 0, w, h: top }, { size: this.space, beat: this.beat, look: (n) => this.lookOf(n), wrong: this.wrong, inset, rows, at: w < top ? 0.33 : 0.34, colors: PAPER });
+    if (paper.keys) { this.lit = new Map(); this.drawKeys(now); }
+  }
+
+  // What became of a note, for the sheet. A skipped note was not played, so it is neither right nor wrong.
+  lookOf(note) {
+    const { session, paper } = this;
+    if (session.mode === 'listen') return '';
+    if (!paper.own.has(note)) return 'dim';
+    const mark = session.state.get(note);
+    if (!mark) return session.mode === 'wait' && session.current()?.notes.includes(note) && session.current().held.has(note.pitch) ? 'good' : '';
+    if (mark.unchecked || mark.skipped) return 'open';
+    return mark.status === 'hit' ? 'good' : 'bad';
   }
 
   // The keys to press now, with the note each belongs to.
@@ -284,7 +335,7 @@ export class Stage {
           g.fillStyle = open ? COLORS.unsure : fill; g.textBaseline = 'middle'; g.font = `800 ${big}px ${FONT}`; g.fillText(second, cx, at + 1.5);
         } else if (narrow) { const text = second || (this.names === 'off' ? '' : noteName(p, this.names, this.spelling)); if (text) tags.push([text, cx, base + 3, fill, open]); } // wider than its key
         else if (second) { g.font = `800 ${size * 1.1}px ${FONT}`; g.fillText(second, cx, base - (name ? size + 5 : 0)); }
-      } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || !narrow)) {
+      } else if (!k.black && this.names !== 'off' && (p % 12 === 0 || !narrow) && !this.paper) {
         g.fillStyle = p % 12 === 0 ? COLORS.keyNameC : COLORS.keyName;
         const small = Math.min(14, Math.max(11, k.w * 0.5)), name = noteName(p, this.names, this.spelling);
         g.font = `700 ${small}px ${FONT}`; if (narrow) { if (g.measureText(name).width < k.w) marks.push([name, cx, base, g.font]); } else { this.fit(name, k.w - 3, small); g.fillText(name, cx, base); }

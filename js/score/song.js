@@ -1,5 +1,7 @@
 // Turns what the reader found on the pages into a song the rest of the app can play.
 
+import { printed, pack } from './printed.js';
+
 const DEFAULT_BPM = 80;
 
 export function toSong(score, { id, title, kind = 'PDF' }) {
@@ -18,6 +20,9 @@ export function toSong(score, { id, title, kind = 'PDF' }) {
   };
   song.start = song.hasLeft ? 'easy' : 'full';
   suggestFingers(song.notes);
+  // Only a file that says how it is printed gives a sheet. Nothing about it is guessed.
+  const page = score.print && !score.print.why ? printed(score.print, song.barStarts, song.notes) : null;
+  if (page?.score) song.score = pack(page.score);
   return song;
 }
 

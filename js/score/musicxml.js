@@ -4,6 +4,7 @@ import { splitHands } from './hands.js';
 import { tempoMap } from '../songs.js';
 import { fail } from './fail.js';
 
+const TYPES = { breve: 0.5, whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64 };
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 // A .mxl file is a zip archive. This reads its files without a library.
@@ -47,6 +48,9 @@ export async function readMusicXml(bytes) {
   const use = piano ? [piano] : parts.slice(-2), notes = [], bars = [];
   let beatsPerBar = 4;
   const speeds = [], ottavas = []; // stretches under an 8va sign: { hand, from, to, by }
+  // The print as it stands, for the sheet: see printed.js.
+  const print = { items: [], key: [], time: [], clefs: [], ottavas: [] }, second = (el) => (piano ? (text(el, 'staff') === '2' ? 1 : 0) : null);
+  let graces = 0;
   use.forEach((part, partNumber) => {
     let start = 0, division = 1, beats = 4;
     const ties = new Map();
@@ -56,6 +60,13 @@ export async function readMusicXml(bytes) {
       for (const el of measure.children) {
         if (el.tagName === 'attributes') {
           division = Number(text(el, 'divisions')) || division;
+          if (!partNumber && el.querySelector('key > fifths')) print.key.push([start + at, Number(text(el, 'key > fifths'))]);
+          if (!partNumber && el.querySelector('time > beats')) print.time.push([start + at, text(el, 'time > beats').split('+').reduce((s, v) => s + Number(v), 0), Number(text(el, 'time > beat-type'))]);
+          for (const c of el.querySelectorAll('clef')) {
+            const sign = text(c, 'sign') + text(c, 'line');
+            if (!/^(G2?|F4?)$/.test(sign) || Number(text(c, 'clef-octave-change'))) print.why = `clef ${sign}`;
+            print.clefs.push([piano ? (c.getAttribute('number') === '2' ? 1 : 0) : partNumber, start + at, sign[0]]);
+          }
           if (el.querySelector('time > beats')) beats = (text(el, 'time > beats').split('+').reduce((s, v) => s + Number(v), 0) * 4) / Number(text(el, 'time > beat-type'));
         }
         const tempo = Number((el.tagName === 'sound' ? el : el.querySelector('sound[tempo]'))?.getAttribute('tempo'));
@@ -65,6 +76,11 @@ export async function readMusicXml(bytes) {
           const hand = text(el, 'staff') === '2' ? 'L' : 'R', open = ottavas.findLast((o) => o.hand === hand && o.to === Infinity), type = eighth.getAttribute('type');
           if (open) open.to = start + at;
           if (type === 'down' || type === 'up') ottavas.push({ hand, from: start + at, to: Infinity, by: type === 'down' ? 1 : -1 });
+        }
+        if (eighth) {
+          const staff = second(el) ?? partNumber, open = print.ottavas.findLast((o) => o[0] === staff && o[2] === Infinity), type = eighth.getAttribute('type');
+          if (open) open[2] = start + at;
+          if (type === 'down' || type === 'up') { print.ottavas.push([staff, start + at, Infinity, type === 'down' ? 1 : -1]); if (!['8', null].includes(eighth.getAttribute('size'))) print.why = 'two octaves up'; }
         }
         if (el.tagName === 'backup') at -= Number(text(el, 'duration')) / division;
         if (el.tagName === 'forward') at += Number(text(el, 'duration')) / division;
@@ -79,16 +95,26 @@ export async function readMusicXml(bytes) {
         voices.set(staff, (voices.get(staff) || new Set()).add(voice));
         if (at < -0.01) astray = true;
         const step = text(el, 'pitch > step');
+        const rest = el.querySelector(':scope > rest'), type = text(el, ':scope > type'), tuplet = el.querySelector(':scope > time-modification'), stem = text(el, ':scope > stem');
+        if (grace && !chord) graces++;
+        const item = {
+          at: start + from, staff: second(el) ?? partNumber, voice: partNumber * 100 + (Number(voice) || 1), length: dur, type: TYPES[type] || null, dots: el.querySelectorAll(':scope > dot').length, order: grace ? graces : 0, grace,
+          tuplet: tuplet && Number(text(tuplet, 'actual-notes')) !== Number(text(tuplet, 'normal-notes')) ? [Number(text(tuplet, 'actual-notes')), Number(text(tuplet, 'normal-notes'))] : null,
+          hidden: el.getAttribute('print-object') === 'no', ...(['up', 'down'].includes(stem) ? { stem } : {}), keys: [],
+        };
+        if (rest && dur) { const whole = rest.getAttribute('measure') === 'yes' || !type; print.items.push({ ...item, rest: true, ...(whole ? { whole, type: 1, dots: 0, tuplet: null } : {}) }); }
         if (!step || (!dur && !grace)) continue;
         const alter = Math.round(Number(text(el, 'pitch > alter')) || 0), pitch = 12 * (Number(text(el, 'pitch > octave')) + 1) + STEPS[step] + alter;
         const hand = piano ? (text(el, 'staff') === '2' ? 'L' : 'R') : partNumber ? 'L' : 'R', key = `${hand}${pitch}`;
+        const letters = step + (alter > 0 ? '#'.repeat(alter) : 'b'.repeat(-alter));
         const marks = [...el.querySelectorAll(':scope > tie')].map((t) => t.getAttribute('type')), open = ties.get(key);
+        print.items.push({ ...item, keys: [{ pitch, written: letters + text(el, 'pitch > octave'), tieStart: marks.includes('start'), tieEnd: marks.includes('stop') }] });
         if (marks.includes('stop') && open && Math.abs(open.start + open.dur - start - from) < 0.02) {
           open.dur += dur;
           if (!marks.includes('start')) ties.delete(key);
           continue;
         }
-        const note = { pitch, written: step + (alter > 0 ? '#'.repeat(alter) : 'b'.repeat(-alter)), start: start + from - (grace ? 0.12 : 0), dur: grace ? 0.12 : dur, hand, bar: number, ...(grace ? { grace: true } : {}) };
+        const note = { pitch, written: letters, start: start + from - (grace ? 0.12 : 0), dur: grace ? 0.12 : dur, hand, bar: number, ...(grace ? { grace: true } : {}) };
         if (note.start < 0) note.start = 0;
         // The reader of pictures leaves the place of every note in a comment.
         const spot = [...el.childNodes].map((c) => c.nodeType === 8 && c.data.match(/imgpos: (-?\d+), (-?\d+)/)).find(Boolean);
@@ -117,7 +143,7 @@ export async function readMusicXml(bytes) {
   if (alone && Math.min(...notes.map((n) => n.pitch)) < 55) splitHands(notes);
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
   return {
-    ottavas, title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
+    ottavas, print, title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
     guessedHands: alone && notes.some((n) => n.hand === 'L'), skippedStaves: Boolean(piano) && parts.length > 1, repeats: Boolean(doc.querySelector('repeat')),
   };
 }

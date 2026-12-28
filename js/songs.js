@@ -81,7 +81,7 @@ const deckLeft = 'C3+E3+G3/4 | C3+E3+G3 | G2+D3/2 C3+E3 | G2+D3/2 C3+E3';
 
 const source = [
   {
-    id: 'gnossienne', also: 'Gnosyen', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', bpm: 72, beats: 4, free: true, start: 'easy',
+    id: 'gnossienne', also: 'Gnosyen', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', print: true, bpm: 72, beats: 4, free: true, start: 'easy',
     about: 'Slow and free. Four short themes that keep coming back.',
     credit: 'Notes follow the Mutopia Project edition by Knute Snortum (CC BY-SA 4.0), after Salabert, 1913.',
     right: gnossienneRight, left: gnossienneLeft,
@@ -204,6 +204,7 @@ export function tempoMap(changes, end) {
 //   medium  the same notes, meant for both hands together
 //   full    as written, with chords and grace notes
 export function atLevel(song, level) {
+  song.notes.forEach((n, i) => { n.index = i; }); // the sheet finds them again at every level
   if (level === 'full') return song;
   const starts = new Map(), lowest = new Map(), bar = (n) => barOf(song, n.start);
   const plain = song.notes.filter((n) => !n.grace);

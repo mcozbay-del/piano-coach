@@ -8,6 +8,7 @@
 Run `npm install` in this folder once. Then:
 
 - `conv.sh <file.ly> <name>` runs LilyPond with `dump.ily`, which writes every note, bar and tie as text instead of drawing it.
+- `sheet.sh <file.ly> <name>` does the same with `sheet.ily`, which writes how the piece is printed: staves, voices, note values, rests, ties, clefs. `lily.mjs` reads it. The files belong in `<mutopia folder>/sheet/`.
 - `collect.py` joins those with `mut.py` into `mut.json`.
 - `node build.mjs <mutopia folder> <pdmx folder>` picks, checks and writes the pieces.
 
@@ -16,3 +17,5 @@ Run `npm install` in this folder once. Then:
 Leave out: arrangements by a named person who is not the one that released them, and anything with a copyright notice.
 
 Every tie names the two notes it joins, so ties are never guessed. The staff says which hand plays, unless that hand could not do it: then a whole voice goes to the other hand. `hands.txt` corrects guessed hands. `own/` holds simple versions put together from a score for voice and piano; they are listed at the end of `piano.json` with `own: true`. `build.mjs` also counts places that look wrong for one hand; a piece with many stays out, one with a few says "Notes not checked yet". `/tmp/cat-report.txt` and `/tmp/cat-odd.txt` list the counts and the unlikely speeds.
+
+`library/sheets/` holds how each piece is printed, for the sheet of music. A piece gets one only when every printed key is in the song, every note of the song is in the print, and `js/check.js` reads the drawn sheet without a fault. `build.mjs` lists the others with the reason. Nothing is worked out by guess: without its print a library piece has no sheet.

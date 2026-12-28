@@ -52,6 +52,17 @@ export class Session {
     this.pos = (this.mode === 'time' ? this.startBeat : this.steps[0]?.start ?? this.startBeat) - lead;
   }
 
+  // Takes over from another run through the same song, so that a change of mode keeps the place and the marks.
+  goOn(old) {
+    const { index } = old, at = old.current();
+    if (!at || !index) return;
+    for (const [i, s] of this.steps.entries()) if (i < index) { const { held, slips, wrong, unsure, faint, skipped, unchecked } = old.steps[i]; Object.assign(s, { held, slips, wrong, unsure, faint, skipped, unchecked, done: true }); for (const n of s.notes) this.state.set(n, old.state.get(n) || { status: 'missed' }); }
+    this.index = index;
+    this.wrongs = old.wrongs; this.silent = old.silent;
+    this.pos = at.start - (this.mode === 'time' ? Math.max(2, Math.ceil(this.song.beatsPerBar)) : 1);
+    while (this.nextOther < this.others.length && this.others[this.nextOther].start < at.start - 1e-6) this.nextOther++;
+  }
+
   current() { return this.steps[this.index] || null; }
   wanted() {
     const s = this.current();
@@ -290,7 +301,7 @@ export class Session {
   skip() {
     const step = this.current();
     if (this.mode !== 'wait' || !step) return null;
-    for (const n of step.notes) this.state.set(n, { status: 'missed' });
+    for (const n of step.notes) this.state.set(n, { status: 'missed', skipped: true });
     step.done = step.skipped = true;
     this.pos = Math.max(this.pos, step.start);
     this.playOthers(step.start);
