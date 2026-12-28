@@ -9,6 +9,7 @@
 import { barStart, barOf, bpmAt } from './songs.js';
 import { fits, verify } from './verify.js';
 
+const SILENT_ROW = 3; // so many moments without any sound are no longer a note left out
 const SAME_TIME = 0.02; // beats
 
 export class Session {
@@ -44,6 +45,9 @@ export class Session {
     this.holding = new Map(); // pitch -> { note, from, index }, from in seconds
     this.clock = 0;
     this.wrongs = []; // { pitch, bar, wanted }
+    this.heardAt = -Infinity; // the beat of the last sound that may have been a key
+    this.row = []; // notes in a row that left no sound at all, by microphone
+    this.recent = []; // of the last keys heard: was it close to the limit of what the microphone hears?
     this.silent = new Set(); // notes of a chord that left no trace in the sound
     this.nextOther = 0;
     this.lastBeat = null;
@@ -95,6 +99,8 @@ export class Session {
           for (const n of missed) this.state.set(n, { status: 'hit', unchecked: true });
           continue;
         }
+        if (missed.length && this.unheard(s, missed)) continue;
+        if (!missed.length) this.row = [];
         for (const n of missed) this.state.set(n, { status: 'missed' });
         if (missed.length) this.emit({ type: 'missed', notes: missed });
       }
@@ -105,6 +111,22 @@ export class Session {
       ? !step && this.pos >= Math.min(this.endBeat, (this.steps.at(-1)?.start ?? 0) + 2)
       : this.pos >= this.endBeat + (this.mode === 'time' ? 0.6 * this.beatsPerSecond : 0.5);
     if (over) this.finish();
+  }
+
+  // Nothing at all was heard of this note. One such note between others that were heard was left out. Several in
+  // a row, or one where even the notes heard are hardly loud enough, say nothing: the phone may not hear the piano.
+  unheard(step, notes) {
+    if (!this.byMic || this.heardAt > step.start - this.window(step) * this.beatsPerSecond) { this.row = []; return false; }
+    this.row.push(...notes);
+    const faint = this.recent.length >= 4 && this.recent.filter(Boolean).length * 2 >= this.recent.length;
+    if (!faint && new Set(this.row.map((n) => n.start)).size < SILENT_ROW) return false;
+    for (const n of this.row) { this.state.set(n, { status: 'hit', unchecked: true }); this.silent.add(n); }
+    if (this.row.length <= notes.length || new Set(this.row.map((n) => n.start)).size === SILENT_ROW) this.emit({ type: 'unheard', notes }); // said once for a row
+    return true;
+  }
+  hears(at, soft = null) {
+    this.heardAt = Math.max(this.heardAt, at);
+    if (soft != null) { this.recent.push(soft); if (this.recent.length > 8) this.recent.shift(); }
   }
 
   playOthers(limit) {
@@ -183,6 +205,7 @@ export class Session {
     }
     if (this.mode !== 'time') return;
     const at = this.pos - lag * this.beatsPerSecond;
+    this.hears(at);
     const step = this.steps.find((s) => !s.done && Math.abs(at - s.start) / this.beatsPerSecond < this.window(s) && s.notes.some((n) => !this.state.has(n)));
     if (!step) return;
     step.maybe = true;
@@ -194,8 +217,9 @@ export class Session {
   // options.chords: false when the listener cannot check several keys at once.
   // options.struck: false when it may have been a clap or a voice and not a key. Then only
   // the right key on its own counts.
-  noteOn(pitch, { lag = 0, sure = true, chords = true, struck = pitch != null, sound = null } = {}) {
+  noteOn(pitch, { lag = 0, sure = true, chords = true, struck = pitch != null, sound = null, soft = false } = {}) {
     if (this.finished || this.mode === 'listen') return null;
+    this.hears(this.pos - lag * this.beatsPerSecond, soft);
     return this.mode === 'wait'
       ? this.judgeWaiting(pitch, sure, chords, struck, sound)
       : this.judgeInTime(pitch, lag, sure, chords, struck, sound);
@@ -453,6 +477,7 @@ export class Session {
     const hard = [...bars.values()].filter((b) => weigh(b) > 0).sort((a, b) => weigh(b) - weigh(a) || a.bar - b.bar);
     return {
       mode: this.mode, quietHands, quietBars, maybeQuiet, byHand, right, judged, missed, wrong: this.wrongs.length, early, late, short, unchecked,
+      lost: [...this.silent].filter((n) => this.state.get(n)?.unchecked).length, // notes that left no sound at all
       checked: judged + unchecked ? judged / (judged + unchecked) : 0,
       accuracy: outOf && enough && !unheard ? right / outOf : null, hard,
       // Three separate answers. null means it was not checked.

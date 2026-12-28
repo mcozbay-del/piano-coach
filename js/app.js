@@ -1400,6 +1400,7 @@ function onSession(e) {
       break;
     }
     case 'missed': say(`Missed ${list(e.notes)}`, '', 'bad'); break;
+    case 'unheard': offer('Not heard? Set the microphone'); say('I could not hear that', 'Not counted as a mistake.', 'unsure'); break;
     case 'skipped': askForStep(); break;
     case 'again': {
       save(e.result);
@@ -1432,7 +1433,7 @@ input.listen((e) => {
   const step = session.mode === 'wait' ? session.current() : null;
   // Heard badly three times, but each time closest to the right key: do not trap the player.
   if (!sure && step && step.unsure >= 2 && step.notes.some((n) => n.pitch === e.pitch)) { session.completeStep(step, e.pitch, 'unchecked'); return; }
-  session.noteOn(e.pitch, { lag: e.lag, sure, struck: e.struck, chords: e.chords, sound: e.sound });
+  session.noteOn(e.pitch, { lag: e.lag, sure, struck: e.struck, chords: e.chords, sound: e.sound, soft: e.soft });
 });
 
 function finished(result) {

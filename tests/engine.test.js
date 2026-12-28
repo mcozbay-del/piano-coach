@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, barsToRepeat, weakest } from '../js/engine.js';
+import { endText } from '../js/report.js';
 import { SONGS, songById, atLevel, noteName, spellingOf, parsePart, pitchOf, tempoMap } from '../js/songs.js';
 
 const run = (s, seconds) => { for (let t = 0; t < seconds; t += 0.01) s.tick(0.01); };
@@ -161,10 +162,11 @@ test('by microphone, notes hidden by a chord are left out, not blamed', () => {
   assert.equal(s.result().accuracy, null, 'too little checked for a score');
   assert.ok(s.result().unchecked > s.result().judged);
 });
-test('by microphone, a clearly skipped single note is still missed', () => {
+test('by microphone, a song nobody was heard playing is neither right nor wrong', () => {
   const { s } = make(songById('ode'), { mode: 'time', hands: 'R', byMic: true });
   while (!s.finished) s.tick(0.01);
-  assert.equal(s.result().missed, 30);
+  const result = s.result();
+  assert.deepEqual([result.missed, result.unchecked, result.accuracy], [0, 30, null]);
 });
 test('names follow the way the song is written', () => {
   const at = (id, pitch) => noteName(pitch, 'letters', spellingOf(songById(id)));
@@ -264,4 +266,26 @@ test('waiting, a wrong key costs its own hand a point and not the other', () => 
   s.noteOn(74); s.noteOn(72); s.noteOn(48);
   const r = s.result();
   assert.deepEqual([r.byHand.L.right, r.byHand.R.right, r.right, r.wrong], [1, 0, 1, 1]);
+});
+
+test('in time by microphone, one silent note was left out, several in a row were perhaps not heard', () => {
+  const song = { id: 't', bpm: 60, beatsPerBar: 4, bars: 3, notes: Array.from({ length: 12 }, (_, i) => ({ pitch: 60 + (i % 5), start: i, dur: 0.9, hand: 'R' })) };
+  const play = (left, soft = false) => {
+    const said = [], s = new Session(song, { mode: 'time', hands: 'R', byMic: true, emit: (e) => said.push(e.type) });
+    let next = 0;
+    while (!s.finished) {
+      s.tick(0.02);
+      while (next < 12 && s.pos >= next) { if (!left.includes(next)) s.noteOn(60 + (next % 5), { chords: false, struck: true, soft }); next++; }
+    }
+    return { marks: song.notes.map((n) => { const m = s.state.get(n); return m.unchecked ? '?' : m.status === 'hit' ? '+' : 'x'; }).join(''), offers: said.filter((t) => t === 'unheard').length, result: s.result() };
+  };
+  assert.equal(play([5]).marks, '+++++x++++++');
+  assert.equal(play([5, 6]).marks, '+++++xx+++++');
+  assert.equal(play([5, 6, 7]).marks, '+++++???++++');
+  // Stopping halfway is no mistake and no praise: half of the notes stay unchecked, and it is said once.
+  const half = play([6, 7, 8, 9, 10, 11]);
+  assert.equal(half.marks, '++++++??????'); assert.equal(half.offers, 1); assert.equal(half.result.unchecked, 6);
+  assert.equal(endText(half.result, { hands: 'R', byMic: true }).headline, 'I did not hear some notes');
+  // When even the notes that were heard are hardly loud enough, one silent note proves nothing either.
+  assert.equal(play([5], true).marks, '+++++?++++++');
 });

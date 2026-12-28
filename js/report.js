@@ -43,12 +43,15 @@ export function endText(result, { hands, byMic }) {
   if (result.short) facts.push(plural(result.short, 'note let go too soon', 'notes let go too soon'));
   if (result.unchecked && hands !== 'B') facts.push(`${plural(result.unchecked, 'note', 'notes')} I could not check, left out of the score`);
   if (hands === 'B' && byMic && !result.quietHands.length) facts.push('A single note left out: the microphone usually can\'t hear that it is missing');
-  const keysFine = percent === 100 && !partly ? 'All the right keys' : 'Mostly the right keys';
-  const headline = quiet ? `I didn't hear the ${quiet}${where ? ` in ${where}` : ''}` : percent == null ? 'You got to the end'
+  // Notes in a row without a sound: not played or not heard, I can't tell, so neither blame nor praise.
+  const lost = hands !== 'B' && result.lost > (result.judged + result.unchecked) * 0.1, whole = percent === 100 && !partly && !(hands !== 'B' && result.lost);
+  const keysFine = whole ? 'All the right keys' : 'Mostly the right keys';
+  const headline = quiet ? `I didn't hear the ${quiet}${where ? ` in ${where}` : ''}` : lost ? 'I did not hear some notes' : percent == null ? 'You got to the end'
     : weak === 'time' ? `${keysFine}. Now on the beat`
       : weak === 'hold' ? `${keysFine}. Now hold them longer`
-        : percent === 100 && !partly ? 'Every note right' : percent >= 90 ? 'Well played' : percent >= 80 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
+        : whole ? 'Every note right' : percent >= 90 ? 'Well played' : percent >= 80 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
   const why = quiet ? 'So there is no score for both hands together. If you did play it, turn the piano up a little and put the phone closer.'
+    : lost ? 'If you did play them, turn the piano up a little and put the phone closer.'
     : percent == null && result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : '';
   const scores = [], share = (v) => `${Math.floor(v * 100)}%`;
   if (!quiet && percent != null) {
