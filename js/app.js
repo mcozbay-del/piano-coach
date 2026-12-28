@@ -704,13 +704,13 @@ async function tune(then) {
 
 // The test itself, for the sheet above and for the first time. on: what to show.
 function fiveKeys(on) {
-  let falseNotes = 0, misses = 0, tried = 0, test = null;
+  let falseNotes = 0, misses = 0, tried = 0, test = null, any = false; // any: at least one key was heard
   const levels = [], firsts = [], lowered = settings.lowered; // firsts: heard at the first press, for each key
   if (lowered) setCare('normal'); // that was for the noise of last time
   input.peak = 0;
   const next = () => {
     tried = 0;
-    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts }); return; }
+    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts, any }); return; }
     on.ask(test.index, room, firsts);
   };
   const miss = (why) => {
@@ -725,7 +725,7 @@ function fiveKeys(on) {
     if (e.type !== 'on') return;
     const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound });
     if (test.index > before) {
-      firsts[before] = !tried;
+      firsts[before] = !tried; any = true;
       on.heard?.(before);
       next();
     } else if (said?.type === 'wrong') on.hint((said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.');
@@ -788,7 +788,7 @@ function tryKeys(then) {
       $('#near', panel).innerHTML = nearKeys(TEST_KEYS[i], name);
     },
     hint: (text) => { hint.textContent = text; },
-    done: (result) => { chose = true; store.set('listens', 'mic'); tried(then, result); },
+    done: (result) => { chose = true; if (result.any) store.set('listens', 'mic'); tried(then, result); },
   });
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
@@ -797,10 +797,10 @@ function tryKeys(then) {
   };
 }
 
-function tried(then, { falseNotes, firsts }) {
+function tried(then, { falseNotes, firsts, any }) {
   const good = firsts.filter(Boolean).length >= TEST_KEYS.length - 1, noisy = falseNotes > 1;
-  const panel = firstPage(leaning(good), `<h1>${good ? 'I can hear you well' : 'I did not hear some notes'}</h1>
-    ${noisy ? '<p>The room is noisy, talking can be taken for notes.</p>' : good ? '' : '<p>Turn the piano\'s sound up a little.</p>'}${rings(firsts, TEST_KEYS.length)}
+  const panel = firstPage(leaning(good), `<h1>${good ? 'I can hear you well' : any ? 'I did not hear some notes' : 'I heard no sound'}</h1>
+    ${!any ? '<p>Are headphones plugged into the piano? Turn its sound up too.</p>' : noisy ? '<p>The room is noisy, talking can be taken for notes.</p>' : good ? '' : '<p>Turn the piano\'s sound up a little.</p>'}${rings(firsts, TEST_KEYS.length)}
     ${good ? `<button class="big end-of-page" data-do="done">${song ? `${icon('play', 26)}<span>Start playing</span>` : '<span>OK</span>'}</button>`
     : `<button class="big end-of-page" data-do="again">${icon('again', 26)}<span>Try again</span></button><div class="pair"><button class="faint" data-do="done">${song ? 'Play anyway' : 'Leave it'}</button></div>`}`);
   panel.onclick = async (e) => {
