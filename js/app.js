@@ -664,7 +664,7 @@ function testKeys(kind, then) {
 
 // ---------- setting the microphone ----------
 
-const offer = (text, stays = false) => { const button = $('#not-heard'); button.textContent = text; button.hidden = false; button.dataset.stays = stays ? 'yes' : ''; };
+const offer = (text, stays = false) => { if (!$('#past').hidden) return; const button = $('#not-heard'); button.textContent = text; button.hidden = false; button.dataset.stays = stays ? 'yes' : ''; };
 function offerTune() { if (input.source === 'mic' && session.mode === 'wait') offer('Not heard? Set the microphone'); }
 // A noisy test turned the microphone down. The room may be quiet by now, so say it once a visit.
 let reminded = false;
@@ -673,7 +673,9 @@ function remindLow() {
   reminded = true;
   offer('The microphone is set to Less. Measure again', true);
 }
-$('#not-heard').onclick = () => { if (!running) return; stop(); remember(); tune(paused); };
+const toTune = () => { if (!running) return; stop(); remember(); tune(paused); };
+$('#not-heard').onclick = $('#past .round').onclick = toTune;
+$('#past .big').onclick = () => { if (running) session.skip(true); };
 
 // First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
 async function tune(then) {
@@ -732,7 +734,7 @@ function fiveKeys(on) {
     if (!test) { if (e.type === 'on') falseNotes++; return; }
     if (e.type === 'maybe') { test.maybe(e.lag, e.sound); return; }
     if (e.type !== 'on') return;
-    const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound });
+    const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound, voice: e.voice });
     if (test.index > before) {
       firsts[before] = !tried; 
       // In a quiet room three unclear presses mean that the piano is too soft, not that somebody talks.
@@ -1254,7 +1256,7 @@ function stop() {
   sound.stopAll();
   $('#count').hidden = true;
   $('#skip').hidden = true;
-  $('#not-heard').hidden = true;
+  $('#not-heard').hidden = $('#past').hidden = true;
   wakeLock?.release().catch(() => {});
   wakeLock = null;
 }
@@ -1369,6 +1371,7 @@ function save(result) {
 
 function onSession(e) {
   const flash = (notes, look) => notes.forEach((n) => stage.flash(n.pitch, look));
+  if (e.type === 'right' || e.type === 'unchecked' || e.type === 'skipped') $('#past').hidden = true;
   switch (e.type) {
     case 'play':
       // The microphone would hear this and take it for the player.
@@ -1427,6 +1430,11 @@ function onSession(e) {
     case 'missed': say(`Missed ${list(e.notes)}`, '', 'bad'); break;
     case 'unheard': offer('Not heard? Set the microphone'); say('I could not hear that', 'Not counted as a mistake.', 'unsure'); break;
     case 'skipped': askForStep(); break;
+    case 'stuck': // it never moves on by itself
+      $('#past .big span').textContent = e.notes.length > 1 ? 'Skip this chord' : 'Skip this note';
+      $('#not-heard').hidden = true;
+      $('#past').hidden = false;
+      break;
     case 'again': {
       save(e.result);
       const slips = e.result.wrong + e.result.missed + e.result.early + e.result.late + e.result.short;
@@ -1454,11 +1462,7 @@ input.listen((e) => {
   if (e.source !== 'mic') stage.press(e.pitch);
   if (e.source !== 'screen' && e.sure && !pianoHeard) { pianoHeard = true; if (!song) drawHome(); }
   if (!running) return;
-  let { sure } = e;
-  const step = session.mode === 'wait' ? session.current() : null;
-  // Heard badly three times, but each time closest to the right key: do not trap the player.
-  if (!sure && step && step.unsure >= 2 && step.notes.some((n) => n.pitch === e.pitch)) { session.completeStep(step, e.pitch, 'unchecked'); return; }
-  session.noteOn(e.pitch, { lag: e.lag, sure, struck: e.struck, chords: e.chords, sound: e.sound, soft: e.soft });
+  session.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: e.chords, sound: e.sound, voice: e.voice, soft: e.soft });
 });
 
 function finished(result) {

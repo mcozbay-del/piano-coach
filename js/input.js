@@ -202,7 +202,7 @@ export class Input {
     for (const e of events) {
       if (e.type === 'bump') { this.send({ type: 'maybe', lag: e.lag + MIC_DELAY, sound: e.sound }); continue; }
       this.lastHeard = performance.now();
-      this.send({ type: 'on', pitch: e.midi, lag: e.lag + MIC_DELAY, sure: e.type === 'note', struck: !e.voice && (e.midi != null || e.tonal > 0.75), chords: false, sound: e.voice ? null : e.sound, soft: Boolean(e.soft), source: 'mic' });
+      this.send({ type: 'on', pitch: e.midi, lag: e.lag + MIC_DELAY, sure: e.type === 'note', struck: !e.voice && (e.midi != null || e.tonal > 0.75), chords: false, sound: e.sound, voice: e.voice, soft: Boolean(e.soft), source: 'mic' });
     }
   }
 

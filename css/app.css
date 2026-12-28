@@ -225,6 +225,13 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 #fall { grid-column: 1 / -1; grid-row: 3; min-height: 0; position: relative; }
 #stage { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; user-select: none; -webkit-user-select: none; }
 #not-heard { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); font-size: var(--size-note); line-height: 1.2; }
+#past { position: absolute; top: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px; animation: come .2s; }
+#past[hidden] { display: none; }
+#past .big { width: auto; min-height: 60px; padding: 0 26px 0 22px; box-shadow: 0 0 0 6px var(--back); }
+#past .round { width: 60px; height: 60px; background: var(--raised); box-shadow: 0 0 0 6px var(--back); }
+.paper #past { top: auto; bottom: 8px; }
+@keyframes come { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #past { animation: none; } }
 #count { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--size-count); font-weight: 800; pointer-events: none; }
 
 /* ---------- sheets and pages ---------- */
@@ -442,6 +449,8 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   #say { grid-area: 1 / 2; padding: 8px 2px; }
   #skip { grid-area: 1 / 3; } #pause { grid-area: 1 / 4; }
   #fall { grid-row: 2; }
+  #past { top: 4px; justify-content: flex-end; padding: 0 calc(env(safe-area-inset-right) + 12px); }
+  #past .big { min-height: 48px; font-size: var(--size-item); } #past .round { width: 48px; height: 48px; }
   .cue { padding: 0 18px; gap: 14px; }
   .cue .side { flex-direction: row; align-items: center; gap: 14px; font-size: var(--size-item); }
   .cue > svg { width: 34px; height: 34px; }

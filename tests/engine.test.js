@@ -303,3 +303,36 @@ test('by microphone, silence before the first key heard is not a mistake', () =>
   while (!s.finished) { s.tick(0.02); while (i < s.steps.length && s.pos >= s.steps[i].start) { if (i++) s.noteOn(s.steps[i - 1].notes[0].pitch, { chords: false, struck: true }); } }
   assert.deepEqual([s.result().missed, s.result().unchecked], [0, 1]);
 });
+
+// A sound with partials at these keys, as js/pitch.js hands it over.
+const soundOf = (keys, noise = 0) => {
+  const binHz = 48000 / 8192, diff = new Float64Array(4096);
+  let seed = 7;
+  for (let i = 1; i < diff.length; i++) { seed = (seed * 16807) % 2147483647; diff[i] = (noise * seed) / 2147483647; }
+  for (const k of keys) for (let h = 1; h < 7; h++) {
+    const mid = (h * 440 * 2 ** ((k - 69) / 12)) / binHz;
+    for (let i = Math.floor(mid) - 2; i <= mid + 3; i++) diff[i] += Math.exp(-((i - mid) ** 2)) / h;
+  }
+  return { diff, binHz };
+};
+
+test('waiting by microphone, only the sound of a wanted key moves the song on', () => {
+  const { s, events } = make(songById('jingle'), { mode: 'wait', hands: 'B', byMic: true });
+  const keys = s.current().notes.map((n) => n.pitch), heard = (sound, more = {}) => { s.tick(1); return s.noteOn(undefined, { sure: false, struck: true, chords: false, sound, ...more }); };
+  for (let i = 0; i < 6; i++) assert.equal(heard(soundOf([], 1)).type, 'unsure'); // a hiss
+  assert.equal(heard(soundOf(keys.map((k) => k + 1))).type, 'unsure'); // music next door
+  assert.equal(s.index, 0);
+  assert.equal(s.wrongs.length, 0);
+  assert.equal(events.filter((e) => e.type === 'stuck').length, 1);
+  heard(soundOf(keys));
+  assert.equal(s.index, 1);
+});
+
+test('what was skipped because it was not heard is no missed note', () => {
+  const { s } = make(songById('jingle'), { mode: 'wait', hands: 'B', byMic: true });
+  const n = s.current().notes.length;
+  s.skip(true);
+  assert.deepEqual([s.result().missed, s.result().unchecked], [0, n]);
+  s.skip();
+  assert.ok(s.result().missed > 0);
+});

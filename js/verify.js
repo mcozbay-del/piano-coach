@@ -5,7 +5,7 @@
 // each key has partials that no other expected key shares, and those are where
 // a mistake shows.
 
-import { identify, midiToFreq } from './pitch.js';
+import { identify, midiToFreq, tonality } from './pitch.js';
 
 const PARTIALS = 12;
 
@@ -72,3 +72,19 @@ export function fits({ diff, binHz }, key) {
   return level(key, [key + 12]) > 0.04 && level(key, [key + 19]) > 0.1
     && level(key) > 3 * Math.max(...[1, -1, 2, -2].map((d) => level(key + d)));
 }
+
+// How clearly a sound is that of these keys: 0 when it is made of something else, above CLEAR when it leaves no doubt.
+// Talk, knocks and machines have most of their sound beside the partials of any few keys. The numbers come from
+// four songs on a simulated piano, down to the softest level, against 34 kinds of household sounds and three voices.
+export function likeness({ diff, binHz }, keys) {
+  const lo = Math.ceil(80 / binHz), hi = Math.floor(4000 / binHz), near = new Uint8Array(hi);
+  for (const f of keys.flatMap(partialsOf)) {
+    const mid = f / binHz, reach = Math.max(1.5, mid * 0.008);
+    for (let i = Math.ceil(mid - reach); i <= mid + reach && i < hi; i++) near[i] = 1;
+  }
+  let on = 0, all = 0, top = 0;
+  for (let i = lo; i < hi; i++) { const p = diff[i] ** 2; all += p; if (near[i]) on += p; top = Math.max(top, diff[i]); }
+  if (!top || on < all * 0.4 || tonality(diff) < 0.94 - 0.04 * keys.length) return 0;
+  return on / all + 2.2 * Math.max(...keys.map((k) => evidence(diff, binHz, k, keys).level)) / top;
+}
+export const CLEAR = 1.03, TALKING = 0.15; // so much clearer it has to be while somebody seems to talk
