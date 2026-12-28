@@ -99,7 +99,7 @@ function findSymbols(page, sp) {
       }
       continue;
     }
-    if ((w > 1 || (w > 0.5 && h < 0.45)) && w / Math.max(h, 0.05) > 1.7) {
+    if ((w > 1 || (w > 0.3 && h < 0.45)) && w / Math.max(h, 0.05) > 1.7) {
       // Slurs and ties are long, thin and pointed. Everything else is a drawn symbol.
       let area = 0;
       for (const l of loops) l.forEach(([x, y], i) => { const [p, q] = l[(i + 1) % l.length]; area += x * q - p * y; });
