@@ -16,6 +16,7 @@ import { speak, titleIn } from './words.js';
 import { HANDS, barsText, endText, lengthWord, stepText } from './report.js';
 import { cover } from './covers.js';
 import { drawIcons, icon } from './icons.js';
+import { leaning, nearKeys, rings, wholePiano } from './first.js';
 import { askCards, handCards, wordCard, wrongCards } from './cards.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -123,9 +124,10 @@ const SHELVES = [
 $('#shelves').innerHTML = SHELVES.map(([v, text, model, look]) => { const c = cover(model, look); return `<button class="shelf" data-shelf="${v}" style="background: ${c.near}"><span class="art">${c.svg}</span><b>${text}</b></button>`; }).join('');
 
 function drawHome() {
-  const heard = input.source !== 'screen', kept = store.get('listens', ''), set = heard || chose || kept, now = heard || chose ? input.source : kept, source = $('#source');
-  source.innerHTML = `${icon({ midi: 'cable', mic: 'mic', screen: 'phone' }[now] || 'cable', 22)}${set ? '' : '<span>Connect your piano</span>'}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>`;
-  source.setAttribute('aria-label', heard || chose ? `${sourceText()}. ${heard ? pianoHeard ? 'Piano heard. ' : 'Not heard yet. ' : ''}Change` : set ? 'Piano' : 'Connect your piano');
+  const heard = input.source !== 'screen', kept = store.get('listens', ''), set = !unset(), now = heard || chose ? input.source : kept, source = $('#source');
+  source.classList.toggle('unset', !set);
+  source.innerHTML = set ? `${icon({ midi: 'cable', mic: 'mic', screen: 'phone' }[now] || 'cable', 22)}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>` : `${icon('mic', 22)}<span>Set the microphone</span>`;
+  source.setAttribute('aria-label', !set ? 'Set the microphone' : heard || chose ? `${sourceText()}. ${heard ? pianoHeard ? 'Piano heard. ' : 'Not heard yet. ' : ''}Change` : 'Piano');
 
   // The big card: the song that was left halfway, or else the last one that was open.
   const known = (kept) => kept && (findSong(kept.id) || catalogue.entry(kept.id)), last = store.get('resume', null), going = known(last), s = going || known(store.get('recent', null)) || songById('first-five'), c = coverOf(s);
@@ -224,7 +226,7 @@ $('#home').addEventListener('click', (e) => {
   if (does.keep === 'home') homeScreen();
 });
 $('#to-settings').onclick = () => showView('settings');
-$('#source').onclick = () => soundCheck();
+$('#source').onclick = () => { if (unset()) first(() => { closeSheet(); drawHome(); }); else soundCheck(); };
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; namesChosen = true; keep(); });
 const setCare = (v, byTest = false) => { settings.care = v; settings.lowered = byTest && v === 'low'; input.setCare(CARE[v]); $('#care').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); keep(); };
 segment($('#care'), settings.care, (v) => setCare(v));
@@ -554,6 +556,7 @@ function askRemove(mine) {
 
 // ---------- sound check ----------
 
+const MIC_OFF = '<div class="warn" role="status"><p><b>The microphone was switched off.</b></p></div>';
 const MIC_STOPPED = '<div class="warn" role="status"><p><b>The microphone was switched off.</b></p><p>Tap Microphone to switch it on again.</p></div>';
 let pianoHeard = false; // a note from the piano itself, in this visit
 async function soundCheck(then = () => drawHome(), problem = '') {
@@ -591,7 +594,8 @@ async function soundCheck(then = () => drawHome(), problem = '') {
     try {
       if (what === 'mic') {
         await input.startMic();
-        if (problem && chose) { closeSheet(); then(); } else testKeys('mic', then); // it only had to be switched on again
+        if (unset()) tryKeys(then);
+        else if (problem && chose) { closeSheet(); then(); } else testKeys('mic', then); // it only had to be switched on again
       }
       else { input.stopMic(); await input.startMidi(); testKeys('midi', then); }
     } catch (error) { soundCheck(then, explain(what, error)); }
@@ -670,30 +674,49 @@ $('#not-heard').onclick = () => { if (!running) return; stop(); remember(); tune
 // First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
 async function tune(then) {
   try { await input.startMic(); chose = true; store.set('listens', 'mic'); } catch (error) { soundCheck(then, explain('mic', error)); return; }
-  let falseNotes = 0, misses = 0, first = 0, tried = 0, test = null, room = 0;
-  const levels = [], lowered = settings.lowered;
-  if (lowered) setCare('normal'); // that was for the noise of last time
-  input.peak = 0;
+  let room = 0;
   const panel = openSheet(`<h2>Set the microphone</h2>
     <p id="ask" class="ask" role="status">Be quiet for a moment. I listen to the room.</p>
     <div class="heard">${TEST_KEYS.map(() => '<span></span>').join('')}</div>
     <div class="meter" aria-hidden="true"><i></i></div><p class="note" id="levels"></p>
     <p class="note" id="hint"></p>
     <div class="actions"><button class="main" data-do="missed" hidden>I pressed it, nothing happened</button><button class="quiet" data-do="close">Cancel</button></div>`,
-  () => { off(); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); });
+  () => { clearInterval(timer); test.stop(); });
   whenDeaf = () => soundCheck(then, MIC_STOPPED);
   const ask = $('#ask', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel);
+  const test = fiveKeys({
+    ask: (i, usual) => {
+      if (!i) { room = usual; missed.hidden = false; }
+      ask.textContent = i % 2 ? `Play ${name(TEST_KEYS[i])}` : `Play ${name(TEST_KEYS[i])}, softly`;
+      hint.textContent = 'The key is in the middle of the piano.';
+    },
+    heard: (i) => { const box = panel.querySelectorAll('.heard span')[i]; box.textContent = name(TEST_KEYS[i]); box.classList.add('on'); },
+    hint: (text) => { hint.textContent = text; },
+    done: ({ falseNotes, firsts }) => tuned(then, { falseNotes, first: firsts.filter(Boolean).length, room }),
+  });
+  const timer = setInterval(() => drawLevels(panel, room), 60);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'close') then();
+    if (what === 'missed') test.missed();
+  };
+}
+
+// The test itself, for the sheet above and for the first time. on: what to show.
+function fiveKeys(on) {
+  let falseNotes = 0, misses = 0, tried = 0, test = null;
+  const levels = [], firsts = [], lowered = settings.lowered; // firsts: heard at the first press, for each key
+  if (lowered) setCare('normal'); // that was for the noise of last time
+  input.peak = 0;
   const next = () => {
-    const i = test.index;
     tried = 0;
-    if (i >= TEST_KEYS.length) { tuned(then, { falseNotes, first, room }); return; }
-    ask.textContent = i % 2 ? `Play ${name(TEST_KEYS[i])}` : `Play ${name(TEST_KEYS[i])}, softly`;
-    hint.textContent = 'The key is in the middle of the piano.';
+    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts }); return; }
+    on.ask(test.index, room, firsts);
   };
   const miss = (why) => {
     tried++; misses++;
     const better = advise(settings.care, { falseNotes: 0, misses });
-    if (better !== settings.care && falseNotes < 2) { setCare(better); misses = 0; hint.textContent = `${why} I listen more closely now. Play it again.`; } else hint.textContent = `${why} Play it again.`;
+    if (better !== settings.care && falseNotes < 2) { setCare(better); misses = 0; on.hint(`${why} I listen more closely now. Play it again.`); } else on.hint(`${why} Play it again.`);
   };
   const off = input.listen((e) => {
     if (e.source !== 'mic' && e.type !== 'maybe') return;
@@ -702,28 +725,88 @@ async function tune(then) {
     if (e.type !== 'on') return;
     const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound });
     if (test.index > before) {
-      const box = panel.querySelectorAll('.heard span')[before];
-      box.textContent = name(TEST_KEYS[before]); box.classList.add('on');
-      if (!tried) first++;
+      firsts[before] = !tried;
+      on.heard?.(before);
       next();
-    } else if (said?.type === 'wrong') hint.textContent = (said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.';
+    } else if (said?.type === 'wrong') on.hint((said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.');
     else if (said?.type === 'unsure') miss('I heard something but could not tell which key.');
   });
-  const timer = setInterval(() => { if (!test) levels.push(input.level); drawLevels(panel, room); }, 60);
+  let room = 0;
+  const timer = setInterval(() => { if (!test) levels.push(input.level); }, 60);
   const wait = setTimeout(() => {
+    clearInterval(timer);
     test = new Session(TEST_SONG, { mode: 'wait', byMic: true });
     room = levels.sort((a, b) => a - b)[levels.length >> 1] || 0; // the usual level, talking included
     if (falseNotes > 1) setCare(advise(settings.care, { falseNotes, misses: 0 }), true);
-    missed.hidden = false;
     next();
   }, 3500);
+  return {
+    missed() {
+      if (!test) return;
+      if (tried < 3) { miss('I did not hear it.'); return; }
+      firsts[test.index] = false; test.skip(); next(); // nobody has to stay on one key
+    },
+    stop() { off(); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); },
+  };
+}
+
+// ---------- the first time ----------
+
+// Until it is known how the app listens here. Phones that have used the app before never see these pages.
+const unset = () => !store.get('listens', '') && input.source !== 'midi';
+const firstPage = (drawing, inside, onClose = null) => openSheet(`<div class="cover tall">${drawing}</div><div class="inside first">${inside}</div>`, onClose, true);
+
+function first(then, problem = '') {
+  const panel = firstPage(leaning(), `<h1>Let your phone hear you</h1>${problem || '<p>Lean the phone on the piano and turn the piano\'s sound up.</p>'}
+    <button class="big end-of-page" data-do="mic">${icon('mic', 26)}<span>${problem ? 'Try again' : 'Set the microphone'}</span></button><div class="pair"><button class="faint" data-do="other">Connect another way</button><button class="faint" data-do="later">Later</button></div>`);
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'other') soundCheck(then);
+    if (what === 'later') { input.use('screen'); chose = Boolean(song); closeSheet(); then(); }
+    if (what !== 'mic') return;
+    e.target.closest('button').disabled = true;
+    try { await input.startMic(); } catch (error) { if (panel.contains(e.target)) first(then, explain('mic', error)); return; }
+    if (panel.contains(e.target)) tryKeys(then); else input.use('screen');
+  };
+}
+
+const SOFT_KEY = 2; // one soft press shows whether the microphone has to listen more closely
+function tryKeys(then) {
+  const panel = openSheet(`<div class="top"><button class="round" data-do="close" aria-label="Back">${icon('no')}</button></div><div class="inside first try">
+    <div class="words"><h1 role="status">Be quiet for a moment</h1><p id="hint" role="status"></p><div id="rings">${rings([], TEST_KEYS.length, false)}</div></div>
+    <div class="where"><div id="whole">${wholePiano(null)}</div><div id="near">${nearKeys(null, name)}</div></div>
+    <div class="hears">${icon('mic', 24)}<div class="meter" aria-hidden="true"><i></i></div></div>
+    <button class="plain end-of-page" data-do="missed" style="visibility: hidden">I pressed it, it was not heard</button></div>`, () => { clearInterval(timer); test.stop(); }, true);
+  const title = $('h1', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel), timer = setInterval(() => drawLevels(panel), 60);
+  whenDeaf = () => first(then, MIC_OFF);
+  const test = fiveKeys({
+    ask: (i, room, firsts) => {
+      title.textContent = i === SOFT_KEY ? 'Now press it softly' : 'Press the lit key'; hint.textContent = '';
+      missed.style.visibility = '';
+      $('#rings', panel).innerHTML = rings(firsts, TEST_KEYS.length);
+      $('#whole', panel).innerHTML = wholePiano(TEST_KEYS[i]);
+      $('#near', panel).innerHTML = nearKeys(TEST_KEYS[i], name);
+    },
+    hint: (text) => { hint.textContent = text; },
+    done: (result) => { chose = true; store.set('listens', 'mic'); tried(then, result); },
+  });
   panel.onclick = (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
-    if (what === 'close') then();
-    if (what === 'missed') {
-      if (tried < 3) { miss('I did not hear it.'); return; }
-      test.skip(); next(); // nobody has to stay on one key
-    }
+    if (what === 'close') first(then);
+    if (what === 'missed') test.missed();
+  };
+}
+
+function tried(then, { falseNotes, firsts }) {
+  const good = firsts.filter(Boolean).length >= TEST_KEYS.length - 1, noisy = falseNotes > 1;
+  const panel = firstPage(leaning(good), `<h1>${good ? 'I can hear you well' : 'I did not hear some notes'}</h1>
+    ${noisy ? '<p>The room is noisy, talking can be taken for notes.</p>' : good ? '' : '<p>Turn the piano\'s sound up a little.</p>'}${rings(firsts, TEST_KEYS.length)}
+    ${good ? `<button class="big end-of-page" data-do="done">${song ? `${icon('play', 26)}<span>Start playing</span>` : '<span>OK</span>'}</button>`
+    : `<button class="big end-of-page" data-do="again">${icon('again', 26)}<span>Try again</span></button><div class="pair"><button class="faint" data-do="done">${song ? 'Play anyway' : 'Leave it'}</button></div>`}`);
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'done') { closeSheet(); then(); }
+    if (what === 'again') { try { await input.startMic(); tryKeys(then); } catch (error) { first(then, explain('mic', error)); } }
   };
 }
 
@@ -809,9 +892,9 @@ async function openSong(id, preset = {}, go = false) {
   stage.resize(); // it had no size while the menu was open
   prepare();
   const then = go ? start : setup;
-  if (input.source !== 'screen' || chose) then();
-  else if (listens) again(listens, then);
-  else soundCheck(then);
+  if (chose || (input.source !== 'screen' && !unset())) then();
+  else if (unset()) first(() => { prepare(); then(); });
+  else again(listens, then);
 }
 
 // Starts what worked last time, without asking for the three keys again. If notes are not heard, the button for that appears while playing.
@@ -830,7 +913,7 @@ async function again(what, then) {
 // Before playing: true when the app can hear again. The microphone may have been switched off meanwhile.
 async function listening(then) {
   const mine = session, byMic = input.source === 'mic' && plan.mode !== 'listen';
-  const slow = setTimeout(() => { if (session === mine && song) say('Switching the microphone on', ''); }, 300);
+  const slow = setTimeout(() => { if (session === mine && song) say('Switching the microphone on', 'If the phone asks for it, tap Allow.'); }, 300);
   try {
     if (byMic) await input.startMic(); else await sound.unlock();
   } catch (error) { if (session === mine && song) soundCheck(then, explain('mic', error)); return false; } finally { clearTimeout(slow); }

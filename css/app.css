@@ -10,6 +10,8 @@
   --main: #f6e3b4; --main-text: #10202a; --link: #5aaff5;
   /* bars that have passed: the cream, dimmed. Never the colour of a right note, because nobody says they were right. */
   --passed: #9c937a;
+  /* the drawing of the phone on the piano, and keys that are not asked for */
+  --wall: #2b5c78; --wall-light: #3d7796; --piano: #24485c; --piano-edge: #17384b; --key-far: #7f9099; --key-grey: #a9b3b4; --key-grey-name: #33424a;
   /* the kinds of files */
   --photo: #e4a5a2; --pdf: #eabd72; --sound: #8cc5de; --notes: #8ccbae;
   /* falling notes and keyboard */
@@ -304,6 +306,32 @@ details li { margin-bottom: 8px; }
 details .facts li { margin: 0; }
 details .note { margin-bottom: 10px; }
 
+/* the first time */
+.state.unset { border: 2.5px solid var(--main); color: var(--main); font-size: var(--size); }
+.cover.tall { height: min(372px, 52dvh); }
+.cover.tall svg { display: block; width: 100%; height: 100%; }
+.first { gap: 20px !important; text-align: center; }
+.page .cover + .first { padding-top: 24px; }
+.first p { text-wrap: balance; font-size: var(--size-item); color: var(--dim); }
+.first h1 + p { margin-top: -10px; }
+.first .warn { text-align: left; }
+.first .end-of-page { margin-top: auto; }
+.first .pair { display: flex; justify-content: space-between; margin: -10px 0 -8px; }
+.first .pair > :only-child { margin: 0 auto; }
+.faint { background: none; color: var(--dim); }
+.rings { display: flex; gap: 12px; justify-content: center; }
+.rings span { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--line); display: grid; place-items: center; }
+.rings .now { border-color: var(--main); }
+.rings .on { border: 0; background: var(--good); color: var(--ink); }
+.words { display: flex; flex-direction: column; gap: 12px; }
+.words p { min-height: 1.35em; margin: 0 !important; }
+.where { display: flex; flex-direction: column; gap: 14px; }
+.where svg { display: block; width: 100%; height: auto; }
+.where text { font: 800 var(--size-note) var(--font); fill: var(--key-grey-name); }
+.where text.on { font-size: 24px; fill: var(--ink); }
+.hears { display: flex; align-items: center; gap: 12px; color: var(--dim); }
+.hears .meter { flex: 1; background: var(--raised); }
+
 /* setting the microphone */
 p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 700; margin: 12px 0; }
 .field + .meter { margin-top: 12px; }
@@ -426,6 +454,12 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .page .cover + .inside .seg button { min-height: 40px; }
   .page .cover + .inside .stay { padding: 0 0 8px; }
   .page .modes button { min-height: var(--tap); flex-direction: row; }
+  .page .panel:has(> .cover.tall) { grid-template-columns: 1fr 1fr; }
+  .page .cover.tall { height: 100%; }
+  .page .cover + .first { gap: 14px !important; padding: 20px calc(env(safe-area-inset-right) + 16px) 12px 24px !important; }
+  .page .top:has(+ .try) { position: absolute; padding-top: 10px; }
+  .page .try { display: grid !important; grid-template: auto auto 1fr / 1fr 1fr; gap: 14px 28px !important; padding-top: 16px; }
+  .try .where { grid-area: 1 / 1 / span 3; align-self: center; padding-left: 60px; }
   .page .big { min-height: var(--tap); }
   .page .tile { min-height: 96px; }
   .end { display: grid !important; grid-template-columns: 196px minmax(0, 1fr); grid-auto-rows: min-content; column-gap: 28px !important; align-items: center; }

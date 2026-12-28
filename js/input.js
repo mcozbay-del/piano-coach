@@ -101,7 +101,7 @@ export class Input {
     let stream;
     try {
       // Phone calls need this processing. For music it destroys the notes.
-      stream = await this.askForMic(this.hadMic ? 6000 : 25000); // the first time somebody has to read the question
+      stream = await this.askForMic(this.hadMic ? 15000 : 25000); // the first time somebody has to read the question
       if (again) this.sound.build(); // on an iPhone the old context can stay deaf to a new microphone
       await this.sound.unlock();
       const context = this.sound.context;
