@@ -950,12 +950,12 @@ function deaf() {
 
 // ---------- the sheet of music ----------
 
-const PAPER_NO = { beat: 'This song has no beat, so I can\'t write it as notes.', exact: 'I can\'t write this song as notes without mistakes.', net: 'I need the internet for these notes once.' };
+const PAPER_NO = { beat: 'This song has no beat, so I can\'t write it as notes.', exact: 'I can\'t write this song as notes without mistakes.', corrected: 'You corrected notes in this song, so there is no sheet of it any more.', net: 'I need the internet for these notes once.' };
 let sheetTools = null, scores = new Map(); // scores: song id -> the source's own print
 
 const pitchOf = (written) => { const [, letter, signs, octave] = /^([A-G])([#b]*)(-?\d+)$/.exec(written); return { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter] + (signs[0] === 'b' ? -signs.length : signs.length) + 12 * (Number(octave) + 1); };
 
-const neverPaper = () => (song.loose ? PAPER_NO.beat : song.print === false || (song.own && !song.score) ? PAPER_NO.exact : '');
+const neverPaper = () => (song.loose ? PAPER_NO.beat : song.print === false || (song.own && !song.score) ? (song.corrected ? PAPER_NO.corrected : PAPER_NO.exact) : '');
 // { sheet } drawn from this session's song, or { why }.
 async function paperFor(run) {
   if (neverPaper()) return { why: neverPaper() };

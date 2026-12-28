@@ -295,6 +295,8 @@ test('with too few notes checked and wrong sounds, the result names keys and noi
   const said = endText(result, { hands: 'R', byMic: true });
   assert.match(said.why, /wrong keys, but also talk/);
   assert.ok(said.facts.includes('22 wrong keys')); // never hidden
+  const some = endText({ ...result, accuracy: 0.4, checked: 0.5, judged: 16, right: 16, unchecked: 16 }, { hands: 'R', byMic: true });
+  assert.match(some.why, /also talk/);
 });
 test('by microphone, silence before the first key heard is not a mistake', () => {
   const { s } = make(songById('ode'), { mode: 'time', hands: 'R', byMic: true }); let i = 0;

@@ -346,6 +346,7 @@ function readSystem(system, state) {
       const edge = b.at(Math.max(b.x0, Math.min(b.x1, stem.x)));
       if (!edge || (edge[0] + edge[1]) / 2 < stem.y0 - sp * 0.5 || (edge[0] + edge[1]) / 2 > stem.y1 + sp * 0.5) continue;
       if (stem.heads.some((h) => near(h.cy, (edge[0] + edge[1]) / 2, sp * 0.8))) continue;
+      if (stem.heads.every((h) => h.small) && edge[1] - edge[0] > sp * 0.42) continue; // the thick beam of the notes beside small ones
       stem.beams.push(b);
       if (b.x0 < stem.x - sp * 0.3) left++;
       if (b.x1 > stem.x + sp * 0.3) right++;
@@ -625,7 +626,7 @@ export function readScore(pages, times = []) {
 function readBars(pages, times) {
   const state = { clef: [], key: [new Array(7).fill(0), new Array(7).fill(0)] };
   const read = pages.map(readPage), notes = [], bars = [], openTies = [], printed = [], keyNow = [[], []].map(() => new Array(7).fill(0));
-  let clock = 0, want = 0, timeKnown = false, twoHands = false;
+  let early = null, clock = 0, want = 0, timeKnown = false, twoHands = false;
   const systems = read.flatMap((p) => p.systems);
   systems.forEach((system, index) => {
     if (system.staves.length > 1) twoHands = true;
@@ -642,7 +643,7 @@ function readBars(pages, times) {
       const chords = r.chords.filter((c) => inBar(c.x));
       const main = chords.filter((c) => !c.small);
       const everyRest = r.rests.filter((q) => inBar(q.x));
-      if (!main.length && !everyRest.length) continue;
+      if (!main.length && !everyRest.length) { early = time || early; continue; } // before a repeat sign
       // A whole rest alone in its staff means "nothing in this bar".
       const rests = everyRest.filter((q) => !(q.whole && !main.some((c) => c.list.some((h) => h.staff === q.staff)) && !everyRest.some((o) => o !== q && o.staff === q.staff)));
       const events = [...main, ...rests];
@@ -693,7 +694,8 @@ function readBars(pages, times) {
       // What the page says about time and place, for a player who corrects this bar.
       const here = everyRest.map((q) => Object.assign(q, { alone: !rests.includes(q) })), before = [...keyNow];
       const keyAt = (staff) => (x) => r.keyChanges.filter((k) => k.staff === staff && k.x < x).at(-1)?.key ?? before[staff];
-      printed.push({ r, start: clock, length, bar, x0: from, x1: to, main, small: chords.filter((c) => c.small), rests: here, at: new Map([...here.map((q) => [q, solved.times.get(q) ?? 0]), ...starts]), time, later, keys: system.staves.map((_, s) => keyAt(s)) });
+      printed.push({ r, start: clock, length, bar, x0: from, x1: to, main, small: chords.filter((c) => c.small), rests: here, at: new Map([...here.map((q) => [q, solved.times.get(q) ?? 0]), ...starts]), time: time || early, later, keys: system.staves.map((_, s) => keyAt(s)) });
+      early = null;
       const handOf = (staff) => (twoHands && staff ? 'L' : 'R');
       bar.rests = rests.map((q) => ({ hand: handOf(q.staff), at: solved.times.get(q), dur: q.dur }));
       bar.staves = system.staves.map((s, i) => ({ hand: handOf(i), bottom: s.bottom, gap: sp, clef: r.clefAt(i, to), key: [...(r.keyChanges.filter((k) => k.staff === i && k.x < to).at(-1)?.key ?? state.key[i])] }));
@@ -706,23 +708,29 @@ function readBars(pages, times) {
       const b = here.filter((n) => n.natural === t.natural && n.head.staff === t.head.staff).sort((p, q) => p.start - q.start)[0];
       if (b && near(b.start, t.start + t.dur, 0.05) && !(b.signed && b.pitch !== t.pitch)) join(t, b);
     }
+    // The nearest pairs of a curve and a note go first, so that each curve of a chord finds its own note.
+    const tries = [], used = new Set();
     for (const a of r.arcs) {
-      const starts = here.filter((n) => a.left[0] > n.head.x0 && a.left[0] < n.head.x1 + sp * 1.4 && near(a.left[1], n.y, sp * 1.3));
-      let done = false;
       // A curve that hangs down belongs to the note above its ends, one that rises to the note below.
       const hangs = a.y1 - a.left[1] > a.left[1] - a.y0, off = (n) => Math.abs(a.left[1] - n.y) + ((hangs ? n.y > a.left[1] : n.y < a.left[1]) ? sp : 0);
-      for (const n of starts.sort((p, q) => off(p) - off(q))) {
-        const end = here.find((m) => m !== n && m.natural === n.natural && m.head.staff === n.head.staff && m.start > n.start && near(m.start, n.start + n.dur, 0.05) && a.right[0] < m.head.x1 && near(a.left[1], a.right[1], sp * 0.3) && a.right[0] > m.head.x0 - sp * 1.6 && near(a.right[1], m.y, sp * 1.3));
-        const plain = end && !end.tied && end.pitch !== n.pitch && !end.signed;
-        if (plain) { bars[n.bar].doubtful = true; bars[end.bar].doubtful = true; } // a slur or a tie, hard to say which
-        if (end && !end.tied && (end.pitch === n.pitch || (!end.signed && a.left[0] > n.head.cx + sp * 0.2 && a.right[0] < end.head.cx - sp * 0.05))) {
-          const how = curveKind(a, n, end, sp);
-          if (how === 'unsure') bars[n.bar].doubtful = bars[end.bar].doubtful = true;
-          if (how !== 'slur') join(n, end);
-          done = true; break;
-        }
+      for (const n of here) if (a.left[0] > n.head.x0 && a.left[0] < n.head.x1 + sp * 1.4 && near(a.left[1], n.y, sp * 1.3)) tries.push({ a, n, off: off(n) });
+    }
+    tries.sort((p, q) => p.off - q.off);
+    for (const { a, n } of tries) {
+      if (used.has(a) || n.tieOn) continue;
+      const end = here.find((m) => m !== n && m.natural === n.natural && m.head.staff === n.head.staff && m.start > n.start && near(m.start, n.start + n.dur, 0.05) && a.right[0] < m.head.x1 && near(a.left[1], a.right[1], sp * 0.3) && a.right[0] > m.head.x0 - sp * 3 && near(a.right[1], m.y, sp * 1.3));
+      const plain = end && !end.tied && end.pitch !== n.pitch && !end.signed;
+      if (plain) { bars[n.bar].doubtful = true; bars[end.bar].doubtful = true; } // a slur or a tie, hard to say which
+      if (end && !end.tied && (end.pitch === n.pitch || (!end.signed && a.left[0] > n.head.cx + sp * 0.2 && a.right[0] < end.head.cx - sp * 0.05))) {
+        const how = curveKind(a, n, end, sp);
+        if (how === 'unsure') bars[n.bar].doubtful = bars[end.bar].doubtful = true;
+        if (how !== 'slur') join(n, end);
+        used.add(a);
       }
-      if (!done && a.right[0] > system.x1 - sp * 2.5 && starts.length && curveKind(a, starts[0], null, sp) !== 'slur') openTies.push(starts[0]);
+    }
+    for (const { a, n } of tries) {
+      if (used.has(a) || n.tieOn || openTies.includes(n) || a.right[0] <= system.x1 - sp * 2.5 || curveKind(a, n, null, sp) === 'slur') continue;
+      openTies.push(n); used.add(a);
     }
     system.staves.forEach((_, s) => {
       state.clef[s] = r.clefAt(s, 1e9);

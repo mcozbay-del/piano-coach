@@ -54,11 +54,12 @@ export function endText(result, { hands, byMic }) {
     : lost ? 'If you did play them, turn the piano up a little and put the phone closer.'
     : percent == null && byMic && hands !== 'B' && result.wrong ? 'I could check too few notes for a score, and some sounds fit none of them. Those can be wrong keys, but also talk or music in the room.'
     : percent == null && result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : '';
+  const doubt = !why && byMic && hands !== 'B' && partly && result.wrong >= 5 ? 'Some sounds fit no note here. Those can be wrong keys, but also talk or music in the room.' : '';
   const scores = [], share = (v) => `${Math.floor(v * 100)}%`;
   if (!quiet && percent != null) {
     scores.push(partly ? [`${result.right} of ${result.judged}`, 'checked notes right', `${plural(result.unchecked, 'note', 'notes')} not checked`] : [share(result.accuracy), result.mode === 'wait' ? 'right keys first time' : 'right keys']);
     if (result.onTime != null) scores.push([share(result.onTime), 'on time']);
     if (result.heldWell != null) scores.push([share(result.heldWell), 'held long enough']);
   }
-  return { percent, partly, weak, facts, headline, why, scores, quiet, unheard, gap, where };
+  return { percent, partly, weak, facts, headline, why: why || doubt, scores, quiet, unheard, gap, where };
 }
