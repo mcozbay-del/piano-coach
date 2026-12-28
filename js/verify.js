@@ -84,7 +84,7 @@ export function likeness({ diff, binHz }, keys) {
   }
   let on = 0, all = 0, top = 0;
   for (let i = lo; i < hi; i++) { const p = diff[i] ** 2; all += p; if (near[i]) on += p; top = Math.max(top, diff[i]); }
-  if (!top || on < all * 0.4 || tonality(diff) < 0.94 - 0.04 * keys.length) return 0;
+  if (!top || on < all * 0.4 || tonality(diff) < 0.9 - 0.04 * keys.length) return 0;
   return on / all + 2.2 * Math.max(...keys.map((k) => evidence(diff, binHz, k, keys).level)) / top;
 }
 export const CLEAR = 1.03, TALKING = 0.15; // so much clearer it has to be while somebody seems to talk
