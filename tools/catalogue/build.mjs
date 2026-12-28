@@ -8,7 +8,7 @@ import { readMusicXml } from '../../js/score/musicxml.js';
 import { printed, pack, unpack } from '../../js/score/printed.js';
 import { engrave } from '../../js/sheet.js';
 import { faults as misread, readable } from '../../js/check.js';
-import { readDump } from './lily.mjs';
+import { readDump, readForce } from './lily.mjs';
 import { JSDOM } from 'jsdom';
 
 globalThis.DOMParser = new JSDOM('').window.DOMParser;
@@ -138,6 +138,16 @@ function sheetOf(pick, p) {
   return why ? null : score;
 }
 
+// The printed loudness and pedal, moved along with the notes. Empty lists are left out.
+function forceOf(p) {
+  const back = (t) => r3(Math.max(0, t - (p.moved || 0))), f = p.force;
+  if (!f) return undefined;
+  const same = new Set(), once = (row) => { const k = row.join(); if (same.has(k)) return false; same.add(k); return true; }, end = p.starts.at(-1);
+  const out = { marks: f.marks?.map(([t, ...v]) => [back(t), ...v]), hairs: f.hairs?.map(([a, b, ...v]) => [back(a), back(b), ...v]), accents: f.accents?.map(([t, ...v]) => [back(t), ...v]), pedal: f.pedal?.map(([a, b]) => [back(a), back(b)]) };
+  const kept = Object.entries(out).map(([name, rows]) => [name, (rows || []).filter((row) => row[0] < end && once([name, ...row])).sort((a, b) => a[0] - b[0])]).filter(([, rows]) => rows.length);
+  return kept.length ? Object.fromEntries(kept) : undefined;
+}
+
 const songs = [], refused = [];
 const typical = new Map(picks('typical.txt').map(({ key }) => key.split(' ')).map(([key, bpm, how]) => [key, { bpm: Number(bpm), recorded: how === 'recorded' }]));
 function add(pick, piece, credit) {
@@ -176,7 +186,7 @@ for (const s of json(`${mutopia}/mut.json`)) {
   const by = pick.by || COMPOSERS[x.comp], same = by + s.notes.slice(0, 60).map((n) => n[0]).join();
   if (seen.has(same)) continue;
   seen.add(same);
-  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep, print: () => { const f = `${mutopia}/sheet/${job}.txt`; return fs.existsSync(f) ? readDump(f) : null; } }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}`, ...(x.own ? { simple: true } : {}) });
+  add({ ...pick, by }, { speeds: s.speeds, lost: s.lost, beats: s.beats, starts: s.starts, notes: s.notes, repeats: s.rep, force: readForce(`${mutopia}/force/${job}.txt`), print: () => { const f = `${mutopia}/sheet/${job}.txt`; return fs.existsSync(f) ? readDump(f) : null; } }, { from: 'Mutopia Project', who: x.maint, licence, url: `https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=${x.foot.split('-').at(-1)}`, ...(x.own ? { simple: true } : {}) });
 }
 
 const scores = new Map(json(`${pdmx}/cand.json`).map((x) => [path.basename(x.path, '.json'), x]));
@@ -213,7 +223,7 @@ for (const pick of picks('pdmx.txt')) {
   if (wrong) { refused.push(`${pick.key} ${pick.title}: ${wrong} of ${bars.length} bars do not add up`); continue; }
   if (score.guessedHands) shareHands(pick.key, notes, starts);
   add(pick, {
-    print: () => score.print,
+    print: () => score.print, force: score.force,
     guessedHands: score.guessedHands, speeds: score.tempos || (score.bpm ? [[0, score.bpm]] : []), beats, starts, repeats: score.repeats,
     notes: notes.map((n) => [n.pitch, r3(n.start), r3(n.dur), n.hand, n.written, 0, n.grace ? 1 : 0]).filter((n) => n[2] > 0).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
   }, { from: 'PDMX', who: info.user.name, licence: LICENCES[x.lic], url: `https://musescore.com/score/${info.id}` });
@@ -226,7 +236,7 @@ fs.mkdirSync(`${out}/sheets`, { recursive: true });
 songs.sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }));
 let size = 0;
 for (const s of songs) {
-  const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, tempos: piece.tempos, guessedBpm: piece.guessed || undefined, unchecked: piece.faults.share > 0.02 || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, guessedHands: piece.guessedHands || undefined, credit: s.credit, notes: piece.notes });
+  const { piece } = s, text = JSON.stringify({ bpm: piece.bpm, tempos: piece.tempos, guessedBpm: piece.guessed || undefined, unchecked: piece.faults.share > 0.02 || undefined, beats: piece.beats, starts: piece.starts, repeats: piece.repeats || undefined, guessedHands: piece.guessedHands || undefined, credit: s.credit, force: forceOf(piece), notes: piece.notes });
   fs.writeFileSync(`${out}/${s.id}.json`, text);
   size += text.length;
   if (s.sheet) fs.writeFileSync(`${out}/sheets/${s.id}.json`, JSON.stringify(s.sheet));

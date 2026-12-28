@@ -24,6 +24,7 @@ export function toSong(score, { id, title, kind = 'PDF' }) {
   // Only a file that says how it is printed gives a sheet. Nothing about it is guessed.
   const page = score.print && !score.print.why ? printed(score.print, song.barStarts, song.notes) : null;
   if (page?.score) song.score = pack(page.score);
+  if (score.force) song.force = score.force;
   if (kind === 'PDF') song.reader = READER;
   return song;
 }

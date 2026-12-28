@@ -1,5 +1,6 @@
 // Reads what sheet.ily wrote: the print of a LilyPond piece, for js/score/printed.js.
 import fs from 'node:fs';
+import { readSign } from '../../js/force.js';
 
 const number = (t) => { const [a, b = 1] = t.split('/').map(Number); return a / b; };
 const ALTER = { 0: '', 0.5: '#', '-0.5': 'b', 1: '##', '-1': 'bb' };
@@ -62,4 +63,25 @@ export function readDump(file, which = 0) {
   if (low.some(([t, f]) => key.findLast(([at]) => at <= t + 0.01)?.[1] !== f) || (low.length && key.some(([t, f]) => low.findLast(([at]) => at <= t + 0.01)?.[1] !== f))) return { why: 'two key signatures' };
   open.forEach((o, staff) => { if (o) ottavas.push([staff, o.t, Infinity, o.by]); });
   return { items, key, time, clefs, ottavas, ties: raw.T.map((t) => [t[1], t[2]]), bars: bars.map((b) => b.at) };
+}
+
+// Reads what force.ily wrote: how loud it is printed, in the form of js/force.js. null when nothing is.
+export function readForce(file) {
+  if (!fs.existsSync(file)) return null;
+  const heads = new Map(), rows = { D: [], H: [], A: [], P: [] };
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const w = line.trim().split(' ');
+    if (w[0] === 'SCORE' && heads.size) break; // like readDump(): the first one with notes
+    if (w[0] === 'N') heads.set(w[1], [...(heads.get(w[1]) || []), Number(w[2])]); else rows[w[0]]?.push(w.slice(1));
+  }
+  const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length, staves = [...heads].sort((a, b) => mean(b[1]) - mean(a[1])).map(([id]) => id);
+  if (!staves.length || staves.length > 2) return null;
+  const who = (id) => (staves.length > 1 && id === staves[1] ? 'L' : id === staves[0] ? 'R' : 'B'), beat = (t) => number(t) * 4, pedal = [];
+  let down = null;
+  for (const [at, way] of rows.P) { const t = beat(at); if (down != null && t > down) pedal.push([down, t]); down = way === 'down' ? t : null; }
+  return {
+    marks: rows.D.map(([staff, at, sign]) => [beat(at), who(staff), sign]).filter(([, , sign]) => readSign(sign)),
+    hairs: rows.H.filter((h) => h[2] !== '?').map(([staff, from, to, way]) => [beat(from), beat(to), who(staff), way === 'louder' ? 1 : -1]).filter(([a, b]) => b > a),
+    accents: rows.A.filter((a) => a[2] === 'accent' || a[2] === 'marcato').map(([staff, at, kind]) => [beat(at), who(staff), kind]), pedal,
+  };
 }

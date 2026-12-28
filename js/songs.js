@@ -81,7 +81,8 @@ const deckLeft = 'C3+E3+G3/4 | C3+E3+G3 | G2+D3/2 C3+E3 | G2+D3/2 C3+E3';
 
 const source = [
   {
-    id: 'gnossienne', also: 'Gnosyen', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', print: true, bpm: 72, beats: 4, free: true, start: 'easy',
+    id: 'gnossienne', also: 'Gnosyen', level: 2, group: 'Piano pieces', title: 'Gnossienne No. 1', by: 'Erik Satie', print: true, force: { marks: [[0, 'R', 'p'], [28, 'R', 'f'], [36, 'R', 'p'], [64, 'R', 'f'], [72, 'R', 'f'], [88, 'R', 'f'], [152, 'R', 'f'], [296, 'R', 'f']], hairs: [[20, 25, 'R', -1], [56, 61, 'R', -1]] }, // as printed in the Mutopia edition
+    bpm: 72, beats: 4, free: true, start: 'easy',
     about: 'Slow and free. Four short themes that keep coming back.',
     credit: 'Notes follow the Mutopia Project edition by Knute Snortum (CC BY-SA 4.0), after Salabert, 1913.',
     right: gnossienneRight, left: gnossienneLeft,

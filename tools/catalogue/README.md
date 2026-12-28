@@ -9,6 +9,7 @@ Run `npm install` in this folder once. Then:
 
 - `conv.sh <file.ly> <name>` runs LilyPond with `dump.ily`, which writes every note, bar and tie as text instead of drawing it.
 - `sheet.sh <file.ly> <name>` does the same with `sheet.ily`, which writes how the piece is printed: staves, voices, note values, rests, ties, clefs. `lily.mjs` reads it. The files belong in `<mutopia folder>/sheet/`.
+- `force.sh <file.ly> <name>` does it with `force.ily`, which writes the printed loudness, accents and pedal, for the player. The files belong in `<mutopia folder>/force/`.
 - `collect.py` joins those with `mut.py` into `mut.json`.
 - `node build.mjs <mutopia folder> <pdmx folder>` picks, checks and writes the pieces.
 

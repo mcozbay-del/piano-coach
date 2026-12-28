@@ -32,7 +32,7 @@ export function toSong(entry, piece) {
   const { from, who, licence, url, simple } = piece.credit;
   return {
     id: entry.id, print: entry.print, title: entry.title, by: entry.by, level: entry.level, bpm: piece.bpm, tempos: piece.tempos, beatsPerBar: piece.beats, bars: piece.starts.length - 1, barStarts: piece.starts,
-    hasLeft: notes.some((n) => n.hand === 'L'), start: entry.left ? 'easy' : 'full', notes,
+    hasLeft: notes.some((n) => n.hand === 'L'), start: entry.left ? 'easy' : 'full', notes, ...(piece.force ? { force: piece.force } : {}),
     credit: [
       piece.unchecked ? 'Notes not checked yet: some places look odd for one hand, so trust your ear.' : '',
       piece.repeats ? 'Repeat signs are not followed. Each part plays once.' : '',

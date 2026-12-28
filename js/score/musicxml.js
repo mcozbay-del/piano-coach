@@ -3,6 +3,7 @@
 import { splitHands } from './hands.js';
 import { tempoMap } from '../songs.js';
 import { fail } from './fail.js';
+import { readSign } from '../force.js';
 
 const TYPES = { breve: 0.5, whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64 };
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -51,8 +52,10 @@ export async function readMusicXml(bytes) {
   // The print as it stands, for the sheet: see printed.js.
   const print = { items: [], key: [], time: [], clefs: [], ottavas: [] }, second = (el) => (piano ? (text(el, 'staff') === '2' ? 1 : 0) : null);
   let graces = 0;
+  const force = { marks: [], hairs: [], accents: [], pedal: [] }, loud = { accent: 'accent', 'strong-accent': 'marcato' }; // see js/force.js
   use.forEach((part, partNumber) => {
     let start = 0, division = 1, beats = 4;
+    const wedges = new Map();
     const ties = new Map();
     [...part.children].filter((m) => m.tagName === 'measure').forEach((measure, number) => {
       let at = 0, last = 0, long = 0, astray = false;
@@ -82,6 +85,20 @@ export async function readMusicXml(bytes) {
           if (open) open[2] = start + at;
           if (type === 'down' || type === 'up') { print.ottavas.push([staff, start + at, Infinity, type === 'down' ? 1 : -1]); if (!['8', null].includes(eighth.getAttribute('size'))) print.why = 'two octaves up'; }
         }
+        if (el.tagName === 'direction' && el.getAttribute('print-object') !== 'no') {
+          const when = start + at + (Number(text(el, ':scope > offset')) || 0) / division, who = piano ? { 1: 'R', 2: 'L' }[text(el, 'staff')] || 'B' : partNumber ? 'L' : 'R';
+          for (const d of el.querySelectorAll('direction-type > dynamics')) if (d.getAttribute('print-object') !== 'no') for (const c of d.children) force.marks.push([when, who, c.tagName === 'other-dynamics' ? c.textContent.trim() : c.tagName]);
+          for (const w of el.querySelectorAll('direction-type > wedge')) {
+            const key = w.getAttribute('number') || '1', type = w.getAttribute('type'), open = wedges.get(key);
+            if (type === 'stop' && open) { if (when > open.at) force.hairs.push([open.at, when, open.who, open.way]); wedges.delete(key); }
+            if (type === 'crescendo' || type === 'diminuendo') wedges.set(key, { at: when, who, way: type === 'crescendo' ? 1 : -1 });
+          }
+          for (const p of el.querySelectorAll('direction-type > pedal')) {
+            const type = p.getAttribute('type'), open = force.pedal.at(-1);
+            if (['start', 'stop', 'change'].includes(type) && open?.length === 1) { if (when > open[0]) open.push(when); else force.pedal.pop(); }
+            if (type === 'start' || type === 'change') force.pedal.push([when]);
+          }
+        }
         if (el.tagName === 'backup') at -= Number(text(el, 'duration')) / division;
         if (el.tagName === 'forward') at += Number(text(el, 'duration')) / division;
         if (el.tagName !== 'note' || el.querySelector('cue')) continue;
@@ -106,6 +123,7 @@ export async function readMusicXml(bytes) {
         if (!step || (!dur && !grace)) continue;
         const alter = Math.round(Number(text(el, 'pitch > alter')) || 0), pitch = 12 * (Number(text(el, 'pitch > octave')) + 1) + STEPS[step] + alter;
         const hand = piano ? (text(el, 'staff') === '2' ? 'L' : 'R') : partNumber ? 'L' : 'R', key = `${hand}${pitch}`;
+        for (const [tag, kind] of Object.entries(loud)) if (el.querySelector(`notations > articulations > ${tag}`) && !force.accents.some(([t, h]) => t === start + from && h === hand)) force.accents.push([start + from, hand, kind]);
         const letters = step + (alter > 0 ? '#'.repeat(alter) : 'b'.repeat(-alter));
         const marks = [...el.querySelectorAll(':scope > tie')].map((t) => t.getAttribute('type')), open = ties.get(key);
         print.items.push({ ...item, keys: [{ pitch, written: letters + text(el, 'pitch > octave'), tieStart: marks.includes('start'), tieEnd: marks.includes('stop') }] });
@@ -143,7 +161,14 @@ export async function readMusicXml(bytes) {
   if (alone && Math.min(...notes.map((n) => n.pitch)) < 55) splitHands(notes);
   notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
   return {
-    ottavas, print, title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
+    ottavas, print, force: tidyForce(force), title: text(doc, 'work > work-title') || text(doc, 'movement-title'), ...tempoMap(speeds, bars.at(-1).start + bars.at(-1).length), beatsPerBar, bars, notes,
     guessedHands: alone && notes.some((n) => n.hand === 'L'), skippedStaves: Boolean(piano) && parts.length > 1, repeats: Boolean(doc.querySelector('repeat')),
   };
+}
+
+// Only what was closed and can be read, and null when nothing is left.
+function tidyForce({ marks, hairs, accents, pedal }) {
+  const round = (row) => row.map((v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)), byTime = (a, b) => a[0] - b[0];
+  const out = { marks: marks.filter(([, , sign]) => readSign(sign)), hairs, accents, pedal: pedal.filter((p) => p.length === 2) }, kept = Object.entries(out).filter(([, rows]) => rows.length);
+  return kept.length ? Object.fromEntries(kept.map(([name, rows]) => [name, rows.map(round).sort(byTime)])) : null;
 }
