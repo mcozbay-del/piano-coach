@@ -12,6 +12,7 @@ export function faults(sheet) {
   for (const bar of bars) {
     const long = bar.end - bar.start, key = Array(7).fill(0), pieces = {}, now = { R: [], L: [] }, bracket = bar.items.filter((q) => q.t === 'count');
     for (let i = 0; i < Math.abs(bar.key); i++) key[bar.key > 0 ? SHARPS[i] : SHARPS[6 - i]] = Math.sign(bar.key);
+    for (const q of bracket) if (q.evs.length === 1) say(bar, 'count', `a ${q.n} over a single note`);
     const value = (ev, base, dots) => { const q = bracket.find((o) => o.evs.includes(ev)); return (base * (2 - 0.5 ** dots) * (q ? q.m ?? PER[q.n] : 1)) / (q?.n || 1); };
     for (const h of hands) {
       const mine = bar.items.filter((q) => q.h === h), small = mine.filter((q) => q.t === 'glyph' && CLEF[q.c]), signs = mine.filter((q) => q.t === 'glyph' && q.c in SIGN), held = new Map(), used = new Set(), taken = new Map();
