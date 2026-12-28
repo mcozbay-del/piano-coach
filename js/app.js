@@ -1513,9 +1513,9 @@ function onSession(e) {
     }
     case 'unsure':
       if (session.current()?.unsure >= 2) offerTune();
-      say('I could not hear that', session.mode === 'wait' ? 'Not counted as a mistake. Play it again.' : 'Not counted as a mistake.', 'unsure');
+      say('I could not hear that', session.mode === 'wait' ? 'Not counted as a mistake. Play it again.' : 'Not counted as a mistake.', 'unsure', session.mode === 'wait' ? 2000 : 0);
       break;
-    case 'faint': offerTune(); say('That was very soft', 'Play a little louder, or turn the piano up', 'unsure'); break;
+    case 'faint': offerTune(); say('That was very soft', 'Play a little louder, or turn the piano up', 'unsure', 2000); break;
     case 'wrong': {
       const target = e.wanted.length === 1 ? e.wanted[0].pitch : null;
       const octave = target != null && (e.pitch - target) % 12 === 0;

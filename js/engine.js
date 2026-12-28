@@ -265,15 +265,17 @@ export class Session {
     const step = this.current();
     if (!step) return null;
     // By microphone nothing but the sound of a wanted key moves the song on, however often something is heard.
-    if (!chords && sound && !this.shows(step, pitch, sure, sound, voice)) {
+    const shown = chords || !sound || this.shows(step, pitch, sure, sound, voice);
+    if (!shown) {
       const before = this.steps[this.index - 1];
       if (sure && this.isGrace(pitch, step.start)) return this.say({ type: 'grace', pitch });
       if (sure && this.isOtherHand(pitch, step.start)) return null;
       if (before && this.clock - before.doneAt < (sure ? 0.35 : 0.1)) return null; // the rest of the last press
-      const other = sure && !voice && step.notes.length === 1 && pitch !== step.notes[0].pitch && likeness(sound, [pitch]) > CLEAR;
+      const other = sure && !voice && step.notes.length === 1 && pitch !== step.notes[0].pitch && likeness(sound, [pitch]) > CLEAR
+        && !(this.isMasked(step) && this.isEcho(pitch, step.start)); // a ringing string can sound like that too
       if (!other) { this.strayAt = this.clock; return this.vague(step, pitch); }
     }
-    if (!chords && step.notes.length === 1 && this.isHeard(step.notes[0].pitch, pitch, struck, sound)) { pitch = step.notes[0].pitch; sure = true; }
+    if (shown && !chords && step.notes.length === 1 && this.isHeard(step.notes[0].pitch, pitch, struck, sound)) { pitch = step.notes[0].pitch; sure = true; }
     const fits = step.notes.some((n) => n.pitch === pitch);
     if (!fits && sure && this.isGrace(pitch, step.start)) return this.say({ type: 'grace', pitch });
     // After a step was let through unchecked, more of the same press can follow:
