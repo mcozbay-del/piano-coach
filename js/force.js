@@ -25,8 +25,8 @@ export function readSign(sign) {
 // The loudness of one hand along the song, as pieces { from, to, a, b } that follow each other.
 function course(marks, hairs) {
   const signs = marks.map(([at, , sign]) => ({ at, ...readSign(sign) })).filter((s) => s.level != null).sort((x, y) => x.at - y.at), first = signs[0];
-  // Before the first sign: mf. But a soft sign near the start, with no hairpin leading to it, says how the song begins.
-  const start = first && first.level < MF && first.at <= SOON && !hairs.some(([from]) => from < first.at) ? first.level : MF, line = [{ from: -Infinity, to: -Infinity, a: start, b: start }];
+  // Before the first sign: mf. But a soft sign near the start, with nothing printed before it, says how the song begins.
+  const start = first && first.level < MF && first.at <= SOON && ![...hairs, ...marks].some(([from]) => from < first.at) ? first.level : MF, line = [{ from: -Infinity, to: -Infinity, a: start, b: start }];
   const events = [...signs.map((s) => ({ at: s.at, level: s.level })), ...hairs.map(([from, to, , way]) => ({ at: from, to, way }))].sort((x, y) => x.at - y.at || (x.way ? 1 : 0) - (y.way ? 1 : 0));
   // A hairpin with no sign at its end goes one step from the last printed sign and never further, however many follow each other.
   let printed = start, before = 0; // before: which way the last such hairpin went since that sign

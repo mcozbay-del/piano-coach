@@ -59,6 +59,8 @@ test('a soft sign near the start counts from the first note, a late one or one a
   assert.equal(v[0], v[4]);
   const w = loud({ marks: [[4, 'B', 'pp'], [8, 'B', 'f']], hairs: [[2, 4, 'B', -1]] });
   assert.ok(w[0] > w[4]);
+  const y = loud({ marks: [[0, 'B', 'fz'], [1, 'B', 'pp'], [8, 'B', 'f']] });
+  assert.ok(y[0] > y[8]);
   const late = notes().map((n) => ({ ...n, start: n.start * 10 })), x = loud({ marks: [[60, 'B', 'pp']] }, late);
   assert.ok(x[0] > x[6]);
 });
