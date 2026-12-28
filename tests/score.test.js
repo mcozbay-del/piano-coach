@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import { readPdf } from '../js/score/load.js';
 import { toSong, tidy, suggestFingers } from '../js/score/song.js';
 import { atLevel, barOf, barStart } from '../js/songs.js';
+import { unpack } from '../js/score/printed.js';
+import { engrave } from '../js/sheet.js';
+import { readable } from '../js/check.js';
 import { Session } from '../js/engine.js';
 import { addNote, gaps, setBarLength, shift, usualLength } from '../js/score/fix.js';
 
@@ -19,9 +22,24 @@ for (const [piece, ...programs] of [['study', 'lilypond', 'musescore', 'verovio'
       const song = toSong(score, { id: 'x' });
       assert.deepEqual(song.notes.filter((n) => !n.grace).map(key).sort(), tidy(right).map(key).sort());
       assert.equal(song.sheet.filter((b) => b.doubtful).length, 0);
+      const print = unpack(song.score);
+      for (const level of ['easy', 'medium', 'full']) assert.ok(readable(engrave({ ...atLevel(song, level), score: print })), level);
     });
   }
 }
+
+test('a PDF says how it is printed: voices, a new key inside a line, clefs, an 8va line, ties and a triplet', async () => {
+  const { score } = await readPdf(file('turning.lilypond.pdf')), song = toSong(score, { id: 'x' }), print = unpack(song.score);
+  assert.deepEqual(print.key, [[0, 0], [2, 3]]);
+  assert.deepEqual(print.time, [[0, 4, 4]]);
+  assert.deepEqual(print.clefs, [[0, 0, 0, 'G'], [1, 0, 0, 'F'], [1, 1, 0, 'G'], [1, 1, 2, 'F']]);
+  assert.deepEqual(print.ottavas, [[0, 3, 0, 3, 2, 1]]);
+  const told = (bar, staff) => print.items.filter((q) => q.bar === bar && q.staff === staff).map((q) => `${q.pos} ${q.rest ? 'rest' : q.keys.map((k) => `${k.tieEnd ? '~' : ''}${k.written}${k.tieStart ? '~' : ''}`)} ${q.type}${'.'.repeat(q.dots)}${q.tuplet ? ` ${q.tuplet.join(':')}` : ''} v${q.voice % 10}`).sort();
+  assert.deepEqual([told(0, 0).at(-1), told(1, 0)[0]], ['3 E5~ 4 v1', '0 ~E5 8 v1']);
+  assert.deepEqual(told(3, 0), ['0 C#6 8 v1', '0.5 B5 8 v1', '1 A5 8 v1', '1.5 B5 8 v1', '2 A4 2 v1']);
+  assert.deepEqual(told(4, 0), ['0 A4 4 v2', '0 A4 8 v1', '0.5 B4 8 v1', '1 C#5 8 v1', '1 G#4 4 v2', '1.5 D5 8 v1', '2 E4 2 v2', '2 E5 4 v1', '3 C#5 4 v1']);
+  assert.deepEqual(told(5, 1), ['0 A2 8 3:2 v1', '0.333 C#3 8 3:2 v1', '0.667 E3 8 3:2 v1', '1 A3 2. v1']);
+});
 
 test('says no to scans, other documents and broken files', async () => {
   await assert.rejects(readPdf(file('study.scan.pdf')), { why: 'scan' });

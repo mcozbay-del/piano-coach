@@ -1167,6 +1167,7 @@ function more() {
     if (b.dataset.time) {
       song.beatsPerBar = nextTime(song.beatsPerBar, Number(b.dataset.time));
       setFirstBar(song, Math.min(song.barStarts[1], song.beatsPerBar));
+      delete song.score;
       library.save(song);
       Object.assign(plan, { from: 0, to: song.bars });
       prepare(); refresh();
@@ -1174,6 +1175,7 @@ function more() {
     if (b.dataset.first) {
       const first = song.barStarts[1] + Number(b.dataset.first);
       setFirstBar(song, first < 0.25 ? song.beatsPerBar : first > song.beatsPerBar ? 0.5 : first);
+      delete song.score;
       library.save(song);
       Object.assign(plan, { from: 0, to: song.bars });
       prepare(); refresh();

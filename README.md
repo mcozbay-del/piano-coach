@@ -21,7 +21,7 @@ When a song is not there, “Add a song” takes a file, and two links look for 
 
 - **MusicXML** (`.musicxml`, `.mxl`): exact, with both hands.
 - **MIDI** (`.mid`): if the file does not say which hand plays what, the app shares the notes itself.
-- **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct, move, add or remove notes there. It also says where a hand has nothing written and when a bar is shorter than its neighbours.
+- **PDF**: read from the drawing itself, so it must come from a notation program (MuseScore, LilyPond, Verovio and similar), not from a scanner or camera. The app marks the bars it is not sure about, shows every bar beside the printed page, and lets you correct, move, add or remove notes there. It also says where a hand has nothing written and when a bar is shorter than its neighbours. When every bar adds up and the drawing reads back without a fault, the song can also be played from a sheet (`js/score/page.js`).
 
 - **Photo or scan** (early test): one page at a time, read on the phone by [homr](https://github.com/liebharc/homr) after a single download of about 160 MB. The title is read too, with two networks of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), and can be changed. The result is a draft. The app opens it beside the picture, at the bar it is least sure of, and asks you to compare every bar. Pages whose staff lines can't be seen are refused.
 - **Backup**: Settings saves all own songs, corrections, scores and their source files in one file and brings them back without duplicates.

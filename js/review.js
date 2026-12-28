@@ -141,6 +141,7 @@ export function review(panel, song, pages, { style, play, onChange, onDone, agai
 
   function changed() {
     song.touched = true;
+    delete song.score; // what the file says about its print no longer fits
     song.notes = tidy(song.notes);
     song.hasLeft = song.notes.some((n) => n.hand === 'L');
     suggestFingers(song.notes);

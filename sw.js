@@ -1,6 +1,6 @@
 // Keeps the app working without internet. Fresh files win whenever there is a
 // connection; the saved copy is only the fallback.
-const CACHE = 'piano-coach-v37';
+const CACHE = 'piano-coach-v38';
 const SAMPLES = ['C', 'Ds', 'Fs', 'A'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((o) => `samples/${n}${o}.mp3`));
 const FILES = [
   './', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -8,7 +8,7 @@ const FILES = [
   // The two pages for pictures and recordings, so that they can say what is missing when there is no internet.
   'record/', 'record/page.js', 'record/beats.js', 'record/decode.js', 'record/check.js', 'record/net.js', 'record/files.json', 'photo/', 'photo/page.js', 'photo/read.js', 'photo/net.js', 'photo/py.js', 'photo/reader.py', 'photo/watch.py', 'photo/title.py', 'photo/letters.txt', 'photo/files.json',
   'js/catalogue.js', 'js/search.js', 'js/words.js', 'library/index.json',
-  'js/score/extract.js', 'js/score/fail.js', 'js/score/fix.js', 'js/score/hands.js', 'js/score/hands-net.js', 'js/score/midi.js', 'js/score/musicxml.js', 'js/score/known.js', 'js/score/load.js', 'js/score/read.js', 'js/score/picture.js', 'js/score/printed.js', 'js/score/shapes.js', 'js/score/song.js', 'js/score/staff.js',
+  'js/score/extract.js', 'js/score/fail.js', 'js/score/fix.js', 'js/score/hands.js', 'js/score/hands-net.js', 'js/score/midi.js', 'js/score/musicxml.js', 'js/score/known.js', 'js/score/load.js', 'js/score/read.js', 'js/score/picture.js', 'js/score/printed.js', 'js/score/page.js', 'js/score/shapes.js', 'js/score/song.js', 'js/score/staff.js',
   ...SAMPLES,
 ];
 

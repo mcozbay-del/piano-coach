@@ -6,6 +6,7 @@
 
 import { flatten, bounds, picture, classify } from './shapes.js';
 import { KNOWN, CODES } from './known.js';
+import { pageOf, misfit } from './page.js';
 
 const MUSIC_FONT = /emmentaler|feta|parmesan|maestro|opus|sonata|petrucci|bravura|leland|mscore|musi[ck]|engrav|chaconne|finale|inkpen|norfolk|gootville|gonville|haydn|helsinki|reprise|jazz|petaluma|sebastian|leipzig|crescendo|november|partitura|figurato|tamburo|seville/i;
 const near = (a, b, d) => Math.abs(a - b) <= d;
@@ -98,7 +99,7 @@ function findSymbols(page, sp) {
       }
       continue;
     }
-    if (w > 1 && w / Math.max(h, 0.05) > 1.7) {
+    if ((w > 1 || (w > 0.7 && h < 0.45)) && w / Math.max(h, 0.05) > 1.7) {
       // Slurs and ties are long, thin and pointed. Everything else is a drawn symbol.
       let area = 0;
       for (const l of loops) l.forEach(([x, y], i) => { const [p, q] = l[(i + 1) % l.length]; area += x * q - p * y; });
@@ -155,7 +156,7 @@ function readPage(page, number) {
     speeds.push({ y: eq.y, unit: speedUnit(eq, page.glyphs, symbols, sp) });
     for (let i = symbols.length - 1; i >= 0; i--) {
       const s = symbols[i];
-      if (/^(head|flag|dot)/.test(s.cls) && Math.abs(s.cx - eq.x) < sp * 6 && Math.abs(s.cy - eq.y) < sp * (s.cls.startsWith('flag') ? 4 : 1.6) && outside(s.cy)) symbols.splice(i, 1);
+      if (/^(head|flag|dot)/.test(s.cls) && s.cx > eq.x - sp * 6 && s.cx < eq.x + sp * 2.2 && Math.abs(s.cy - eq.y) < sp * (s.cls.startsWith('flag') ? 4 : 1.6) && outside(s.cy)) symbols.splice(i, 1);
     }
   }
 
@@ -327,7 +328,8 @@ function readSystem(system, state) {
     const { list } = chord, dotted = Math.max(...list.map(dotsAfter));
     let length = lengthOf(list[0].cls);
     if (chord.stem && length === 1) length /= 2 ** (chord.level = levelOf(chord.stem));
-    chord.dur = length * (2 - 0.5 ** Math.min(dotted, 3));
+    chord.kind = length; chord.dots = Math.min(dotted, 3);
+    chord.dur = length * (2 - 0.5 ** chord.dots);
     chord.small = list.every((h) => h.small);
     const main = list.filter((h) => (chord.stem ? true : h));
     chord.x = chord.stem ? median(main.map((h) => h.cx)) : list[0].cx;
@@ -416,6 +418,7 @@ function readSystem(system, state) {
     }
     if (!keyChanges.some((k) => k.staff === staff && k.x < (heads.find((h) => h.staff === staff)?.x0 ?? 1e9)) && clefs.some((c) => c.staff === staff && c.x0 < system.x0 + sp * 3)) keyChanges.push({ staff, x: system.x0, key: new Array(7).fill(0) });
   });
+  keyChanges.sort((a, b) => a.x - b.x);
   for (const a of signs) {
     if (a.used) continue;
     // Two voices can hold the same step with different signs: first sign, first note.
@@ -434,12 +437,12 @@ function readSystem(system, state) {
   for (const d of digits) {
     const staff = staffOf(system, d), s = system.staves[staff];
     if (d.used || staff || d.cy < s.top - sp * 0.3 || d.cy > s.bottom + sp * 0.3) continue;
-    if (d.cls === 'timeC' || d.cls === 'timeCut') { times.push({ x: d.x0, beats: 4 }); continue; }
+    if (d.cls === 'timeC' || d.cls === 'timeCut') { times.push({ x: d.x0, beats: 4, sign: d.cls === 'timeC' ? [4, 4] : [2, 2] }); continue; }
     const mates = digits.filter((o) => near(o.cx, d.cx, sp * 2.4) && o.cy > s.top - sp * 0.3 && o.cy < s.bottom + sp * 0.3);
     mates.forEach((o) => { o.used = true; });
     const middle = (s.top + s.bottom) / 2, value = (l) => Number(l.sort((p, q) => p.x0 - q.x0).map((o) => o.cls[5]).join(''));
     const top = value(mates.filter((o) => o.cy < middle)), under = value(mates.filter((o) => o.cy > middle));
-    if (top && [1, 2, 4, 8, 16].includes(under)) times.push({ x: d.x0, beats: (top * 4) / under });
+    if (top && [1, 2, 4, 8, 16].includes(under)) times.push({ x: d.x0, beats: (top * 4) / under, sign: [top, under] });
   }
 
   // Rests
@@ -451,13 +454,17 @@ function readSystem(system, state) {
       dur = f < 0.5 ? 2 : 4;
     }
     const n = dotsAfter({ ...r, cy: r.cls === 'rest1' || r.cls === 'rest2' ? r.cy : r.cy - sp * 0.4 }) || dotsAfter(r);
-    return { rest: true, staff, x: r.cx, right: r.x1, dur: dur * (2 - 0.5 ** n), whole: dur === 4, small: r.y1 - r.y0 < sp * 0.3 && dur < 2 };
+    return { rest: true, staff, x: r.cx, right: r.x1, dur: dur * (2 - 0.5 ** n), kind: dur, dots: n, y: r.cy, whole: dur === 4, small: r.y1 - r.y0 < sp * 0.3 && dur < 2 };
   });
 
   // Tuplet numbers, and the beamed groups or brackets they belong to
+  // Fingers are numbers too. In a script that also writes 1, 2 and 4 over the notes, a 3 is a finger.
+  const script = (l) => `${l.font} ${Math.round(l.size * 2)}`, fingers = new Map();
+  for (const l of system.letters) if (/^[124]$/.test(l.unicode) && l.box) fingers.set(script(l), (fingers.get(script(l)) || new Set()).add(l.unicode));
+  const isFinger = (l) => fingers.get(script(l))?.size > 1;
   const marks = [
-    ...by((c) => /^(tuplet|digit)[35679]$/.test(c)).filter((d) => !d.used).map((d) => ({ x: d.cx, y: d.cy, n: Number(d.cls.at(-1)) })),
-    ...system.letters.filter((l) => /^[35679]$/.test(l.unicode) && l.box).map((l) => ({ x: (l.box.x0 + l.box.x1) / 2, y: (l.box.y0 + l.box.y1) / 2, n: Number(l.unicode) })),
+    ...by((c) => /^(tuplet|digit)[35679]$/.test(c)).filter((d) => !d.used).map((d) => ({ x: d.cx, y: d.cy, n: Number(d.cls.at(-1)), alone: d.cls.startsWith('tuplet') })),
+    ...system.letters.filter((l) => /^[35679]$/.test(l.unicode) && l.box && !isFinger(l)).map((l) => ({ x: (l.box.x0 + l.box.x1) / 2, y: (l.box.y0 + l.box.y1) / 2, n: Number(l.unicode), alone: !system.letters.some((o) => o !== l && o.unicode?.trim() && near(o.y, l.y, sp) && near(o.x, l.x, sp * 1.6)) })),
   ];
   const groups = [];
   const seen = new Set();
@@ -508,15 +515,18 @@ function readSystem(system, state) {
     const found = /(?:^|[\s(])(8|15)\s*(v[ab]|m[ab])?\)?$/.exec(l.text) || (l.items.some((g) => g.code >= 0xe510 && g.code <= 0xe51e) && [0, '8', l.items.some((g) => g.code === 0xe51c) ? 'vb' : '']);
     if (!found) continue;
     const box = { x0: l.items[0].x, x1: Math.max(...l.items.map((g) => g.box?.x1 ?? g.x)) };
-    let end = box.x1, dashes = 0;
+    let end = box.x1, dashes = 0, line = null;
     for (const f of [...system.flat].filter((q) => near(q.y, l.y, sp * 2.2) && !system.staves.some((t) => q.y > t.top - 1 && q.y < t.bottom + 1)).sort((a, b) => a.x0 - b.x0)) {
-      if (f.x0 > end - sp && f.x0 < end + sp * 2 && f.x1 > end) { end = f.x1; dashes++; }
+      // The line stays at one height. Ledger lines close to it are not part of it.
+      if (f.x0 > end - sp && f.x0 < end + sp * 2 && f.x1 > end && (line == null || near(f.y, line, sp * 0.15))) { end = f.x1; line = f.y; dashes++; }
     }
     if (!found[2] && !dashes) continue;
+    // A bare 8 between the staves can lift the lower one or lower the upper one.
+    const between = !found[2] && system.staves.length > 1 && l.y > system.staves[0].bottom && l.y < system.staves[1].top;
     const down = found[2]?.endsWith('b') || (!found[2] && l.y > system.staves.at(-1).bottom);
     const staff = down ? system.staves.findLastIndex((t) => t.top < l.y) : system.staves.findIndex((t) => t.bottom > l.y);
     if (staff < 0) continue;
-    octaves.push({ staff, x0: box.x0 - sp * 0.8, x1: dashes ? end + sp * 0.5 : box.x1 + sp, by: (down ? -12 : 12) * (found[1] === '15' ? 2 : 1), sure: dashes > 0 });
+    octaves.push({ staff, x0: box.x0 - sp * 0.2, x1: dashes ? end + sp * 0.2 : box.x1 + sp, by: (down ? -12 : 12) * (found[1] === '15' ? 2 : 1), sure: dashes > 0 && !between });
   }
 
   // Signs that belong to no note, and notes without the stem they need, are reasons for doubt.
@@ -614,7 +624,7 @@ export function readScore(pages, times = []) {
 
 function readBars(pages, times) {
   const state = { clef: [], key: [new Array(7).fill(0), new Array(7).fill(0)] };
-  const read = pages.map(readPage), notes = [], bars = [], openTies = [];
+  const read = pages.map(readPage), notes = [], bars = [], openTies = [], printed = [], keyNow = [[], []].map(() => new Array(7).fill(0));
   let clock = 0, want = 0, timeKnown = false, twoHands = false;
   const systems = read.flatMap((p) => p.systems);
   systems.forEach((system, index) => {
@@ -675,12 +685,15 @@ function readBars(pages, times) {
           const hand = !twoHands ? 'R' : staffs.size > 1 ? 'L' : h.staff ? 'L' : 'R';
           const n = { pitch: midi, written: read.written, natural, start: clock + starts.get(c), dur: c.small ? 0.12 : c.dur, hand, finger: null, bar: bars.length - 1, page: system.page, x: h.cx, y: h.cy };
           if (c.small) n.grace = true;
-          n.head = h; n.system = index; n.signed = h.sign !== undefined;
+          n.shift = shift; n.head = h; n.system = index; n.signed = h.sign !== undefined;
           placed.push(n);
         }
       }
       notes.push(...placed);
       // What the page says about time and place, for a player who corrects this bar.
+      const here = everyRest.map((q) => Object.assign(q, { alone: !rests.includes(q) })), before = [...keyNow];
+      const keyAt = (staff) => (x) => r.keyChanges.filter((k) => k.staff === staff && k.x < x).at(-1)?.key ?? before[staff];
+      printed.push({ r, start: clock, length, bar, x0: from, x1: to, main, small: chords.filter((c) => c.small), rests: here, at: new Map([...here.map((q) => [q, solved.times.get(q) ?? 0]), ...starts]), time, later, keys: system.staves.map((_, s) => keyAt(s)) });
       const handOf = (staff) => (twoHands && staff ? 'L' : 'R');
       bar.rests = rests.map((q) => ({ hand: handOf(q.staff), at: solved.times.get(q), dur: q.dur }));
       bar.staves = system.staves.map((s, i) => ({ hand: handOf(i), bottom: s.bottom, gap: sp, clef: r.clefAt(i, to), key: [...(r.keyChanges.filter((k) => k.staff === i && k.x < to).at(-1)?.key ?? state.key[i])] }));
@@ -707,7 +720,7 @@ function readBars(pages, times) {
     system.staves.forEach((_, s) => {
       state.clef[s] = r.clefAt(s, 1e9);
       const change = r.keyChanges.filter((k) => k.staff === s).at(-1);
-      if (change) state.key[s] = change.key;
+      if (change) state.key[s] = keyNow[s] = change.key;
     });
   });
 
@@ -715,9 +728,11 @@ function readBars(pages, times) {
     let head = a;
     while (head.tiedTo) head = head.tiedTo;
     if (!b.signed) Object.assign(b, { pitch: head.pitch, written: head.written });
-    b.tied = true; b.tiedTo = head;
+    b.tied = true; b.tiedTo = head; a.tieOn = true;
     head.dur = b.start + b.dur - head.start;
   }
+
+  for (const b of printed) if (!b.bar.free && misfit(b)) b.bar.doubtful = true;
 
   const lines = read.flatMap((p, i) => p.lines.map((l) => ({ ...l, page: i })));
   const staffTop = read[0]?.staves[0]?.top ?? 0;
@@ -727,9 +742,10 @@ function readBars(pages, times) {
   const kept = notes.filter((n) => !n.tied && n.pitch >= 21 && n.pitch <= 108);
   return {
     title, bpm: tempo ? Math.max(30, Math.min(240, Number(tempo[1]) * unit)) : null, beatsPerBar: want || 4, bars, twoHands,
-    notes: kept.map(({ head, system, natural, signed, tied, tiedTo, ...n }) => n).sort((a, b) => a.start - b.start || a.pitch - b.pitch),
+    notes: kept.map(({ head, system, shift, tieOn, natural, signed, tied, tiedTo, ...n }) => n).sort((a, b) => a.start - b.start || a.pitch - b.pitch),
     staves: read.reduce((s, p) => s + p.staves.length, 0),
     repeats: systems.some((s) => s.repeats),
     skippedStaves: systems.some((s) => s.skipped),
+    print: times.length ? null : pageOf(printed, notes, twoHands ? 2 : 1),
   };
 }

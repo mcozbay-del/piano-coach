@@ -138,5 +138,5 @@ export function placeBars(score, found, width) {
   const empty = boxes.filter((b, l) => !sounds.some(([, i]) => i === l)).reduce((t, b) => t + b.staves.length, 0), lost = (found.unread || 0) + empty;
   // Piano music comes in pairs of staves. Where the pairs themselves fell apart, most of the notes are gone too.
   const broken = boxes.filter((b) => b.staves.length !== 2).length, most = lost > 0 && (broken * 2 >= boxes.length || lost >= found.staves.length - empty);
-  return { ...score, bars, worst, staves: found.staves.length - empty, lost, most };
+  return { ...score, print: null, bars, worst, staves: found.staves.length - empty, lost, most };
 }
