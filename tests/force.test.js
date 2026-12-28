@@ -53,3 +53,12 @@ test('hairpins without a sign at their end never add up', () => {
   assert.equal(v[4], v[0]);
   assert.equal(v[10], v[0]);
 });
+
+test('a soft sign near the start counts from the first note, a late one or one after a hairpin does not', () => {
+  const v = loud({ marks: [[4, 'B', 'pp'], [8, 'B', 'f']] });
+  assert.equal(v[0], v[4]);
+  const w = loud({ marks: [[4, 'B', 'pp'], [8, 'B', 'f']], hairs: [[2, 4, 'B', -1]] });
+  assert.ok(w[0] > w[4]);
+  const late = notes().map((n) => ({ ...n, start: n.start * 10 })), x = loud({ marks: [[60, 'B', 'pp']] }, late);
+  assert.ok(x[0] > x[6]);
+});
