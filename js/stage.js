@@ -165,16 +165,26 @@ export class Stage {
     const { session, paper, top, w } = this, waits = session.mode === 'wait', step = session.current();
     // Waiting, the paper stands still and glides to the next notes once these are right.
     const to = this.looking ?? (waits ? step?.start ?? session.steps.at(-1)?.start ?? 0 : session.pos);
-    if (!this.moment || (this.looking == null && !waits) || this.still.matches || Math.abs(to - this.moment.to) > 12) this.moment = { from: to, to, at: now };
-    else if (to !== this.moment.to) this.moment = { from: this.beat, to, at: now };
-    const t = Math.min(1, (now - this.moment.at) / 250);
+    if (!this.moment || (this.looking == null && !waits) || (this.still.matches && this.looking != null) || Math.abs(to - this.moment.to) > 12) this.moment = { from: to, to, at: now };
+    // Right: its sign stays at the line for a moment, unless the player is already further on.
+    else if (to !== this.moment.to) this.moment = { from: this.beat, to, at: this.looking != null || now < this.moment.at ? now : now + 300 };
+    const t = Math.max(0, Math.min(1, (now - this.moment.at) / 250));
     this.beat = this.moment.from + (this.moment.to - this.moment.from) * t * t * (3 - 2 * t);
     if (this.held != null) this.beat = to;
     this.wrong = this.wrong.filter((k) => (waits ? k.step === step : now - k.at < 1200));
     const rows = w < top && top > 400 ? 2 : 1, inset = parseFloat(getComputedStyle(this.canvas).paddingLeft) || 0;
+    if (this.still.matches && t > 0) this.beat = to;
     this.space = paper.sizeAt(paper.sheet, top / rows, 12, this.beat);
-    paper.drawSheet(this.g, paper.sheet, { x: 0, y: 0, w, h: top }, { size: this.space, beat: this.beat, look: (n) => this.lookOf(n), wrong: this.wrong, inset, rows, at: w < top ? 0.33 : 0.34, colors: PAPER });
+    paper.drawSheet(this.g, paper.sheet, { x: 0, y: 0, w, h: top }, { size: this.space, beat: this.beat, look: (n) => this.lookOf(n), wrong: this.wrong, inset, rows, at: w < top ? 0.42 : 0.34, colors: PAPER });
     if (paper.keys) { this.lit = new Map(); this.drawKeys(now); }
+  }
+
+  // The staff where a player looks for a key: the one it lies closest to, or in between the hand that was asked.
+  staffFor(pitch, asked) {
+    const { hands, bars } = this.paper.sheet, bar = bars.findLast((b) => b.start <= this.beat + 0.02) || bars[0];
+    if (hands.length < 2) return hands[0];
+    const [r, l] = ['R', 'L'].map((h) => Math.abs(pitch - (bar.clef[h] === 'G' ? 71 : 50)));
+    return Math.abs(r - l) < 4 && asked ? asked : r <= l ? 'R' : 'L';
   }
 
   // What became of a note, for the sheet. A skipped note was not played, so it is neither right nor wrong.

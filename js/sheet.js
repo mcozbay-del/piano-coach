@@ -426,7 +426,8 @@ export function drawSheet(g, sheet, { x: X, y: Y0, w: W, h: H }, { size: s, beat
   const C = colors, { hands, bars, head } = sheet, space = spaceAt(sheet, beat), top = { [hands[0]]: space.up, ...(hands.length > 1 ? { L: space.up + 4 + space.gap } : {}) }, headEnd = follows ? X - 9 * s : X + inset + (head + 0.9) * s, nowX = Math.max(headEnd + 3.2 * s, X + W * at), origin = follows ? X - goesOn * s : nowX - (xAt(sheet, beat) + HEAD / 2) * s;
   // A wrong key next to the wanted note needs a place of its own: the paper opens there.
   const from = xAt(sheet, beat), column = (wrong.length && !follows ? bars : []).flatMap((b) => b.columns.map((c) => ({ x: b.x + c.x, right: c.right, left: c.left }))), nowAt = column.findIndex((c) => Math.abs(c.x - from) < 0.3), crosses = follows ? [] : wrong.map((w) => placeWrong(w)), cut = nowAt < 0 ? Infinity : column[nowAt].x + column[nowAt].right + 0.1;
-  const wide = Math.max(0, ...crosses.filter((c) => c.near).map((c) => (c.sign ? 1.0 : 0) + 2.4)), room = nowAt >= 0 && column[nowAt + 1] ? column[nowAt + 1].x - column[nowAt + 1].left - cut : Infinity, opened = wide ? Math.max(0, wide - room) : 0;
+  let wide = 0; for (const c of crosses.filter((q) => q.near)) { c.at = wide + (c.sign ? SIGN_WIDTH[c.v.sign] : 0); wide = c.at + 1.6; } // two wrong keys lie side by side
+  if (wide) wide += 0.8; const room = nowAt >= 0 && column[nowAt + 1] ? column[nowAt + 1].x - column[nowAt + 1].left - cut : Infinity, opened = wide ? Math.max(0, wide - room) : 0;
   const px = (x) => origin + (x + (x > cut ? opened : 0)) * s;
   const y0 = Y0 + (H - space.height * s) / 2, staffY = (h) => y0 + top[h] * s, first = hands[0], last = hands.at(-1);
   const glyph = (c, x, y, k = 1) => { g.font = `${4 * s * k}px "${C.font}"`; g.fillText(c, x, y); };
@@ -489,7 +490,7 @@ export function drawSheet(g, sheet, { x: X, y: Y0, w: W, h: H }, { size: s, beat
   }
   // A wrong key lies where it was played, as a cross, its sign right before it.
   for (const c of crosses) {
-    const { h, p, sign } = c, y = staffY(h) + (4 - p / 2) * s, x = c.near ? origin + (cut + 0.35 + (sign ? 1.0 : 0)) * s : nowX - (HEAD / 2) * s, now = nowX;
+    const { h, p, sign } = c, y = staffY(h) + (4 - p / 2) * s, x = c.near ? origin + (cut + 0.35 + c.at) * s : nowX - (HEAD / 2) * s, now = nowX;
     mark(h, now, 'bad'); if (p < -10 || p > 18) continue;
     g.strokeStyle = C.ledger; g.lineWidth = Math.max(1, 0.16 * s); for (const k of [-2, -4, -6, -8, -10].filter((k) => k >= p).concat([10, 12, 14, 16, 18].filter((k) => k <= p))) { g.beginPath(); g.moveTo(x - 0.35 * s, staffY(h) + (4 - k / 2) * s); g.lineTo(x + 1.5 * s, staffY(h) + (4 - k / 2) * s); g.stroke(); }
     g.fillStyle = C.bad; glyph(G.x, x, y, 1.15); if (sign) glyph(G.sign[c.v.sign], x - (SIGN_WIDTH[c.v.sign] * 0.9 + 0.12) * s, y, 0.9);

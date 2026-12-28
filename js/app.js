@@ -706,13 +706,16 @@ async function tune(then) {
 
 // The test itself, for the sheet above and for the first time. on: what to show.
 function fiveKeys(on) {
-  let falseNotes = 0, misses = 0, tried = 0, test = null, round = 0, strays = 0, taps = 0; // strays: sounds that were no clear key
+  let falseNotes = 0, misses = 0, tried = 0, test = null, round = 0, strays = 0, taps = 0, vague = 0, faint = false, slow = 0; // strays: sounds that were no clear key, vague: those for one key
   const levels = [], heard = [], firsts = [], lowered = settings.lowered; // firsts: heard at the first press, for each key
   if (lowered) setCare('normal'); // that was for the noise of last time
   input.peak = 0;
   const next = () => {
-    tried = taps = 0;
-    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts, heard, any: test.steps.some((s) => !s.skipped), noisy: falseNotes > 1 || strays > 2 }); return; }
+    tried = taps = vague = 0;
+    clearTimeout(slow);
+    on.slow?.(false);
+    slow = setTimeout(() => on.slow?.(true), 6000);
+    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts, heard, any: test.steps.some((s) => !s.skipped), noisy: falseNotes > 1 || (strays > 2 && !faint) }); return; }
     on.ask(test.index, room, heard);
   };
   const miss = (why) => {
@@ -727,11 +730,14 @@ function fiveKeys(on) {
     if (e.type !== 'on') return;
     const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound });
     if (test.index > before) {
-      firsts[before] = !tried; heard[before] = !taps;
+      firsts[before] = !tried; 
+      // In a quiet room three unclear presses mean that the piano is too soft, not that somebody talks.
+      const soft = vague > 2 && falseNotes < 2;
+      faint ||= soft; heard[before] = !taps && !soft;
       on.heard?.(before);
       next();
     } else if (said?.type === 'wrong') on.hint((said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.');
-    else if (said?.type === 'unsure') { strays++; miss('I heard something but could not tell which key.'); }
+    else if (said?.type === 'unsure') { strays++; vague++; miss('I heard something but could not tell which key.'); }
   });
   let room = 0;
   const timer = setInterval(() => { if (!test) levels.push(input.level); }, 60);
@@ -753,7 +759,7 @@ function fiveKeys(on) {
       if (taps < 4) { miss('I did not hear it.'); return; }
       firsts[test.index] = heard[test.index] = false; test.skip(); next(); // nobody has to stay on one key
     },
-    stop() { off(); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); },
+    stop() { off(); clearTimeout(slow); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); },
   };
 }
 
@@ -788,6 +794,7 @@ function tryKeys(then) {
   const title = $('h1', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel), timer = setInterval(() => drawLevels(panel), 60);
   whenDeaf = () => first(then, MIC_OFF);
   const test = fiveKeys({
+    slow: (on) => missed.classList.toggle('lit', on),
     quieter: () => { hint.textContent = 'I heard something. Be quiet once more.'; },
     ask: (i, room, heard) => {
       title.textContent = i === SOFT_KEY ? 'Now press it softly' : 'Press the lit key'; hint.textContent = '';
@@ -966,14 +973,22 @@ async function paperFor(run) {
 async function layPaper() {
   const run = session, { sheet, tools } = settings.view === 'sheet' ? await paperFor(run) : {};
   if (session !== run) return;
-  stage.setPaper(sheet || null, tools, input.source === 'screen');
   $('#play').classList.toggle('paper', Boolean(sheet));
+  stage.setPaper(sheet || null, tools, input.source === 'screen');
+  stage.resize(); // the row above the paper is lower than the cards
   $('#beats').hidden = !sheet;
   beatsShown = '';
 }
 
 // Above the paper: the beats of the bar, and in time what was right, wrong and not checked so far.
-let beatsShown = '', hinted = null;
+let beatsShown = '', hinted = null, tip = null;
+// A wrong key in the place of a note is one slip on the paper, not two.
+function slips() {
+  const missed = session.steps.flatMap((s) => s.notes).filter((n) => { const s = session.state.get(n); return s?.status === 'missed' && !s.unchecked; });
+  const left = missed.map((n) => `${session.barOf(n.start)} ${n.pitch}`);
+  const alone = session.wrongs.filter((w) => { const at = left.indexOf(`${w.bar} ${w.wanted}`); if (at >= 0) left.splice(at, 1); return at < 0; });
+  return missed.length + alone.length;
+}
 function drawBeats() {
   if (stage.looking != null) {
     const bar = session.barOf(stage.looking + 0.02);
@@ -984,12 +999,14 @@ function drawBeats() {
   }
   const { bars } = stage.paper.sheet, at = stage.beat ?? session.pos, bar = bars.findLast((b) => b.start <= at + 0.02) || bars[0], { unit } = bar.meter, long = bar.end - bar.start;
   const count = Math.max(1, Math.round(long / unit)), now = Math.min(count - 1, Math.max(0, Math.floor((at - bar.start) / unit + 0.05))), step = session.mode === 'wait' ? session.current() : null;
-  const text = [bar.i, now, count, session.state.size, session.wrongs.length, step?.wrong > 1, hinted === step].join();
+  if (tip && performance.now() > tip.until) tip = null;
+  const text = [tip?.text, bar.i, now, count, session.state.size, session.wrongs.length, step?.wrong > 1, hinted === step].join();
   if (text === beatsShown) return;
   beatsShown = text;
   let more = '';
-  if (session.mode === 'time') {
-    const all = [...session.state.values()], open = all.filter((s) => s.unchecked).length, bad = all.filter((s) => s.status === 'missed').length + session.wrongs.length;
+  if (tip) more = `<b>${tip.text}</b>`;
+  else if (session.mode === 'time') {
+    const all = [...session.state.values()], open = all.filter((s) => s.unchecked).length, bad = slips();
     more = `<span class="tally">${[['ok', 'good', all.filter((s) => s.status === 'hit' && !s.unchecked).length, 'Right'], ['no', 'bad', bad, 'Wrong'], ['ask', 'unsure', open, 'Not checked']].map(([sign, look, n, word]) => `<span class="${look}" role="img" aria-label="${`${word}: ${n}`}">${icon(sign, 24, 3.4)}<b data-as-is>${n}</b></span>`).join('')}</span>`;
   } else if (step && hinted === step) more = `<b class="hint" data-as-is>${escape(list(step.notes))}</b>`;
   else if (step?.wrong > 1) more = '<button class="plain" data-do="hint">Hint</button>';
@@ -1060,7 +1077,7 @@ function setup() {
   prepare();
   const mode = (v, sign, text) => `<button data-v="${v}">${icon(sign, 26)}<span>${text}</span></button>`;
   const panel = openSheet(`<div class="cover">${coverOf(song).svg}<button class="round" data-do="home" aria-label="Back to songs">${icon('back')}</button><button class="round" data-do="more" aria-label="Bars, repeat and more">${icon('more', 24, 4)}</button></div><div class="inside">
-    <div class="head"><div><h1 data-as-is>${escape(titleOf(song))}</h1><p class="by">${about(song)}</p></div>${viewSwitch()}</div><p class="note which-why" hidden></p>
+    <div class="head"><div><h1 data-as-is>${escape(titleOf(song))}</h1></div>${viewSwitch()}</div><p class="by">${about(song)}</p><p class="note which-why" hidden></p>
     <div class="modes" id="mode" role="group" aria-label="How">${mode('listen', 'ear', 'Listen')}${mode('wait', 'hand', 'Wait for me')}${song.loose ? '' : mode('time', 'clock', 'Keep time')}</div>
     ${song.hasLeft ? `<div class="seg" id="hands" role="group" aria-label="Hand"><button data-v="L"><i class="shape L"></i>Left hand</button><button data-v="B">Both hands</button><button data-v="R">Right hand<i class="shape R"></i></button></div>` : ''}
     <p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p>${song.loose ? '<p class="note">The beat is not set, so the song can only wait for you.</p>' : ''}
@@ -1227,8 +1244,8 @@ function paused(why = '') {
   const c = coverOf(song), small = (what, sign, text) => `<button class="plain" data-do="${what}">${icon(sign)}<span>${text}</span></button>`;
   const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>${why ? `<p role="status">${why}</p>` : ''}
     <div class="pair-of">${viewSwitch()}${plan.mode === 'listen' || song.loose ? '' : `<div class="seg which" id="flow" role="group" aria-label="How"><button data-v="wait">${icon('hand', 24)}<span>Wait</span></button><button data-v="time">${icon('clock', 24)}<span>Flow</span></button></div>`}</div><p class="note which-why" hidden></p>
-    ${speedField()}<button class="big" data-do="go">${icon('play', 26)}<span>Carry on</span></button>
-    <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div>`);
+    ${speedField()}<div class="ways"><button class="big" data-do="go">${icon('play', 26)}<span>Carry on</span></button>
+    <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div></div>`);
   speedSlider(panel, plan.speed, (v) => { plan.speed = session.speed = v; });
   const was = session.mode;
   wireSwitch(panel)();
@@ -1335,9 +1352,9 @@ function onSession(e) {
       break;
     case 'beat': {
       const count = $('#count');
-      count.hidden = !e.countIn;
+      count.hidden = !e.countIn || Boolean(stage.paper);
       count.textContent = e.countIn || '';
-      if (stage.paper && !e.countIn && e.strong) $('#say .cues').innerHTML = '';
+      if (stage.paper) $('#say .cues').innerHTML = e.countIn ? `<div class="cue plain-cue counting"><strong data-as-is>${e.countIn}</strong></div>` : '';
       if (settings.click === 'on' && input.source !== 'mic') sound.click(e.strong);
       break;
     }
@@ -1350,7 +1367,7 @@ function onSession(e) {
       break;
     case 'early': flash(e.notes, 'good'); say('Right key, a bit early', '', 'good'); break;
     case 'late': flash(e.notes, 'good'); say('Right key, a bit late', '', 'good'); break;
-    case 'short': say(`Hold ${list(e.notes)} longer`, 'Keep the key down until its bar has passed'); break;
+    case 'short': if (stage.paper) tip = { text: `Hold ${list(e.notes)} longer`, until: performance.now() + 1500 }; else say(`Hold ${list(e.notes)} longer`, 'Keep the key down until its bar has passed'); break;
     case 'grace': stage.flash(e.pitch, 'good', 350); break;
     case 'partial': stage.flash(e.pitch, 'good'); {
         const { notes, held } = session.current() || { notes: e.wanted, held: new Set() };
@@ -1377,7 +1394,7 @@ function onSession(e) {
       const octave = target != null && (e.pitch - target) % 12 === 0;
       stage.flash(e.pitch, 'bad', 1100);
       if (e.pitch != null) stage.wrong = stage.wrong.filter((k) => performance.now() - k.at < 300);
-      if (e.pitch != null) stage.wrong.push({ pitch: e.pitch, hand: e.wanted[0]?.hand, step: session.current(), at: performance.now() });
+      if (e.pitch != null) stage.wrong.push({ pitch: e.pitch, hand: stage.paper ? stage.staffFor(e.pitch, e.wanted[0]?.hand) : 'R', step: session.current(), at: performance.now() });
       if (e.wanted.length > 1) put([`That was ${name(e.pitch)}, not ${list(e.wanted)}`], wrongCards(`That was ${name(e.pitch)}`, e.wanted, name));
       else say(octave ? `Right name, but too ${e.pitch > target ? 'high' : 'low'}` : `That was ${name(e.pitch)}`, e.wanted.length ? wayTo(e.pitch, target) : '', 'bad');
       break;
