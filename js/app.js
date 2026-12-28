@@ -1,4 +1,4 @@
-import { SONGS, songById, atLevel, noteName, isBlack, bpmAt, barStart } from './songs.js';
+import { SONGS, songById, atLevel, noteName, isBlack, bpmAt, barStart, secondsTo } from './songs.js';
 import { Session, barsToRepeat, micShare } from './engine.js';
 import { Sound } from './sound.js';
 import { Input } from './input.js';
@@ -18,6 +18,7 @@ import { cover } from './covers.js';
 import { drawIcons, icon } from './icons.js';
 import { leaning, nearKeys, rings, wholePiano } from './first.js';
 import { STEP_PICTURES } from './allow.js';
+import { playerView, showPlace, showState } from './player.js';
 import { askCards, handCards, wordCard, wrongCards } from './cards.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -987,11 +988,14 @@ async function handOver(file) {
 
 // ---------- song setup ----------
 
+// How the app listens, or will listen as soon as the player starts: what worked last time on this phone.
+const hearsBy = () => (input.source === 'screen' && !chose ? store.get('listens', '') : input.source);
+
 // go: play at once, without the page with the choices.
 async function openSong(id, preset = {}, go = false) {
   sound.unlock();
   // Inside the tap itself, before anything that waits: Safari may otherwise not show its question.
-  const asking = barred() && !later && permission !== 'denied' && input.source !== 'midi' ? asked() : null;
+  const asking = go && barred() && !later && permission !== 'denied' && input.source !== 'midi' ? asked() : null;
   if (!findSong(id)) {
     try { await catalogue.open(id); } catch {
       openSheet('<h2>I need the internet for this song</h2><p>Open it once while you are connected. After that it stays on this phone.</p><div class="actions"><button class="main">Close</button></div>').onclick = (e) => { if (e.target.closest('button')) closeSheet(); };
@@ -1000,20 +1004,22 @@ async function openSong(id, preset = {}, go = false) {
   }
   song = findSong(id);
   store.set('recent', { id });
-  const listens = input.source === 'screen' && !chose ? store.get('listens', '') : input.source; // what worked last time on this phone
-  plan = { mode: 'wait', level: listens === 'mic' && song.hasLeft && song.kind !== 'recording' ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
+  plan = { mode: 'wait', level: hearsBy() === 'mic' && song.hasLeft && song.kind !== 'recording' ? 'easy' : song.start, hands: 'R', speed: 1, from: 0, to: song.bars, loop: false, ...preset };
   document.body.classList.add('playing');
   $('#home').hidden = true;
   $('#play').hidden = false;
   window.scrollTo(0, 0);
   stage.resize(); // it had no size while the menu was open
   prepare();
-  const then = go ? start : setup;
-  const ready = () => { prepare(); then(); };
-  if (barred() && !later && input.source !== 'midi') { if (permission === 'denied') refused(ready); else allow(ready, asking); }
-  else if (chose || (input.source !== 'screen' && !unset())) then();
-  else if (unset()) first(ready);
-  else again(listens, then);
+  if (go) start(asking); else setup();
+}
+
+// Before the player's turn: true when the app knows how it listens and may. Otherwise the pages for that open, and then() follows them.
+function mayHear(then, asking = null) {
+  if (barred() && !later && input.source !== 'midi') { if (permission === 'denied') refused(then); else allow(then, asking || (permission === 'prompt' ? asked() : null)); return false; }
+  if (chose || (input.source !== 'screen' && !unset())) return true;
+  if (unset()) first(then); else again(store.get('listens', ''), then);
+  return false;
 }
 
 // Starts what worked last time, without asking for the three keys again. If notes are not heard, the button for that appears while playing.
@@ -1033,7 +1039,7 @@ async function again(what, then) {
 
 // Before playing: true when the app can hear again. The microphone may have been switched off meanwhile.
 async function listening(then) {
-  const mine = session, byMic = input.source === 'mic' && plan.mode !== 'listen';
+  const mine = session, byMic = input.source === 'mic';
   const slow = setTimeout(() => { if (session === mine && song) say('Switching the microphone on', 'If the phone asks for it, tap Allow.'); }, 300);
   try {
     if (byMic) await input.startMic(); else await sound.unlock();
@@ -1045,7 +1051,7 @@ async function listening(then) {
 function deaf() {
   input.stopMic();
   pianoHeard = false;
-  if (running && plan.mode !== 'listen') { stop(); remember(); paused('The microphone was switched off. Carry on starts it again.'); }
+  if (running && session.mode !== 'listen') { stop(); remember(); paused('The microphone was switched off. Carry on starts it again.'); }
   else whenDeaf?.();
 }
 
@@ -1079,9 +1085,9 @@ async function layPaper() {
   const run = session, { sheet, tools } = settings.view === 'sheet' ? await paperFor(run) : {};
   if (session !== run) return;
   $('#play').classList.toggle('paper', Boolean(sheet));
-  stage.setPaper(sheet || null, tools, input.source === 'screen');
+  stage.setPaper(sheet || null, tools, input.source === 'screen' && run.mode !== 'listen');
   stage.resize(); // the row above the paper is lower than the cards
-  $('#beats').hidden = !sheet;
+  $('#beats').hidden = !sheet || run.mode === 'listen';
   beatsShown = '';
 }
 
@@ -1157,6 +1163,7 @@ function wireSwitch(panel, changed = () => {}) {
 
 // Puts the song on the stage, standing still.
 function prepare() {
+  leavePlayer();
   session = new Session(atLevel(song, plan.level), { byMic: input.source === 'mic', ...plan, emit: onSession });
   stage.setSong(session);
   stage.setPaper(null);
@@ -1178,13 +1185,13 @@ const recordingFields = () => `<div class="field"><div class="label">The recordi
 
 function setup() {
   if (!song) { drawHome(); return; }
-  const byMic = input.source === 'mic';
+  const byMic = hearsBy() === 'mic';
   prepare();
   const mode = (v, sign, text) => `<button data-v="${v}">${icon(sign, 26)}<span>${text}</span></button>`;
-  const panel = openSheet(`<div class="cover">${coverOf(song).svg}<button class="round" data-do="home" aria-label="Back to songs">${icon('back')}</button><button class="round" data-do="more" aria-label="Bars, repeat and more">${icon('more', 24, 4)}</button></div><div class="inside">
+  const panel = openSheet(`<div class="cover">${coverOf(song).svg}<button class="round" data-do="home" aria-label="Back to songs">${icon('back')}</button><button class="round" data-do="more" aria-label="Bars, repeat and more">${icon('more', 24, 4)}</button><button class="hear" data-do="hear"><i>${icon('play', 22)}</i><span>Hear the song</span></button></div><div class="inside">
     <div class="head"><div><h1 data-as-is>${escape(titleOf(song))}</h1></div>${viewSwitch()}</div><p class="by">${about(song)}</p><p class="note which-why" hidden></p>
     ${older() ? '<div id="older"><p class="note">I read PDF files better now. Shall I read this one again?</p><div class="row"><button class="plain" data-do="reread">Read it again</button><button class="plain" data-do="keep">Keep it as it is</button></div></div>' : ''}
-    <div class="modes" id="mode" role="group" aria-label="How">${mode('listen', 'ear', 'Listen')}${mode('wait', 'hand', 'Wait for me')}${song.loose ? '' : mode('time', 'clock', 'Keep time')}</div>
+    <div class="modes" id="mode"${song.loose ? ' hidden' : ''} role="group" aria-label="How">${mode('wait', 'hand', 'Wait for me')}${song.loose ? '' : mode('time', 'clock', 'Keep time')}</div>
     ${song.hasLeft ? `<div class="seg" id="hands" role="group" aria-label="Hand"><button data-v="L"><i class="shape L"></i>Left hand</button><button data-v="B">Both hands</button><button data-v="R">Right hand<i class="shape R"></i></button></div>` : ''}
     <p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p>${song.loose ? '<p class="note">The beat is not set, so the song can only wait for you.</p>' : ''}
     ${song.hasLeft ? '<div class="seg" id="level" role="group" aria-label="Level"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="full">As written</button></div>' : ''}
@@ -1193,7 +1200,7 @@ function setup() {
   const refresh = () => {
     const share = micShare(session), note = $('#hands-note', panel);
     $('#turn', panel).hidden = settings.view === 'sheet' || !(song.hasLeft && stage.whiteWidth < 17 && innerHeight > innerWidth);
-    note.textContent = song.hasLeft && byMic && share < 0.95 && plan.mode !== 'listen' ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes.` : '';
+    note.textContent = song.hasLeft && byMic && share < 0.95 ? `The microphone can check about ${Math.max(5, Math.round(share * 20) * 5)}% of these notes.` : '';
     note.hidden = !note.textContent;
     writable();
   };
@@ -1215,6 +1222,7 @@ function setup() {
     if (what === 'home') showHome();
     if (what === 'more') more();
     if (what === 'start') start();
+    if (what === 'hear') hear();
     if (what === 'keep') { settle(song); $('#older', panel).remove(); }
     if (what === 'reread') rereading(panel);
   };
@@ -1236,12 +1244,12 @@ async function rereading(panel) {
   }
 }
 
-const MODES = { listen: 'I play it. Watch which keys light up.', wait: 'The song stops until you play the right key.', time: 'The song keeps moving. I check your timing too.' };
+const MODES = { wait: 'The song stops until you play the right key.', time: 'The song keeps moving. I check your timing too.' };
 const row = (sign, text, what) => `<button class="item" data-do="${what}"><span class="ico">${icon(sign)}</span><span>${text}</span>${icon('next', 20)}</button>`;
 // Everything about a song that is not needed each time.
 function more() {
   prepare();
-  const paper = song.own && ['PDF', 'picture'].includes(song.kind || 'PDF'), byMic = input.source === 'mic';
+  const paper = song.own && ['PDF', 'picture'].includes(song.kind || 'PDF'), byMic = hearsBy() === 'mic';
   const panel = openSheet(`<h2>Bars, repeat and more</h2>
     <div class="field"><div class="label">Bars</div><div class="steppers">
       <div class="stepper"><b>From</b><button data-step="from:-1" aria-label="Start one bar earlier">−</button><output id="from"></output><button data-step="from:1" aria-label="Start one bar later">+</button></div>
@@ -1250,7 +1258,7 @@ function more() {
     ${song.kind === 'recording' ? recordingFields() : ''}${song.kind === 'MIDI' ? `<div class="field"><div class="label">First bar</div><div class="steppers"><div class="stepper"><button data-first="-0.5" aria-label="Shorter first bar">−</button><output id="first"></output><button data-first="0.5" aria-label="Longer first bar">+</button></div></div><div class="field"><div class="label">Time signature</div><div class="steppers"><div class="stepper"><button data-time="-1" aria-label="Fewer beats">−</button><output id="time"></output><button data-time="1" aria-label="More beats">+</button></div></div></div><p class="note">A MIDI file doesn't always say where bars begin. Change this if the bar numbers and the strong click are off.</p></div>` : ''}
     <div class="items">${paper ? row('pdf', 'Compare with the page', 'check') : ''}${song.own ? row('gear', 'Rename', 'rename') + row('no', 'Remove song', 'remove') : ''}${row({ midi: 'cable', mic: 'mic', screen: 'phone' }[input.source], sourceText(), 'source')}</div>
     <details><summary>What the choices mean</summary><ul class="facts">
-      <li><b>Listen</b>: <span>${MODES.listen}</span></li><li><b>Wait for me</b>: <span>${MODES.wait}</span></li><li><b>Keep time</b>: <span>${MODES.time}</span></li>
+      <li><b>Wait for me</b>: <span>${MODES.wait}</span></li><li><b>Keep time</b>: <span>${MODES.time}</span></li>
       ${song.hasLeft ? `<li><b>Easy</b>: <span>${LEVELS.easy}</span></li><li><b>Medium</b>: <span>${LEVELS.medium}</span></li><li><b>As written</b>: <span>${LEVELS.full}</span></li>` : ''}
       ${byMic ? '<li>The microphone can\'t tell how long you hold it. It can\'t hear when a key is a whole octave off. A quiet room helps. One hand alone or a USB cable gets everything checked.</li>' : ''}</ul></details>
     ${song.print || song.score ? `<p class="note"><span>The app writes the sheet of music. It has no slurs, loudness or pedal signs.</span>${song.id === 'gnossienne' ? ' <span>The app added the bar lines.</span>' : ''}${song.own && song.kind === 'PDF' ? ' <span>I read this one from your PDF. If something looks wrong, compare it with the page.</span>' : ''}</p>` : ''}
@@ -1325,27 +1333,27 @@ function more() {
 
 // ---------- playing ----------
 
-async function start() {
+async function start(asking = null) {
   closeSheet();
   prepare();
-  if (!session.steps.length && plan.mode !== 'listen') { setup(); say('No notes here', 'This hand rests in these bars.'); return; }
+  if (!mayHear(() => start(), asking)) return;
+  if (!session.steps.length) { setup(); say('No notes here', 'This hand rests in these bars.'); return; }
   if (!await listening(start)) { if (document.hidden && song) paused(); return; }
-  if (plan.mode === 'listen') await sound.loading;
   await layPaper();
   if (!song) return;
   resume();
   remindLow();
   if (plan.mode === 'wait') askForStep();
-  else say(plan.mode === 'listen' ? 'Listen and watch' : 'Get ready', '');
+  else say('Get ready', '');
 }
 
 function resume() {
   running = true;
   input.lastHeard = performance.now();
-  input.muted = plan.mode === 'listen';
+  input.muted = session.mode === 'listen';
   $('#pause').disabled = false;
-  $('#skip').hidden = plan.mode !== 'wait';
-  if (plan.mode === 'time') hintTurn(Math.max(...session.steps.map((s) => s.notes.length)));
+  $('#skip').hidden = session.mode !== 'wait';
+  if (session.mode === 'time') hintTurn(Math.max(...session.steps.map((s) => s.notes.length)));
   navigator.wakeLock?.request('screen').then((l) => { if (running) wakeLock = l; else l.release(); }).catch(() => {});
 }
 
@@ -1360,7 +1368,125 @@ function stop() {
   wakeLock = null;
 }
 
+// ---------- the player ----------
+
+// The song as it sounds, on the keys or on the sheet. It has a run of its own and changes nothing in the plan.
+let heard = null; // { speed, simple, paper, playing, waiting, ended, dragging, trouble, backAt }
+const HEAR_SPEEDS = [1, 0.75, 0.5, 0.25];
+const hasSimple = () => { const easy = atLevel(song, 'easy').notes; return easy.length !== song.notes.length || easy.some((n, i) => n.pitch !== song.notes[i].pitch); };
+const drawPlayer = () => showState($('#player'), { ...heard, sheet: Boolean(stage.paper) });
+
+async function hear() {
+  input.stopMic(); // an iPhone plays very quietly while the microphone is on
+  sound.unlock(); // inside the tap
+  closeSheet();
+  prepare();
+  const mine = heard = { speed: 1, simple: false, playing: false, waiting: true, ended: false, trouble: '', backAt: -Infinity };
+  runPlayer(0);
+  const draw = (paper) => { $('#player').innerHTML = playerView({ title: escape(titleOf(song)), simple: hasSimple(), paper }); drawPlayer(); drawPlace(); };
+  draw(!neverPaper());
+  $('#play').classList.add('hearing');
+  $('#player').hidden = false;
+  stage.resize();
+  if (!neverPaper()) {
+    const { why } = await paperFor(session);
+    if (heard !== mine) return;
+    if (why) draw(false);
+    await layPaper();
+    if (heard !== mine) return;
+    drawPlayer();
+  }
+  if (mine.waiting) playOn();
+}
+
+function runPlayer(beat) {
+  session = new Session(atLevel(song, heard.simple ? 'easy' : 'full'), { mode: 'listen', hands: 'B', speed: heard.speed, emit: onSession });
+  if (beat) session.seek(beat);
+  stage.setSong(session);
+  stage.setPaper(null);
+}
+
+// Never notes without sound: the song starts when the piano's samples are there.
+async function playOn() {
+  const mine = heard, from = session;
+  Object.assign(mine, { waiting: true, trouble: '' });
+  if (mine.ended) { mine.ended = false; session.seek(0); }
+  drawPlayer();
+  const note = setTimeout(() => { if (mine.waiting && heard === mine && stage.still.matches) { mine.trouble = 'Getting the sound ready'; drawPlayer(); } }, 300);
+  await sound.unlock();
+  await sound.loading;
+  clearTimeout(note);
+  if (heard !== mine || !mine.waiting) return;
+  mine.waiting = false;
+  const works = sound.context.state === 'running' && sound.buffers.size > 0;
+  mine.trouble = works ? '' : 'There is no sound. Tap play once more.';
+  mine.playing = works;
+  if (works) resume();
+  drawPlayer();
+}
+
+function hush() {
+  if (running) stop();
+  Object.assign(heard, { playing: false, waiting: false, trouble: '' });
+  drawPlayer();
+}
+
+function leavePlayer() {
+  if (!heard) return;
+  if (running) stop();
+  heard = null;
+  $('#player').hidden = true;
+  $('#play').classList.remove('hearing');
+  stage.resize();
+}
+
+function moveTo(beat) {
+  sound.stopAll();
+  session.seek(beat);
+  if (heard.ended) { heard.ended = false; drawPlayer(); }
+}
+function byBars(step) {
+  const here = session.barOf(session.pos + 0.02), start = barStart(song, here), now = performance.now(), again = now - heard.backAt < 1000 || session.pos - start < 0.1;
+  moveTo(barStart(song, Math.max(0, Math.min(song.bars, step > 0 ? here + 1 : again ? here - 1 : here))));
+  heard.backAt = step < 0 ? now : -Infinity;
+}
+
+function drawPlace() {
+  const end = session.endBeat, beat = Math.max(0, Math.min(end, session.pos));
+  showPlace($('#player'), { beat, end, at: secondsTo(song, beat) / heard.speed, all: secondsTo(song, end) / heard.speed, bar: session.barOf(Math.min(beat, end - 0.01)), bars: song.bars });
+}
+
+const playOrPause = () => { if (heard.playing || heard.waiting) hush(); else playOn(); };
+$('#stage').addEventListener('click', () => { if (heard && !heard.ended) playOrPause(); });
+$('#player').onclick = async (e) => {
+  const what = e.target.closest('[data-hear]')?.dataset.hear;
+  if (what === 'close') setup();
+  if (what === 'mine') start();
+  if (what === 'play' || what === 'again') playOrPause();
+  if (what === 'back') byBars(-1);
+  if (what === 'on') byBars(1);
+  if (what === 'speed') { heard.speed = session.speed = HEAR_SPEEDS[(HEAR_SPEEDS.indexOf(heard.speed) + 1) % HEAR_SPEEDS.length]; drawPlayer(); }
+  if (what === 'version') { heard.simple = !heard.simple; sound.stopAll(); runPlayer(session.pos); }
+  if (what === 'keys' || what === 'sheet') { settings.view = what; keep(); }
+  if (['version', 'keys', 'sheet'].includes(what)) { await layPaper(); if (heard) drawPlayer(); }
+};
+// Under the finger the notes move along without a sound. Let go, it plays on from the start of that bar.
+$('#player').addEventListener('input', (e) => {
+  if (running) { heard.dragging = true; running = false; }
+  moveTo(Number(e.target.value));
+});
+$('#player').addEventListener('change', () => {
+  moveTo(barStart(song, session.barOf(session.pos + 0.02)));
+  if (heard.dragging) running = true;
+  heard.dragging = false;
+});
+$('#player').addEventListener('keydown', (e) => {
+  const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+  if (step && e.target.type === 'range') { e.preventDefault(); byBars(step); }
+});
+
 function pause() {
+  if (heard) { hush(); return; }
   if (!running) return;
   stop();
   remember();
@@ -1369,7 +1495,7 @@ function pause() {
 function paused(why = '') {
   const c = coverOf(song), small = (what, sign, text) => `<button class="plain" data-do="${what}">${icon(sign)}<span>${text}</span></button>`;
   const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>${why ? `<p role="status">${why}</p>` : ''}
-    <div class="pair-of">${viewSwitch()}${plan.mode === 'listen' || song.loose ? '' : `<div class="seg which" id="flow" role="group" aria-label="How"><button data-v="wait">${icon('hand', 24)}<span>Wait</span></button><button data-v="time">${icon('clock', 24)}<span>Flow</span></button></div>`}</div><p class="note which-why" hidden></p>
+    <div class="pair-of">${viewSwitch()}${song.loose ? '' : `<div class="seg which" id="flow" role="group" aria-label="How"><button data-v="wait">${icon('hand', 24)}<span>Wait</span></button><button data-v="time">${icon('clock', 24)}<span>Flow</span></button></div>`}</div><p class="note which-why" hidden></p>
     ${speedField()}<div class="ways"><button class="big" data-do="go">${icon('play', 26)}<span>Carry on</span></button>
     <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div></div>`);
   speedSlider(panel, plan.speed, (v) => { plan.speed = session.speed = v; });
@@ -1475,7 +1601,6 @@ function onSession(e) {
     case 'play':
       // The microphone would hear this and take it for the player.
       if (session.mode === 'listen' || input.source !== 'mic') sound.play(e.note.pitch, e.seconds * 0.95, session.mode === 'listen' ? 0.8 : 0.45);
-      if (session.mode === 'listen') { const now = list(session.others.filter((n) => n.start === e.note.start)); say(now, '', '', 0, now); }
       break;
     case 'beat': {
       const count = $('#count');
@@ -1565,19 +1690,9 @@ input.listen((e) => {
 });
 
 function finished(result) {
+  if (heard) { hush(); heard.ended = true; drawPlayer(); return; }
   stop();
   $('#pause').disabled = true;
-  if (plan.mode === 'listen') {
-    const panel = openSheet(`<h2>Your turn</h2><p>Now play ${escape(titleOf(song))}. The song waits for you at every key.</p>
-      <div class="actions"><button class="main" data-do="try">Try it</button><button data-do="again">Listen again</button><button class="quiet" data-do="home">Other songs</button></div>`);
-    panel.onclick = (e) => {
-      const what = e.target.closest('[data-do]')?.dataset.do;
-      if (what === 'try') { plan.mode = 'wait'; start(); }
-      if (what === 'again') start();
-      if (what === 'home') showHome();
-    };
-    return;
-  }
   save(result);
   store.set('resume', null);
   if (result.quietHands.length || result.quietBars.length) say(''); // no "Well done" behind that
@@ -1663,11 +1778,11 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - before) / 1000));
   if (now - before > 500) input.blockAt = now; // the whole page stood still, not the microphone
   before = now;
-  if (input.micStalled && input.mic && (running ? plan.mode !== 'listen' : whenDeaf)) deaf();
+  if (input.micStalled && input.mic && (running ? session.mode !== 'listen' : whenDeaf)) deaf();
   if (song) {
     if (running) {
       session.tick(dt);
-      if (song) drawWhere();
+      if (song && !heard) drawWhere();
       const quiet = input.source !== 'screen' && session.mode === 'wait' && now - input.lastHeard > (input.source === 'mic' ? 8000 : 15000);
       if (quiet && !silenceShown && running) {
         const step = session.current();
@@ -1679,7 +1794,7 @@ function frame(now) {
       silenceShown = quiet;
     }
     if (song) stage.draw(dt);
-    if (song && stage.paper) drawBeats();
+    if (heard) drawPlace(); else if (song && stage.paper) drawBeats();
   }
   requestAnimationFrame(frame);
 }

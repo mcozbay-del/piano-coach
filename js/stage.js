@@ -117,6 +117,7 @@ export class Stage {
   }
 
   touch(e, isDown) {
+    if (this.session?.mode === 'listen') return; // the app plays: a tap stops it and starts it again
     if (this.paper && this.looking != null) {
       if (!isDown) { this.held = null; return; }
       const { xAt, sheet } = this.paper, wide = (xAt(sheet, this.looking + 0.5) - xAt(sheet, this.looking - 0.5)) * this.space;

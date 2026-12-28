@@ -184,6 +184,12 @@ export function bpmAt(song, beat) {
   return song.tempos?.findLast(([at]) => at <= beat + 1e-6)?.[1] ?? song.tempos?.[0][1] ?? song.bpm;
 }
 
+// How many seconds the song takes up to this beat.
+export function secondsTo(song, beat) {
+  const turns = (song.tempos || []).map(([at]) => at).filter((at) => at > 0 && at < beat);
+  return [0, ...turns].reduce((sum, at, i) => sum + (((turns[i] ?? beat) - at) * 60) / bpmAt(song, at), 0);
+}
+
 // The speed most of the song goes at, and the list of changes when there are any.
 export function tempoMap(changes, end) {
   const tempos = [];

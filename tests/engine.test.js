@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, barsToRepeat, weakest } from '../js/engine.js';
 import { endText } from '../js/report.js';
-import { SONGS, songById, atLevel, noteName, spellingOf, parsePart, pitchOf, tempoMap } from '../js/songs.js';
+import { SONGS, songById, atLevel, noteName, spellingOf, parsePart, pitchOf, tempoMap, secondsTo } from '../js/songs.js';
 
 const run = (s, seconds) => { for (let t = 0; t < seconds; t += 0.01) s.tick(0.01); };
 const make = (song, options) => { const events = []; const s = new Session(song, { ...options, emit: (e) => events.push(e) }); return { s, events, types: () => events.map((e) => e.type) }; };
@@ -345,4 +345,17 @@ test('what was skipped because it was not heard is no missed note', () => {
   assert.deepEqual([s.result().missed, s.result().unchecked], [0, n]);
   s.skip();
   assert.ok(s.result().missed > 0);
+});
+
+test('listening goes on from any place, and nothing before it sounds again', () => {
+  const played = [], notes = [60, 62, 64, 65].map((pitch, i) => ({ pitch, start: i * 4, dur: 4, hand: 'R' }));
+  const s = new Session({ bpm: 60, tempos: [[0, 60], [8, 120]], beatsPerBar: 4, bars: 4, notes }, { mode: 'listen', emit: (e) => { if (e.type === 'play') played.push(e.note.pitch); else if (e.type === 'finished') played.push('end'); } });
+  s.seek(8);
+  for (let i = 0; i < 60; i++) s.tick(0.1);
+  assert.deepEqual(played, [64, 65, 'end']);
+  s.seek(0);
+  s.tick(0.1);
+  assert.deepEqual(played, [64, 65, 'end', 60]);
+  assert.equal(secondsTo(s.song, 8), 8);
+  assert.equal(secondsTo(s.song, 16), 12);
 });

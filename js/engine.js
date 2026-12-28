@@ -139,6 +139,14 @@ export class Session {
     }
   }
 
+  // Listening: on from another place. Notes that began before it stay silent.
+  seek(beat) {
+    this.pos = Math.max(this.startBeat, Math.min(this.endBeat, beat));
+    this.nextOther = this.others.findIndex((n) => n.start >= this.pos - 1e-6);
+    if (this.nextOther < 0) this.nextOther = this.others.length;
+    this.finished = false;
+  }
+
   // How far from the beat a note still counts, in seconds. Never so wide that
   // two neighbouring notes compete for the same key press.
   window(step) {
