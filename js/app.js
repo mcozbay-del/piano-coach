@@ -17,6 +17,7 @@ import { HANDS, barsText, endText, lengthWord, stepText } from './report.js';
 import { cover } from './covers.js';
 import { drawIcons, icon } from './icons.js';
 import { leaning, nearKeys, rings, wholePiano } from './first.js';
+import { STEP_PICTURES } from './allow.js';
 import { askCards, handCards, wordCard, wrongCards } from './cards.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -124,7 +125,7 @@ const SHELVES = [
 $('#shelves').innerHTML = SHELVES.map(([v, text, model, look]) => { const c = cover(model, look); return `<button class="shelf" data-shelf="${v}" style="background: ${c.near}"><span class="art">${c.svg}</span><b>${text}</b></button>`; }).join('');
 
 function drawHome() {
-  const heard = input.source !== 'screen', kept = store.get('listens', ''), set = !unset(), now = heard || chose ? input.source : kept, source = $('#source');
+  const heard = input.source !== 'screen', kept = store.get('listens', ''), set = !unset() && !barred(), now = heard || chose ? input.source : kept, source = $('#source');
   source.classList.toggle('unset', !set);
   source.innerHTML = set ? `${icon({ midi: 'cable', mic: 'mic', screen: 'phone' }[now] || 'cable', 22)}<i class="lamp${heard && pianoHeard ? ' on' : ''}"></i>` : `${icon('mic', 22)}<span>Set the microphone</span>`;
   source.setAttribute('aria-label', !set ? 'Set the microphone' : heard || chose ? `${sourceText()}. ${heard ? pianoHeard ? 'Piano heard. ' : 'Not heard yet. ' : ''}Change` : 'Piano');
@@ -226,7 +227,7 @@ $('#home').addEventListener('click', (e) => {
   if (does.keep === 'home') homeScreen();
 });
 $('#to-settings').onclick = () => showView('settings');
-$('#source').onclick = () => { if (unset()) first(() => { closeSheet(); drawHome(); }); else soundCheck(); };
+$('#source').onclick = () => { const home = () => { closeSheet(); drawHome(); }; if (unset()) first(home); else if (barred()) allow(home); else soundCheck(); };
 segment($('#names'), settings.names, (v) => { settings.names = stage.names = v; namesChosen = true; keep(); });
 const setCare = (v, byTest = false) => { settings.care = v; settings.lowered = byTest && v === 'low'; input.setCare(CARE[v]); $('#care').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); keep(); };
 segment($('#care'), settings.care, (v) => setCare(v));
@@ -318,7 +319,7 @@ function homeScreen(then = null) {
   const own = library.songs.length;
   store.set('home-shown', true);
   const panel = openSheet(`<h2>${then ? 'First put the app on your Home Screen' : 'The app on your Home Screen'}</h2><p>Safari can delete the songs you added when you don't open this page for a week. An app on the Home Screen keeps them.</p>
-    <ol class="steps">${STEPS.map(([text, picture]) => `<li><svg viewBox="0 0 100 52" aria-hidden="true">${picture}</svg><span>${text}</span></li>`).join('')}</ol>
+    <ol class="way">${STEPS.map(([text, picture]) => `<li><svg viewBox="0 0 100 52" aria-hidden="true">${picture}</svg><span>${text}</span></li>`).join('')}</ol>
     <p class="note">${own ? 'The app there starts empty. Save your songs here first, then open the backup there.' : 'The app there keeps its own songs. What you add in Safari does not appear in it, so add your songs there.'}</p>
     <div class="actions">${own ? '<button class="main" data-do="save">Save my songs</button>' : ''}<button data-do="on">${then ? 'Stay in Safari' : 'Close'}</button></div>`);
   panel.onclick = (e) => {
@@ -602,7 +603,7 @@ async function soundCheck(then = () => drawHome(), problem = '') {
         else if (problem && chose) { closeSheet(); then(); } else testKeys('mic', then); // it only had to be switched on again
       }
       else { input.stopMic(); await input.startMidi(); testKeys('midi', then); }
-    } catch (error) { soundCheck(then, explain(what, error)); }
+    } catch (error) { noMic(then, what, error); }
   };
 }
 
@@ -679,7 +680,7 @@ $('#past .big').onclick = () => { if (running) session.skip(true); };
 
 // First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
 async function tune(then) {
-  try { await input.startMic(); chose = true; store.set('listens', 'mic'); } catch (error) { soundCheck(then, explain('mic', error)); return; }
+  try { await input.startMic(); chose = true; store.set('listens', 'mic'); } catch (error) { noMic(then, 'mic', error); return; }
   let room = 0;
   const panel = openSheet(`<h2>Set the microphone</h2>
     <p id="ask" class="ask" role="status">Be quiet for a moment. I listen to the room.</p>
@@ -769,6 +770,98 @@ function fiveKeys(on) {
   };
 }
 
+// ---------- the phone does not let the app listen ----------
+
+// What the browser says: 'granted', 'prompt' (it will ask), 'denied', or '' when it does not tell. Then the last try counts.
+let permission = '', later = false; // later: "Later" was tapped, in this visit
+const watchPermission = async () => {
+  try {
+    const status = await navigator.permissions.query({ name: 'microphone' });
+    permission = status.state;
+    status.onchange = () => { permission = status.state; whenAllowed?.(); if (!song) drawHome(); };
+  } catch { permission = store.get('barred', false) ? 'prompt' : ''; }
+  whenAllowed?.();
+  if (!song) drawHome();
+};
+let whenAllowed = null; // what an open page about the permission does when it changes
+// The app was set up here and would listen now, but may not.
+const barred = () => store.get('listens', '') === 'mic' && !input.mic && !['', 'granted'].includes(permission) && !(input.hadMic && permission === 'prompt');
+
+// Asks at once. Gives the error and how fast it came: no person says no within a third of a second.
+const asked = () => { const from = performance.now(); return input.startMic().then(() => null, (error) => ({ error, fast: performance.now() - from < 350 })); };
+
+// Why nothing can be heard, with the way to put it right.
+function noMic(then, what, error) {
+  if (what !== 'mic' || error.name !== 'NotAllowedError') { soundCheck(then, explain(what, error)); return; }
+  store.set('barred', true);
+  if (permission === 'denied') refused(then); else allow(then, Promise.resolve({ error, fast: false }));
+}
+
+// The app was set up before, so after the permission the song starts, without the five keys.
+// asking: the question is on the screen already. Without it the button asks.
+function allow(then, asking = null) {
+  const panel = firstPage(leaning('ask'), `<h1>The microphone needs your permission</h1><p>When the phone asks, tap Allow.</p>
+    <div class="on-no"${asking ? ' style="visibility: hidden"' : ''}>${inSafari ? '<p class="note">So that it does not ask each time: the button left of the address, Website Settings, Microphone, Allow.</p>' : ''}<button class="big" data-do="mic">${icon('mic', 26)}<span>Switch the microphone on</span></button><div class="pair"><button class="faint" data-do="other">Connect another way</button><button class="faint" data-do="later">Later</button></div></div>`, () => { clearTimeout(slow); });
+  const more = $('.on-no', panel), show = () => { more.style.visibility = ''; }, slow = asking && setTimeout(show, 2000), here = () => panel.contains(more);
+  const wait = async (question, second) => {
+    const no = await question;
+    if (!here()) return;
+    if (!no) { store.set('barred', false); chose = true; closeSheet(); then(); return; }
+    if (no.error.message === 'no answer') { show(); return; }
+    if (no.error.name !== 'NotAllowedError') { soundCheck(then, explain('mic', no.error)); return; }
+    store.set('barred', true);
+    if (second || no.fast || permission === 'denied') refused(then); else show();
+  };
+  if (asking) wait(asking, false);
+  panel.onclick = (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'mic') wait(asked(), true);
+    if (what === 'other') soundCheck(then);
+    if (what === 'later') playHere(then);
+  };
+}
+
+// On the phone's own keys, this once. What is stored about the microphone stays.
+function playHere(then) { later = true; input.use('screen'); chose = Boolean(song); closeSheet(); then(); }
+
+const onHomeScreen = navigator.standalone === true;
+function refused(then, still = false) {
+  const steps = onHomeScreen ? [['close', 'Close the app and open it again'], ['question', 'When the phone asks, tap Allow']]
+    : [['address', 'Tap the button left of the address'], ['menu', 'Open Website Settings', 'Not there? Tap the three dots first.'], ['allow', 'Choose Allow for Microphone']];
+  const panel = openSheet(`<div class="top"><button class="round" data-do="close" aria-label="Close">${icon('no')}</button></div><div class="inside first refused">
+    <h1>The microphone is off</h1><p role="status">${still ? 'Still off. Try the steps once more.' : onHomeScreen ? 'Two steps switch it on.' : 'Three steps switch it on.'}</p>
+    <ol class="way">${steps.map(([picture, text, note], i) => `<li>${STEP_PICTURES[picture]}<div><i data-as-is>${i + 1}</i><b>${text}</b>${note ? `<small>${note}</small>` : ''}</div></li>`).join('')}</ol>
+    <button class="big end-of-page" data-do="again">${icon('again', 26)}<span>Try again</span></button><div class="pair"><button class="faint" data-do="here">Play on the phone</button><button class="faint" data-do="help">It did not work?</button></div></div>`, () => { whenAllowed = null; }, true);
+  whenAllowed = () => { if (permission === 'granted' || permission === 'prompt') allow(then); }; // changed in the meantime: one tap is left
+  panel.onclick = async (e) => {
+    const what = e.target.closest('[data-do]')?.dataset.do;
+    if (what === 'close') { if (song) { input.use('screen'); setup(); } else { closeSheet(); drawHome(); } }
+    if (what === 'here') playHere(then);
+    if (what === 'help') {
+      openSheet(`<h2>Another way</h2><ol><li>Open Settings on the iPhone.</li><li>Tap Apps, then Safari, then Microphone.</li><li>Choose Ask or Allow.</li><li>Come back here and try again.</li></ol><div class="actions"><button class="main">Back</button></div>`).onclick = (x) => { if (x.target.closest('button')) refused(then); };
+    }
+    if (what !== 'again') return;
+    const button = e.target.closest('button');
+    button.disabled = true;
+    const no = await asked();
+    if (!panel.contains(button)) return;
+    if (!no) { store.set('barred', false); chose = true; closeSheet(); then(); return; }
+    // Safari takes a new setting over only when the page is loaded again. The same song opens after that.
+    if (!still && !onHomeScreen) { sessionStorage.setItem('pc.reopen', song?.id || ''); location.reload(); return; }
+    refused(then, true);
+  };
+}
+
+// After loading the page again for a new setting. Nobody has tapped yet, so the page with the one button comes first.
+async function reopen() {
+  const id = sessionStorage.getItem('pc.reopen');
+  if (id == null) return;
+  sessionStorage.removeItem('pc.reopen');
+  await watchPermission();
+  const then = () => { if (id) openSong(id); else { closeSheet(); drawHome(); } };
+  if (permission === 'denied') refused(then, true); else allow(then);
+}
+
 // ---------- the first time ----------
 
 // Until it is known how the app listens here. Phones that have used the app before never see these pages.
@@ -785,7 +878,7 @@ function first(then, problem = '') {
     if (what !== 'mic') return;
     e.target.closest('button').disabled = true;
     const slow = setTimeout(() => { if (panel.contains(e.target) && $('h1 + p', panel)) $('h1 + p', panel).textContent = 'If the phone asks for it, tap Allow.'; }, 1500);
-    try { await input.startMic(); } catch (error) { clearTimeout(slow); if (panel.contains(e.target)) first(then, explain('mic', error)); return; }
+    try { await input.startMic(); } catch (error) { clearTimeout(slow); if (!panel.contains(e.target)) return; if (error.name === 'NotAllowedError') noMic(then, 'mic', error); else first(then, explain('mic', error)); return; }
     if (panel.contains(e.target)) tryKeys(then); else input.use('screen');
   };
 }
@@ -897,6 +990,8 @@ async function handOver(file) {
 // go: play at once, without the page with the choices.
 async function openSong(id, preset = {}, go = false) {
   sound.unlock();
+  // Inside the tap itself, before anything that waits: Safari may otherwise not show its question.
+  const asking = barred() && !later && permission !== 'denied' && input.source !== 'midi' ? asked() : null;
   if (!findSong(id)) {
     try { await catalogue.open(id); } catch {
       openSheet('<h2>I need the internet for this song</h2><p>Open it once while you are connected. After that it stays on this phone.</p><div class="actions"><button class="main">Close</button></div>').onclick = (e) => { if (e.target.closest('button')) closeSheet(); };
@@ -914,18 +1009,22 @@ async function openSong(id, preset = {}, go = false) {
   stage.resize(); // it had no size while the menu was open
   prepare();
   const then = go ? start : setup;
-  if (chose || (input.source !== 'screen' && !unset())) then();
-  else if (unset()) first(() => { prepare(); then(); });
+  const ready = () => { prepare(); then(); };
+  if (barred() && !later && input.source !== 'midi') { if (permission === 'denied') refused(ready); else allow(ready, asking); }
+  else if (chose || (input.source !== 'screen' && !unset())) then();
+  else if (unset()) first(ready);
   else again(listens, then);
 }
 
 // Starts what worked last time, without asking for the three keys again. If notes are not heard, the button for that appears while playing.
 async function again(what, then) {
   const mine = song;
+  let handed = false; // no answer for a while: the page about the permission takes over
+  const slow = what === 'mic' && setTimeout(() => { if (song === mine) { handed = true; allow(then, asked()); } }, 1500);
   try {
     if (what === 'mic') await input.startMic(); else if (what === 'midi') await input.startMidi(); else chose = true;
-  } catch (error) { if (song === mine) soundCheck(then, explain(what, error)); return; }
-  if (song !== mine) return;
+  } catch (error) { if (song === mine && !handed) noMic(then, what, error); return; } finally { clearTimeout(slow); }
+  if (song !== mine || handed) return;
   if (what === 'midi' && !input.device) { testKeys('midi', then); return; }
   chose = true;
   prepare(); // now with the right listener
@@ -938,7 +1037,7 @@ async function listening(then) {
   const slow = setTimeout(() => { if (session === mine && song) say('Switching the microphone on', 'If the phone asks for it, tap Allow.'); }, 300);
   try {
     if (byMic) await input.startMic(); else await sound.unlock();
-  } catch (error) { if (session === mine && song) soundCheck(then, explain('mic', error)); return false; } finally { clearTimeout(slow); }
+  } catch (error) { if (session === mine && song) noMic(then, 'mic', error); return false; } finally { clearTimeout(slow); }
   return session === mine && Boolean(song) && !document.hidden;
 }
 
@@ -1548,7 +1647,7 @@ const leave = () => {
   whenDeaf?.();
   if (!song) drawHome();
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else watchPermission(); });
 addEventListener('pagehide', leave);
 
 // Letter keys work as piano keys on a computer: A is C, W is C sharp, and so on.
@@ -1602,3 +1701,5 @@ drawIcons(document);
 setChip('');
 showView('play');
 drawHome();
+watchPermission();
+reopen();

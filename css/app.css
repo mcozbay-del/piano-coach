@@ -349,6 +349,13 @@ details .note { margin-bottom: 10px; }
 .first .end-of-page { margin-top: auto; }
 .first .pair { display: flex; justify-content: space-between; margin: -10px 0 -8px; }
 .first .pair > :only-child { margin: 0 auto; }
+.on-no { margin-top: auto; display: flex; flex-direction: column; gap: 20px; }
+.way { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.way li { display: flex; align-items: center; gap: 14px; background: var(--card); border-radius: var(--round-sheet); padding: 10px; }
+.way svg { flex: none; border-radius: var(--round-inner); display: block; }
+.way div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.way i { width: 26px; height: 26px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: var(--size-note); }
+.way b { font-size: var(--size-item); line-height: 1.25; } .way small { font-size: var(--size-note); color: var(--dim); }
 .faint { background: none; color: var(--dim); }
 .rings { display: flex; gap: 12px; justify-content: center; }
 .rings span { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--line); display: grid; place-items: center; }
@@ -493,6 +500,8 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .page .modes button { min-height: var(--tap); flex-direction: row; }
   .page .panel:has(> .cover.tall) { grid-template-columns: 1fr 1fr; }
   .page .cover.tall { height: 100%; }
+  .way { flex-direction: row; } .way li { flex: 1; min-width: 0; } .way svg { width: 82px; height: 64px; }
+  .panel:has(> .refused) > .top { position: absolute; } .page .refused { gap: 12px !important; padding-top: 10px !important; }
   .page .cover + .first { gap: 14px !important; padding: 20px calc(env(safe-area-inset-right) + 16px) 12px 24px !important; }
   .page .top:has(+ .try) { position: absolute; padding-top: 10px; }
   .page .try { display: grid !important; grid-template: auto auto 1fr / 1fr 1fr; gap: 14px 28px !important; padding-top: 16px; }
