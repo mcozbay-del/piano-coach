@@ -609,7 +609,7 @@ function explain(what, error) {
   if (error.name === 'NotAllowedError') return say('The microphone is blocked, so I can\'t hear you.', 'On iPhone, open Settings, then Apps, Safari, Microphone, and choose Ask or Allow. Then reload this page.');
   if (error.name === 'NotFoundError') return say('I found no microphone on this device.');
   if (error.message === 'unsupported') return say('This browser gives pages no microphone. Open the page in Safari.');
-  if (error.message === 'no answer') return say('The microphone does not answer.', 'If the phone asks for it, tap Allow. If not, tap Microphone to try again.');
+  if (error.message === 'no answer') return say('The microphone does not answer.', 'If the phone asks for it, tap Allow. If not, try again.');
   return say('The microphone did not start. Close other apps that use it and try again.');
 }
 
@@ -692,6 +692,8 @@ async function tune(then) {
     },
     heard: (i) => { const box = panel.querySelectorAll('.heard span')[i]; box.textContent = name(TEST_KEYS[i]); box.classList.add('on'); },
     hint: (text) => { hint.textContent = text; },
+    quieter: () => { ask.textContent = 'I heard something. Be quiet once more.'; },
+    lower: true,
     done: ({ falseNotes, firsts }) => tuned(then, { falseNotes, first: firsts.filter(Boolean).length, room }),
   });
   const timer = setInterval(() => drawLevels(panel, room), 60);
@@ -704,14 +706,14 @@ async function tune(then) {
 
 // The test itself, for the sheet above and for the first time. on: what to show.
 function fiveKeys(on) {
-  let falseNotes = 0, misses = 0, tried = 0, test = null, any = false; // any: at least one key was heard
-  const levels = [], firsts = [], lowered = settings.lowered; // firsts: heard at the first press, for each key
+  let falseNotes = 0, misses = 0, tried = 0, test = null, round = 0, strays = 0, taps = 0; // strays: sounds that were no clear key
+  const levels = [], heard = [], firsts = [], lowered = settings.lowered; // firsts: heard at the first press, for each key
   if (lowered) setCare('normal'); // that was for the noise of last time
   input.peak = 0;
   const next = () => {
-    tried = 0;
-    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts, any }); return; }
-    on.ask(test.index, room, firsts);
+    tried = taps = 0;
+    if (test.index >= TEST_KEYS.length) { on.done({ falseNotes, firsts, heard, any: test.steps.some((s) => !s.skipped), noisy: falseNotes > 1 || strays > 2 }); return; }
+    on.ask(test.index, room, heard);
   };
   const miss = (why) => {
     tried++; misses++;
@@ -725,26 +727,31 @@ function fiveKeys(on) {
     if (e.type !== 'on') return;
     const before = test.index, said = test.noteOn(e.pitch, { lag: e.lag, sure: e.sure, struck: e.struck, chords: false, sound: e.sound });
     if (test.index > before) {
-      firsts[before] = !tried; any = true;
+      firsts[before] = !tried; heard[before] = !taps;
       on.heard?.(before);
       next();
     } else if (said?.type === 'wrong') on.hint((said.pitch - TEST_KEYS[before]) % 12 ? `I heard ${name(said.pitch)}.` : 'That was the same note in another octave. Take the one nearest the middle.');
-    else if (said?.type === 'unsure') miss('I heard something but could not tell which key.');
+    else if (said?.type === 'unsure') { strays++; miss('I heard something but could not tell which key.'); }
   });
   let room = 0;
   const timer = setInterval(() => { if (!test) levels.push(input.level); }, 60);
-  const wait = setTimeout(() => {
+  let wait = 0;
+  const quiet = () => { wait = setTimeout(() => {
+    // Keys pressed too soon, or talk: once more, before anything is set by it.
+    if (falseNotes > 1 && !round++) { falseNotes = 0; levels.length = 0; on.quieter(); quiet(); return; }
     clearInterval(timer);
     test = new Session(TEST_SONG, { mode: 'wait', byMic: true });
     room = levels.sort((a, b) => a - b)[levels.length >> 1] || 0; // the usual level, talking included
-    if (falseNotes > 1) setCare(advise(settings.care, { falseNotes, misses: 0 }), true);
+    if (falseNotes > 1 && on.lower) setCare(advise(settings.care, { falseNotes, misses: 0 }), true);
     next();
-  }, 3500);
+  }, 3500); };
+  quiet();
   return {
     missed() {
       if (!test) return;
-      if (tried < 3) { miss('I did not hear it.'); return; }
-      firsts[test.index] = false; test.skip(); next(); // nobody has to stay on one key
+      taps++;
+      if (taps < 4) { miss('I did not hear it.'); return; }
+      firsts[test.index] = heard[test.index] = false; test.skip(); next(); // nobody has to stay on one key
     },
     stop() { off(); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); },
   };
@@ -765,7 +772,8 @@ function first(then, problem = '') {
     if (what === 'later') { input.use('screen'); chose = Boolean(song); closeSheet(); then(); }
     if (what !== 'mic') return;
     e.target.closest('button').disabled = true;
-    try { await input.startMic(); } catch (error) { if (panel.contains(e.target)) first(then, explain('mic', error)); return; }
+    const slow = setTimeout(() => { if (panel.contains(e.target) && $('h1 + p', panel)) $('h1 + p', panel).textContent = 'If the phone asks for it, tap Allow.'; }, 1500);
+    try { await input.startMic(); } catch (error) { clearTimeout(slow); if (panel.contains(e.target)) first(then, explain('mic', error)); return; }
     if (panel.contains(e.target)) tryKeys(then); else input.use('screen');
   };
 }
@@ -780,10 +788,11 @@ function tryKeys(then) {
   const title = $('h1', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel), timer = setInterval(() => drawLevels(panel), 60);
   whenDeaf = () => first(then, MIC_OFF);
   const test = fiveKeys({
-    ask: (i, room, firsts) => {
+    quieter: () => { hint.textContent = 'I heard something. Be quiet once more.'; },
+    ask: (i, room, heard) => {
       title.textContent = i === SOFT_KEY ? 'Now press it softly' : 'Press the lit key'; hint.textContent = '';
       missed.style.visibility = '';
-      $('#rings', panel).innerHTML = rings(firsts, TEST_KEYS.length);
+      $('#rings', panel).innerHTML = rings(heard, TEST_KEYS.length);
       $('#whole', panel).innerHTML = wholePiano(TEST_KEYS[i]);
       $('#near', panel).innerHTML = nearKeys(TEST_KEYS[i], name);
     },
@@ -797,10 +806,10 @@ function tryKeys(then) {
   };
 }
 
-function tried(then, { falseNotes, firsts, any }) {
-  const good = firsts.filter(Boolean).length >= TEST_KEYS.length - 1, noisy = falseNotes > 1;
+function tried(then, { heard, any, noisy }) {
+  const good = heard.filter(Boolean).length >= TEST_KEYS.length - 1;
   const panel = firstPage(leaning(good), `<h1>${good ? 'I can hear you well' : any ? 'I did not hear some notes' : 'I heard no sound'}</h1>
-    ${!any ? '<p>Are headphones plugged into the piano? Turn its sound up too.</p>' : noisy ? '<p>The room is noisy, talking can be taken for notes.</p>' : good ? '' : '<p>Turn the piano\'s sound up a little.</p>'}${rings(firsts, TEST_KEYS.length)}
+    ${!any ? '<p>Are headphones plugged into the piano? Turn its sound up too.</p>' : noisy ? '<p>The room is noisy, talking can be taken for notes.</p>' : good ? '' : '<p>Turn the piano\'s sound up a little.</p>'}${rings(heard, TEST_KEYS.length)}
     ${good ? `<button class="big end-of-page" data-do="done">${song ? `${icon('play', 26)}<span>Start playing</span>` : '<span>OK</span>'}</button>`
     : `<button class="big end-of-page" data-do="again">${icon('again', 26)}<span>Try again</span></button><div class="pair"><button class="faint" data-do="done">${song ? 'Play anyway' : 'Leave it'}</button></div>`}`);
   panel.onclick = async (e) => {
