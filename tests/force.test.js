@@ -26,11 +26,13 @@ test('an accent and sf are for one moment, fp is loud once and soft after it', (
   for (const sign of ['ppp', 'p', 'mp', 'mf', 'f', 'fff', 'sf', 'sfz', 'fz', 'rfz', 'sfp', 'fp', 'ffz']) assert.ok(readSign(sign), sign);
 });
 
-test('the lower staff follows the upper one unless it has a sign of its own', () => {
+test('a sign counts for both hands unless the other staff has its own there', () => {
   const both = [...notes('R'), ...notes('L')], v = loud({ marks: [[0, 'R', 'f'], [4, 'R', 'f'], [4, 'L', 'p'], [8, 'R', 'ff']] }, both), left = v.slice(12);
   assert.equal(left[0], v[0]);
   assert.ok(left[4] < v[4]);
   assert.equal(left[8], v[8]);
+  const w = loud({ marks: [[0, 'R', 'f'], [4, 'L', 'p']] }, both);
+  assert.ok(w[4] < w[0] && w[4] === w[16]);
 });
 
 test('the pedal holds what ends while it is down, and a lost release holds nothing', () => {

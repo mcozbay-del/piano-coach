@@ -4,8 +4,8 @@
 //   hairs    [from, to, who, 1 | -1]  louder, softer
 //   accents  [beat, who, kind]        accent, marcato
 //   pedal    [down, up]
-// who: R or L for the staff it stands at, B in between. What stands at the upper staff is meant for both hands,
-// unless the lower one has a sign of its own there.
+// who: R or L for the staff it stands at, B in between. A sign counts for both hands,
+// unless the other staff has one of its own there: sources put a sign between the staves now at the one, now at the other.
 
 const VOLUME = [0.2, 0.25, 0.32, 0.42, 0.53, 0.66, 0.8, 0.93, 1, 1.05]; // pppp to ffff, closer together than on a piano, for the small speaker of a phone
 const PLAIN = 0.8, MF = 5, LONGEST = 16; // beats: a pedal down for longer has lost its release in the source
@@ -50,12 +50,11 @@ export const hasLoudness = (force) => Boolean(force?.marks?.length || force?.hai
 // For every note { volume, until, held }: until is the beat where it stops sounding, held says that the pedal holds it.
 export function shape(force, notes) {
   const { marks = [], hairs = [], accents = [], pedal: all = [] } = force || {}, pedal = all.filter(([a, b]) => b - a <= LONGEST), near = (a, b) => Math.abs(a - b) < 0.05, out = new Map(), loud = hasLoudness(force);
-  const alone = ![...marks, ...hairs.map(([a, , who]) => [a, who])].some(([, who]) => who !== 'L'); // signs only at the lower staff
-  const own = marks.filter(([, who]) => who === 'L'), ownHairs = hairs.filter(([, , who]) => who === 'L');
-  const lines = {
-    R: course(marks.filter(([, who]) => alone || who !== 'L'), hairs.filter(([, , who]) => alone || who !== 'L')),
-    L: course([...marks.filter(([at, who]) => who !== 'L' && !own.some((o) => near(o[0], at))), ...own], [...hairs.filter(([a, b, who]) => who !== 'L' && !ownHairs.some((o) => o[0] < b && o[1] > a)), ...ownHairs]),
-  };
+  const lines = {};
+  for (const hand of ['R', 'L']) {
+    const own = marks.filter(([, who]) => who === hand), ownHairs = hairs.filter(([, , who]) => who === hand);
+    lines[hand] = course([...marks.filter(([at, who]) => who !== hand && !own.some((o) => near(o[0], at))), ...own], [...hairs.filter(([a, b, who]) => who !== hand && !ownHairs.some((o) => o[0] < b && o[1] > a)), ...ownHairs]);
+  }
   for (const n of notes) {
     const here = ([at, who]) => near(at, n.start) && (who === n.hand || who === 'B'), end = n.start + n.dur, down = pedal.find(([a, b]) => a <= end + 0.01 && b > end + 0.01 && b > n.start);
     let level = levelAt(lines[n.hand], n.start);
