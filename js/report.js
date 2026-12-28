@@ -52,6 +52,7 @@ export function endText(result, { hands, byMic }) {
         : whole ? 'Every note right' : percent >= 90 ? 'Well played' : percent >= 80 ? 'Nearly there' : percent >= 60 ? 'Good start' : 'Take it slowly';
   const why = quiet ? 'So there is no score for both hands together. If you did play it, turn the piano up a little and put the phone closer.'
     : lost ? 'If you did play them, turn the piano up a little and put the phone closer.'
+    : percent == null && byMic && hands !== 'B' && result.wrong ? 'I could check too few notes for a score, and some sounds fit none of them. Those can be wrong keys, but also talk or music in the room.'
     : percent == null && result.unchecked ? 'I could check too few notes for a score. The microphone can\'t make out every note in chords or over a ringing bass. For a score, play one hand, or connect the piano with a USB cable.' : '';
   const scores = [], share = (v) => `${Math.floor(v * 100)}%`;
   if (!quiet && percent != null) {

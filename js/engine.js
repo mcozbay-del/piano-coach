@@ -119,9 +119,10 @@ export class Session {
     if (!this.byMic || this.heardAt > step.start - this.window(step) * this.beatsPerSecond) { this.row = []; return false; }
     this.row.push(...notes);
     const faint = this.recent.length >= 4 && this.recent.filter(Boolean).length * 2 >= this.recent.length;
-    if (!faint && new Set(this.row.map((n) => n.start)).size < SILENT_ROW) return false;
+    const first = this.heardAt === -Infinity; // no key of this run yet: the phone may not hear the piano at all
+    if (!faint && !first && new Set(this.row.map((n) => n.start)).size < SILENT_ROW) return false;
     for (const n of this.row) { this.state.set(n, { status: 'hit', unchecked: true }); this.silent.add(n); }
-    if (this.row.length <= notes.length || new Set(this.row.map((n) => n.start)).size === SILENT_ROW) this.emit({ type: 'unheard', notes }); // said once for a row
+    if ((!first && this.row.length <= notes.length) || new Set(this.row.map((n) => n.start)).size === SILENT_ROW) this.emit({ type: 'unheard', notes }); // said once for a row
     return true;
   }
   hears(at, soft = null) {

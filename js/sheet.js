@@ -199,16 +199,24 @@ const perOf = (e) => e.per ?? PARTS[e.tup] ?? 2;
 // then together with the other staff. Where a part of the group is nowhere on the paper, what there is.
 function countOf(e, mine, others, shift, counted) {
   const like = (q) => q.tup === e.tup && perOf(q) === perOf(e) && !counted.has(q), end = mine.find((q) => q.start > e.start + EPS && !q.tup && !q.rest)?.start ?? Infinity;
-  const own = mine.filter((q) => like(q) && q.start < end - EPS), away = others.filter((q) => like(q) && !q.rest && !own.includes(q)); let best = null;
+  const own = mine.filter((q) => like(q) && q.start < end - EPS), away = others.filter((q) => like(q) && (!q.rest || q.hand !== e.hand) && !own.includes(q)); let best = null;
   for (const [k, list] of [[0, own], [1, [...own, ...away]]]) for (const unit of [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2]) {
     const size = unit * perOf(e); if (size < e.end - e.start - EPS || size > 8) continue;
     for (const from of new Set([e.start, Math.floor((e.start + shift) / size + EPS) * size - shift])) {
       const to = from + size, inside = list.filter((q) => q.start > from - EPS && q.start < to - EPS); if (!inside.includes(e) || inside.some((q) => q.end > to + EPS)) continue;
       let t = from, hole = 0; for (const q of inside.sort((a, b) => a.start - b.start)) { hole += Math.max(0, q.start - t - EPS); t = Math.max(t, q.end); } hole += Math.max(0, to - t - EPS);
-      const cost = hole * 100 + k * 10 + (Math.abs((from + shift) / unit / 2 % 1) > EPS && Math.abs((from + shift) / unit / 2 % 1) < 1 - EPS ? 15 : 0) + (unit < e.base / 2 - EPS ? 5 : 0) + size; if (!best || cost < best.cost - 1e-6) best = { cost, inside };
+      const cost = hole * 100 + k * 10 + (Math.abs((from + shift) / unit - Math.round((from + shift) / unit)) > EPS * 2 ? 15 : 0) + (unit < Math.min(...inside.map((q) => q.base)) - 1e-6 ? (inside.length > 1 ? 12 : 40) : 0) + size; if (!best || cost < best.cost - 1e-6) best = { cost, inside, from, to };
     }
   }
-  const inside = best?.inside ?? [e]; return { part: inside.filter((q) => own.includes(q)), away: inside.filter((q) => !own.includes(q)) };
+  const inside = best?.inside ?? [e];
+  // Another voice that shares only some of these notes' places stands under the same number.
+  if (best) for (const v of new Set(others.filter((q) => q.hand === e.hand && q.voice !== e.voice).map((q) => q.voice))) {
+    const same = others.filter((q) => q.hand === e.hand && q.voice === v && like(q) && q.start > best.from - EPS && q.end < best.to + EPS && !inside.includes(q)), long = same.reduce((a, q) => a + q.end - q.start, 0);
+    if (long && long < best.to - best.from - EPS) inside.push(...same.filter((q) => !q.rest));
+  }
+  // What the other staff plays while this one rests belongs to the group too.
+  for (const q of away) if (!q.rest && !inside.includes(q) && inside.some((o) => o.rest && q.start > o.start - EPS && q.end < o.end + EPS) && !away.some((o) => o.rest && o.hand === q.hand && o.start < best.to - EPS && o.end > best.from + EPS)) inside.push(q);
+  return { part: inside.filter((q) => own.includes(q)), away: inside.filter((q) => !own.includes(q)) };
 }
 
 // ---------- one bar ----------
@@ -241,11 +249,29 @@ function layBar(bar, hands, before, source) {
     if (!bar.printed || bar.thinned) for (const c of [...chords, ...events, { start: long, end: long }].sort((a, b) => a.start - b.start)) { if (c.start > t + 0.06) rests.push([t, c.start]); t = Math.max(t, c.end); }
     if (rests.length === 1 && rests[0][0] < EPS && rests[0][1] > long - EPS) events.push({ start: 0, end: long, base: 4, dots: 0, rest: true, whole: true, hand: h, voice: 0, notes: [] });
     else for (const [a, b] of rests) for (let s = a + shift; s < b + shift - 0.03;) {
+      // After the notes left of a quintuplet and the like, rests of the same kind fill the group up.
+      const past = events.find((q) => q.tup && q.tup % 3 && !q.rest && Math.abs(q.end - (s - shift)) < EPS), step = past && (past.base * perOf(past)) / past.tup;
+      if (past) {
+        let k = 0; for (const n of [0.5, ...Array(past.tup).keys()].filter(Boolean)) { const t = s + n * step; if (t > b + shift + EPS) break; if (Math.abs(t - b - shift) < EPS || Math.abs(t * 4 - Math.round(t * 4)) < EPS) { k = n; break; } }
+        for (const n of [4, 2, 1, 0.5]) while (k >= n) { events.push({ start: s - shift, end: s + n * step - shift, base: past.base * n, dots: 0, tup: past.tup, per: past.per, rest: true, hand: h, voice: past.voice, notes: [] }); s += n * step; k -= n; if (!k) s = Math.abs(s - b - shift) < EPS ? b + shift : Math.round(s * 4) / 4; }
+        if (Math.abs(s - a - shift) > EPS) continue;
+      }
       const next = Math.ceil(s / unit - EPS) * unit, off = next > s + EPS; let e = off ? Math.min(b + shift, next) : Math.min(b + shift, s + unit);
       if (!off && unit === 1 && Math.abs(s % 2) < EPS && s + 2 <= b + shift + EPS) e = s + 2;
       if (!valueOf(e - s)) for (const step of [1, 0.5, 0.25, 0.125]) { const cut = Math.floor(s / step + 1 + EPS) * step; if (cut < e - EPS && valueOf(cut - s)) { e = cut; break; } } // up to the next beat first, then on from there
       for (const q of split(s, e, unit)) events.push({ ...q, start: q.start - shift, end: q.end - shift, rest: true, hand: h, voice: 0, notes: [] });
       s = e;
+    }
+    // Some sources stretch or shrink single notes (a quarter that lasts half a beat). What stands alone and has a plain length is written plainly.
+    if (bar.printed) for (const e of events) if (e.tup) {
+      const real = plain(e.end - e.start); if (!real) continue;
+      const mine = events.filter((q) => q.voice === e.voice || (q.rest && q.tup)).sort((a, b) => a.start - b.start), { part, away } = countOf(e, mine, [...events.filter((q) => q.voice !== e.voice), ...hands.filter((o) => o !== h).flatMap((o) => bar.printed[o])], shift, new Set());
+      if (part.length + away.length === 1 || (e.dots && e.end - e.start > 1 - EPS && Math.abs((e.start + shift) * 2 - Math.round((e.start + shift) * 2)) < EPS) || Math.abs(Math.log2(e.tup / perOf(e)) % 1) < 1e-6) Object.assign(e, { base: real[1], dots: real[2], tup: undefined, per: undefined });
+    }
+    // At an easier level a lower voice can come in after the beat: a rest shows what it waits for.
+    if (bar.thinned) for (const e of events.filter((q) => !q.rest && !q.tup && q.voice > 0)) {
+      const from = Math.floor(e.start + shift + EPS) - shift, wait = e.start - from; if (wait < 0.1 || from < -EPS || !valueOf(wait) || valueOf(wait).tup) continue;
+      if (!events.some((q) => q.voice === e.voice && q !== e && q.start < e.start - EPS && q.end > from + EPS) && events.some((q) => q.voice !== e.voice && !q.rest && q.start < e.start - EPS && q.end > from + EPS)) events.push({ start: from, end: e.start, ...valueOf(wait), rest: true, hand: h, voice: e.voice, notes: [] });
     }
     // A triplet with a silent part shows that part as a rest: a third of a beat alone cannot be read.
     if (!bar.printed || bar.thinned) for (const e of events.filter((q) => q.tup && !q.rest)) {
@@ -253,7 +279,12 @@ function layBar(bar, hands, before, source) {
       const from = Math.floor(s / size + EPS) * size - shift, to = from + size; let t = from; if (from < -EPS || to > long + EPS) continue;
       const mine = events.filter((q) => (q.voice === e.voice || (q.rest && q.tup === e.tup)) && q.start < to - EPS && q.end > from + EPS).sort((a, b) => a.start - b.start), holes = [];
       for (const q of [...mine, { start: to, end: to }]) { if (q.start > t + EPS) holes.push([t, q.start]); t = Math.max(t, q.end); }
-      const rests = holes.map(([a, b]) => ({ start: a, end: b, ...valueOf(b - a) })); if (rests.every((q) => q.tup === e.tup)) for (const q of rests) events.push({ ...q, rest: true, hand: h, voice: e.voice, notes: [] });
+      const rests = holes.map(([a, b]) => ({ start: a, end: b, ...valueOf(b - a) })).map((q) => (q.tup && q.tup !== e.tup && Math.abs(PARTS[q.tup] / q.tup - perOf(e) / e.tup) < 1e-6 ? { ...q, tup: e.tup, per: e.per } : q)); if (rests.every((q) => q.tup === e.tup)) for (const q of rests) events.push({ ...q, rest: true, hand: h, voice: e.voice, notes: [] });
+    }
+    // A rest between the notes of a sextuplet is counted like them, not as a triplet of its own.
+    for (const q of events) if (q.rest && q.tup) {
+      const by = events.filter((e) => e.tup && !e.rest && e.voice === q.voice && (Math.abs(e.start - q.end) < EPS || Math.abs(e.end - q.start) < EPS));
+      if (by.length && by.every((e) => e.tup !== q.tup && Math.abs(perOf(e) / e.tup - perOf(q) / q.tup) < 1e-6)) { q.tup = by[0].tup; q.per = by[0].per; }
     }
     // Where a slower melody note sits on top of a beamed group with its stem the same way, that beat of the group turns its stems down.
     for (const q of events) {
@@ -302,7 +333,7 @@ function layBar(bar, hands, before, source) {
 
   // Columns: everything that starts together stands under each other.
   const columns = [];
-  for (const t of [...all.filter((e) => !e.whole).map((e) => e.start), ...bar.parts.flatMap((q) => q.graces.map((g) => g.at)), 0].sort((a, b) => a - b)) if (!columns.length || t > columns.at(-1).t + EPS) columns.push({ t, left: 0, right: 0.6 });
+  for (const t of [...all.filter((e) => !e.whole).map((e) => e.start), ...bar.parts.flatMap((q) => q.graces.map((g) => g.at)), ...hands.flatMap((h) => bar.view[h].clefs.slice(1).map((c) => c[0]).filter((t) => t > Math.max(0, ...all.filter((e) => !e.whole).map((e) => e.start)) + EPS)), 0].sort((a, b) => a - b)) if (!columns.length || t > columns.at(-1).t + EPS) columns.push({ t, left: 0, right: 0.6 });
   for (const h of hands) for (const [t, c] of bar.view[h].clefs.slice(1)) { let col = columns.find((q) => q.t > t - EPS); if (col && !col.clefs) col.clefs = []; col?.clefs.push([h, c]); }
   const at = (t) => columns.findLast((c) => c.t <= t + EPS);
   for (const { events, graces } of bar.parts) {
@@ -361,7 +392,7 @@ function layBar(bar, hands, before, source) {
           out.push({ t: 'head', h, c: G.heads[e.base] || G.black, x: nx, y: Y(n.p), w, n: n.n, twins: n.twins, tied: n.tied, open: e.base >= 2, ev: e.id }); see(Y(n.p) - 0.6, Y(n.p) + 0.6);
           if (n.acc !== undefined) { out.push({ t: 'glyph', h, c: G.sign[n.acc], x: at(e.start).x + n.ax, y: Y(n.p), n: n.n }); see(Y(n.p) - 1.6, Y(n.p) + 1.2); }
           if (n.dotted) for (let d = 0; d < e.dots; d++) out.push({ t: 'glyph', h, c: G.dot, x: e.X + Math.max(0, ...notes.map((q) => q.dx)) + w + 0.3 + d * 0.55, y: Y(n.dy), n: n.n, ev: e.id });
-          if (n.more) { const held = events.filter((q) => q.start > e.end - EPS && q.notes.some((o) => o.tied && o.white === n.white)).sort((a, b) => a.start - b.start)[0], later = columns.find((c) => Math.abs(c.t - (held?.start ?? long)) < EPS); out.push({ t: 'tie', h, x1: nx + w * 0.75, x2: later ? later.x + 0.3 : bar.width + 1.4, y: Y(n.p), up: e.dir && events.some((q) => !q.rest && q.voice !== e.voice) ? e.dir > 0 : notes.length > 1 ? n !== notes[0] : dir < 0, n: n.n, ev: e.id }); }
+          if (n.more) { const held = events.filter((q) => q.start > e.end - EPS && q.notes.some((o) => o.tied && o.white === n.white)).sort((a, b) => a.start - b.start)[0], later = columns.find((c) => Math.abs(c.t - (held?.start ?? long)) < EPS); out.push({ t: 'tie', h, x1: nx + w * 0.75, x2: later ? later.x + (held?.x || 0) + 0.3 : bar.width + 1.4, y: Y(n.p), up: e.dir && events.some((q) => !q.rest && q.voice !== e.voice) ? e.dir > 0 : notes.length > 1 ? n !== notes[0] : dir < 0, n: n.n, ev: e.id }); }
         }
         e.low = Y(notes[0].p); e.high = Y(notes.at(-1).p); e.sx = dir > 0 ? e.X + w - 0.06 : e.X + 0.06;
       }
@@ -401,6 +432,12 @@ function layBar(bar, hands, before, source) {
       for (const e of mine) {
         if (!e.tup || !!e.rest !== silent || counted.has(e)) continue;
         const { part, away } = countOf(e, mine, [...others, ...events.filter((q) => q.voice !== v)], shift, counted); if (away.length > part.length && !last) continue; // the staff with the greater part of the group carries the number
+        if (part.length + away.length === 1) { // a rest inside a group, or a longer note that begins with one of its notes, shares its number
+          if (!last) continue;
+          const twin = events.find((q) => q !== e && !q.rest && q.tup === e.tup && perOf(q) === perOf(e) && Math.abs(q.start - e.start) < EPS && counted.has(q)), all = bar.parts.flatMap((q) => q.events), like = (id) => all.find((q) => q.id === id);
+          const group = (e.rest ? bar.items.concat(out) : twin ? out : []).find((q) => q.t === 'count' && q.n === e.tup && q.m === perOf(e) && (e.rest ? Math.min(...q.evs.map((i) => like(i).start)) < e.start + EPS && Math.max(...q.evs.map((i) => like(i).end)) > e.end - EPS : q.evs.includes(twin.id)));
+          if (group) { group.evs.push(e.id); counted.add(e); continue; }
+        }
         for (const q of [...part, ...away]) counted.add(q);
         const notes = part.filter((q) => !q.rest);
         const dir = notes[0]?.dirs ?? 1, held = notes[0]?.beam && notes.every((q) => q.beam === notes[0].beam) && notes.length === part.length, seen = [...part, ...away].map((q) => q.X), x1 = Math.min(...seen), x2 = Math.max(...seen) + HEAD;
@@ -513,7 +550,7 @@ export function drawSheet(g, sheet, { x: X, y: Y0, w: W, h: H }, { size: s, beat
       else if (q.t === 'tie') { const d = q.up ? -1 : 1, x2 = end, ty = y + (q.y + d * 0.5) * s, bend = Math.min(1.2, 0.5 + (x2 - x) / s * 0.06) * s * d, m = (x + x2) / 2; g.beginPath(); g.moveTo(x, ty); g.quadraticCurveTo(m, ty + bend * 1.6, x2, ty); g.quadraticCurveTo(m, ty + bend * 1.6 - d * 0.36 * s, x, ty); g.fill(); }
       else if (q.t === 'count') {
         const x1 = px(bar.x + q.x1), t = String(q.n), cx = (x1 + end) / 2, cy = y + q.y * s; g.fillStyle = C.ink; [...t].forEach((d, i) => glyph(String.fromCharCode(G.small + +d), cx + (i - t.length / 2) * 0.95 * s, cy + 0.45 * s, 0.8));
-        if (q.open) { g.strokeStyle = C.ink; g.lineWidth = Math.max(1, 0.1 * s); const d = q.dir * 0.6 * s, b = end; for (const [p, r] of [[x1, cx - 0.9 * s], [b, cx + 0.9 * s]]) { g.beginPath(); g.moveTo(p, cy + d); g.lineTo(p, cy); g.lineTo(r, cy); g.stroke(); } }
+        if (q.open) { g.strokeStyle = C.ink; g.lineWidth = Math.max(1, 0.1 * s); const d = q.dir * 0.6 * s, b = end; for (const [p, r] of [[x1, cx - (0.45 + 0.45 * t.length) * s], [b, cx + (0.45 + 0.45 * t.length) * s]]) { g.beginPath(); g.moveTo(p, cy + d); g.lineTo(p, cy); if ((r - p) * (cx - p) > 0) g.lineTo(r, cy); g.stroke(); } }
       }
     }
       g.globalAlpha = 1;

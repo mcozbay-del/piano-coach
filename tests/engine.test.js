@@ -289,3 +289,15 @@ test('in time by microphone, one silent note was left out, several in a row were
   // When even the notes that were heard are hardly loud enough, one silent note proves nothing either.
   assert.equal(play([5], true).marks, '+++++?++++++');
 });
+
+test('with too few notes checked and wrong sounds, the result names keys and noise alike', () => {
+  const result = { accuracy: null, checked: 0, quietBars: [], quietHands: [], wrong: 22, missed: 0, early: 0, late: 0, short: 0, unchecked: 22, judged: 0, right: 0, lost: 0, hard: [], byHand: {} };
+  const said = endText(result, { hands: 'R', byMic: true });
+  assert.match(said.why, /wrong keys, but also talk/);
+  assert.ok(said.facts.includes('22 wrong keys')); // never hidden
+});
+test('by microphone, silence before the first key heard is not a mistake', () => {
+  const { s } = make(songById('ode'), { mode: 'time', hands: 'R', byMic: true }); let i = 0;
+  while (!s.finished) { s.tick(0.02); while (i < s.steps.length && s.pos >= s.steps[i].start) { if (i++) s.noteOn(s.steps[i - 1].notes[0].pitch, { chords: false, struck: true }); } }
+  assert.deepEqual([s.result().missed, s.result().unchecked], [0, 1]);
+});

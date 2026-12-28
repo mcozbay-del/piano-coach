@@ -49,6 +49,9 @@ export function faults(sheet) {
         if (pieces[`${h}${q.ev}`] && !near(pieces[`${h}${q.ev}`].length, length, 0.001)) say(bar, 'length', 'the notes of one chord differ');
         (pieces[`${h}${q.ev}`] ??= { h, ev: q.ev, t: column.t, length, x: q.x, whole: base >= 4 }).length = length;
       }
+      for (const q of mine.filter((o) => o.t === 'head')) for (let y = q.y < 0 ? -1 : 5; q.y < 0 ? y >= q.y - 0.1 : y <= q.y + 0.1; y += q.y < 0 ? -1 : 1) if ((q.y < 0 || q.y > 4) && !mine.some((o) => o.ledger && near(o.y1, y, 0.05) && o.x1 < q.x && o.x2 > q.x + q.w)) say(bar, 'line', 'an extra line is missing');
+      if (small.length !== bar.view[h].clefs.length - 1) say(bar, 'clef', `${small.length} new clefs of ${bar.view[h].clefs.length - 1}`);
+      for (const e of bar.parts.find((o) => o.h === h).events) if (e.rest && !mine.some((o) => o.rest && REST[o.c] && o.ev === e.id)) say(bar, 'rest', 'a rest is missing');
       for (const g of signs) if (!used.has(g)) say(bar, 'sign', 'belongs to no note');
       for (const [a, b] of taken.values()) { const x = pieces[`${h}${a}`], y = pieces[`${h}${b}`]; if (x && y && !near(x.length, y.length, 0.01)) say(bar, 'stem', 'two lengths on one stem'); }
       for (const q of mine.filter((o) => o.rest && REST[o.c])) { const whole = q.c === '\uE4E3' && near(q.x, (bar.head + bar.width) / 2 - 0.6, 0.001), dots = mine.filter((o) => o.rest && o.c === DOT && o.ev === q.ev).length, column = bar.columns.findLast((c) => c.x <= q.x + 0.05); pieces[`${h}${q.ev}`] = { h, ev: q.ev, rest: true, t: whole ? 0 : column?.t ?? 0, length: whole ? long : value(q.ev, REST[q.c], dots) }; }
