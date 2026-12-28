@@ -38,6 +38,7 @@ test('a PDF says how it is printed: voices, a new key inside a line, clefs, an 8
   assert.deepEqual([told(0, 0).at(-1), told(1, 0)[0]], ['3 E5~ 4 v1', '0 ~E5 8 v1']);
   assert.deepEqual(told(3, 0), ['0 C#6 8 v1', '0.5 B5 8 v1', '1 A5 8 v1', '1.5 B5 8 v1', '2 A4 2 v1']);
   assert.deepEqual(told(4, 0), ['0 A4 4 v2', '0 A4 8 v1', '0.5 B4 8 v1', '1 C#5 8 v1', '1 G#4 4 v2', '1.5 D5 8 v1', '2 E4 2 v2', '2 E5 4 v1', '3 C#5 4 v1']);
+  assert.deepEqual(told(5, 0), ['0 A4 2 v1', '2 A4 2 v1']); // a slur between two equal notes is no tie
   assert.deepEqual(told(5, 1), ['0 A2 8 3:2 v1', '0.333 C#3 8 3:2 v1', '0.667 E3 8 3:2 v1', '1 A3 2. v1']);
 });
 

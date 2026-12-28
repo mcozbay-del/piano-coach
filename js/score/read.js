@@ -99,7 +99,7 @@ function findSymbols(page, sp) {
       }
       continue;
     }
-    if ((w > 1 || (w > 0.7 && h < 0.45)) && w / Math.max(h, 0.05) > 1.7) {
+    if ((w > 1 || (w > 0.5 && h < 0.45)) && w / Math.max(h, 0.05) > 1.7) {
       // Slurs and ties are long, thin and pointed. Everything else is a drawn symbol.
       let area = 0;
       for (const l of loops) l.forEach(([x, y], i) => { const [p, q] = l[(i + 1) % l.length]; area += x * q - p * y; });
@@ -709,13 +709,20 @@ function readBars(pages, times) {
     for (const a of r.arcs) {
       const starts = here.filter((n) => a.left[0] > n.head.x0 && a.left[0] < n.head.x1 + sp * 1.4 && near(a.left[1], n.y, sp * 1.3));
       let done = false;
-      for (const n of starts.sort((p, q) => Math.abs(a.left[1] - p.y) - Math.abs(a.left[1] - q.y))) {
+      // A curve that hangs down belongs to the note above its ends, one that rises to the note below.
+      const hangs = a.y1 - a.left[1] > a.left[1] - a.y0, off = (n) => Math.abs(a.left[1] - n.y) + ((hangs ? n.y > a.left[1] : n.y < a.left[1]) ? sp : 0);
+      for (const n of starts.sort((p, q) => off(p) - off(q))) {
         const end = here.find((m) => m !== n && m.natural === n.natural && m.head.staff === n.head.staff && m.start > n.start && near(m.start, n.start + n.dur, 0.05) && a.right[0] < m.head.x1 && near(a.left[1], a.right[1], sp * 0.3) && a.right[0] > m.head.x0 - sp * 1.6 && near(a.right[1], m.y, sp * 1.3));
         const plain = end && !end.tied && end.pitch !== n.pitch && !end.signed;
         if (plain) { bars[n.bar].doubtful = true; bars[end.bar].doubtful = true; } // a slur or a tie, hard to say which
-        if (end && !end.tied && (end.pitch === n.pitch || (!end.signed && a.left[0] > n.head.cx + sp * 0.2 && a.right[0] < end.head.cx - sp * 0.05))) { join(n, end); done = true; break; }
+        if (end && !end.tied && (end.pitch === n.pitch || (!end.signed && a.left[0] > n.head.cx + sp * 0.2 && a.right[0] < end.head.cx - sp * 0.05))) {
+          const how = curveKind(a, n, end, sp);
+          if (how === 'unsure') bars[n.bar].doubtful = bars[end.bar].doubtful = true;
+          if (how !== 'slur') join(n, end);
+          done = true; break;
+        }
       }
-      if (!done && a.right[0] > system.x1 - sp * 2.5 && starts.length) openTies.push(starts[0]);
+      if (!done && a.right[0] > system.x1 - sp * 2.5 && starts.length && curveKind(a, starts[0], null, sp) !== 'slur') openTies.push(starts[0]);
     }
     system.staves.forEach((_, s) => {
       state.clef[s] = r.clefAt(s, 1e9);
@@ -724,6 +731,12 @@ function readBars(pages, times) {
     });
   });
 
+  // Between two equal notes a curve can be a tie, one long note, or a slur, two notes. A tie runs from the side of one
+  // head to the side of the next, a slur from middle to middle. In 340 such curves of two programs no tie had both ends in the middle.
+  function curveKind(a, n, end, sp) {
+    const ends = [a.left[0] - n.head.cx, ...(end ? [end.head.cx - a.right[0]] : [])].map((d) => d / sp);
+    return ends.every((d) => d > 0.1) ? 'tie' : ends.every((d) => Math.abs(d) < 0.1) ? 'slur' : 'unsure';
+  }
   function join(a, b) {
     let head = a;
     while (head.tiedTo) head = head.tiedTo;

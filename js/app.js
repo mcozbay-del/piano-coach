@@ -473,6 +473,17 @@ function afterReading(added, kept, doc) {
   };
 }
 
+// Reads the stored page once more in place of the old notes. If the reading fails, the song stays as it is.
+async function readAgain(mine, bytes, times, wanted = () => true) {
+  const { readPdf } = await import('./score/load.js'), { toSong } = await import('./score/song.js');
+  const read = await readPdf(bytes.slice(), undefined, times), { id, title, added, renamed, soloist } = mine, fresh = toSong(read.score, { id, title });
+  read.doc.destroy?.();
+  if (!wanted()) return;
+  for (const key of Object.keys(mine)) delete mine[key];
+  Object.assign(mine, fresh, { added, times, renamed, soloist });
+  await library.save(mine);
+}
+
 async function checkNotes(mine, then, doc = null, first = null) {
   const { Pages, Picture } = await import('./score/load.js');
   const bytes = await library.file(mine.id);
@@ -492,14 +503,7 @@ async function checkNotes(mine, then, doc = null, first = null) {
     style: settings.names === 'solfege' ? 'solfege' : 'letters', play,
     onChange: () => { corrected = true; library.save(mine); },
     bar: first,
-    again: bytes && !picture && (async (times) => {
-      const { readPdf } = await import('./score/load.js'), { toSong } = await import('./score/song.js');
-      const read = await readPdf(bytes.slice(), undefined, times), { id, title, added, renamed } = mine;
-      read.doc.destroy?.();
-      for (const key of Object.keys(mine)) delete mine[key];
-      Object.assign(mine, toSong(read.score, { id, title }), { added, times, renamed });
-      await library.save(mine);
-    }),
+    again: bytes && !picture && ((times) => readAgain(mine, bytes, times)),
     onDone: () => { closeSheet(); drawHome(); if (corrected && !store.get('saved', 0)) offerBackup(then); else then(); },
   });
 }
@@ -1078,6 +1082,7 @@ function setup() {
   const mode = (v, sign, text) => `<button data-v="${v}">${icon(sign, 26)}<span>${text}</span></button>`;
   const panel = openSheet(`<div class="cover">${coverOf(song).svg}<button class="round" data-do="home" aria-label="Back to songs">${icon('back')}</button><button class="round" data-do="more" aria-label="Bars, repeat and more">${icon('more', 24, 4)}</button></div><div class="inside">
     <div class="head"><div><h1 data-as-is>${escape(titleOf(song))}</h1></div>${viewSwitch()}</div><p class="by">${about(song)}</p><p class="note which-why" hidden></p>
+    ${older() ? '<div id="older"><p class="note">I read PDF files better now. Shall I read this one again?</p><div class="row"><button class="plain" data-do="reread">Read it again</button><button class="plain" data-do="keep">Keep it as it is</button></div></div>' : ''}
     <div class="modes" id="mode" role="group" aria-label="How">${mode('listen', 'ear', 'Listen')}${mode('wait', 'hand', 'Wait for me')}${song.loose ? '' : mode('time', 'clock', 'Keep time')}</div>
     ${song.hasLeft ? `<div class="seg" id="hands" role="group" aria-label="Hand"><button data-v="L"><i class="shape L"></i>Left hand</button><button data-v="B">Both hands</button><button data-v="R">Right hand<i class="shape R"></i></button></div>` : ''}
     <p class="note" id="hands-note"></p><p class="note" id="turn">Both hands reach far here. Turn the phone sideways for bigger keys.</p>${song.loose ? '<p class="note">The beat is not set, so the song can only wait for you.</p>' : ''}
@@ -1109,7 +1114,25 @@ function setup() {
     if (what === 'home') showHome();
     if (what === 'more') more();
     if (what === 'start') start();
+    if (what === 'keep') { settle(song); $('#older', panel).remove(); }
+    if (what === 'reread') rereading(panel);
   };
+}
+
+// A song read from a PDF before the reader got better. One that the player corrected is left alone.
+const older = () => song.own && (song.kind || 'PDF') === 'PDF' && !(song.reader >= 2) && !song.touched;
+const settle = (mine) => { mine.reader = 2; library.save(mine, null, mine.changed); }; // asked once
+async function rereading(panel) {
+  const mine = song, box = $('#older', panel);
+  box.innerHTML = '<p class="note" role="status">Reading the notes</p>';
+  try {
+    await readAgain(mine, await library.file(mine.id), mine.times, () => panel.isConnected); // not under the player's hands
+    if (panel.isConnected) openSong(mine.id);
+  } catch (error) {
+    console.error(error);
+    settle(mine);
+    if (box.isConnected) box.innerHTML = '<p class="note">I could not read it again. The song stays as it was.</p>';
+  }
 }
 
 const MODES = { listen: 'I play it. Watch which keys light up.', wait: 'The song stops until you play the right key.', time: 'The song keeps moving. I check your timing too.' };
@@ -1129,7 +1152,7 @@ function more() {
       <li><b>Listen</b>: <span>${MODES.listen}</span></li><li><b>Wait for me</b>: <span>${MODES.wait}</span></li><li><b>Keep time</b>: <span>${MODES.time}</span></li>
       ${song.hasLeft ? `<li><b>Easy</b>: <span>${LEVELS.easy}</span></li><li><b>Medium</b>: <span>${LEVELS.medium}</span></li><li><b>As written</b>: <span>${LEVELS.full}</span></li>` : ''}
       ${byMic ? '<li>The microphone can\'t tell how long you hold it. It can\'t hear when a key is a whole octave off. A quiet room helps. One hand alone or a USB cable gets everything checked.</li>' : ''}</ul></details>
-    ${song.print || song.score ? `<p class="note"><span>The app writes the sheet of music. It has no slurs, loudness or pedal signs.</span>${song.id === 'gnossienne' ? ' <span>The app added the bar lines.</span>' : ''}</p>` : ''}
+    ${song.print || song.score ? `<p class="note"><span>The app writes the sheet of music. It has no slurs, loudness or pedal signs.</span>${song.id === 'gnossienne' ? ' <span>The app added the bar lines.</span>' : ''}${song.own && song.kind === 'PDF' ? ' <span>I read this one from your PDF. If something looks wrong, compare it with the page.</span>' : ''}</p>` : ''}
     ${song.own || song.credit ? `<p class="note">${song.own ? 'Finger numbers are only suggestions.' : song.credit}</p>` : ''}
     <div class="actions stay"><button class="main" data-do="done">Done</button></div>`);
   if (song.kind === 'recording') {

@@ -3,6 +3,7 @@
 import { printed, pack } from './printed.js';
 
 const DEFAULT_BPM = 80;
+export const READER = 2; // raised when PDF files are read clearly better, so that the app offers to read stored ones again
 
 export function toSong(score, { id, title, kind = 'PDF' }) {
   const { bars } = score;
@@ -23,6 +24,7 @@ export function toSong(score, { id, title, kind = 'PDF' }) {
   // Only a file that says how it is printed gives a sheet. Nothing about it is guessed.
   const page = score.print && !score.print.why ? printed(score.print, song.barStarts, song.notes) : null;
   if (page?.score) song.score = pack(page.score);
+  if (kind === 'PDF') song.reader = READER;
   return song;
 }
 

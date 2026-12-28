@@ -310,6 +310,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .sky .some i { height: calc(var(--tall) * .62); background: var(--slip); }
 .sky .many i { height: max(22px, calc(var(--tall) * .34)); background: var(--bad); }
 .sky .none i { background: none; border: 2px dashed var(--unsure); color: var(--unsure); }
+#older .row { padding: 10px 0 0; }
+#older .plain { flex: 1 1 40%; }
 .end .row { padding: 10px 0 0; }
 .end .row .plain { flex: 1 1 40%; }
 .scores { display: flex; gap: 8px; margin: 8px 0 4px; }
