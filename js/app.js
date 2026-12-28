@@ -51,12 +51,14 @@ const findSong = (id) => songById(id) || library.find(id) || catalogue.find(id);
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let song = null, session = null, running = false, plan = null, chose = false, wakeLock = null, sheetClosed = null;
+let whenDeaf = null; // what an open sheet that listens does when the microphone is gone
 
 // ---------- sheets ----------
 
 // page: it fills the whole screen.
 function openSheet(html, onClose = null, page = false) {
   sheetClosed?.();
+  whenDeaf = null;
   sheetClosed = onClose;
   const panel = $('#sheet .panel');
   panel.innerHTML = html;
@@ -69,7 +71,7 @@ function openSheet(html, onClose = null, page = false) {
 }
 function closeSheet() {
   sheetClosed?.();
-  sheetClosed = null;
+  sheetClosed = whenDeaf = null;
   $('#sheet').hidden = true;
 }
 function segment(root, value, pick) {
@@ -552,15 +554,16 @@ function askRemove(mine) {
 
 // ---------- sound check ----------
 
+const MIC_STOPPED = '<div class="warn" role="status"><p><b>The microphone was switched off.</b></p><p>Tap Microphone to switch it on again.</p></div>';
 let pianoHeard = false; // a note from the piano itself, in this visit
 async function soundCheck(then = () => drawHome(), problem = '') {
-  const canMidi = input.hasMidi, ready = () => chose || input.source !== 'screen', now = input.source !== 'screen' ? input.source : chose ? 'screen' : canMidi ? 'midi' : 'mic';
-  const tile = (what, sign, text, small = '') => `<button class="tile${what === now ? ' on' : ''}" data-do="${what}">${icon(sign, 44, 2)}${what === now && ready() ? `<i class="tick">${icon('ok', 30, 3)}</i>` : ''}<span>${text}${small ? `<small>${small}</small>` : ''}</span></button>`;
+  const canMidi = input.hasMidi, ready = () => chose || input.source !== 'screen', now = input.source !== 'screen' ? input.source : chose ? 'screen' : canMidi ? 'midi' : 'mic', deaf = input.source === 'mic' && !input.mic;
+  const tile = (what, sign, text, small = '') => `<button class="tile${what === now ? ' on' : ''}" data-do="${what}">${icon(sign, 44, 2)}${what === now && ready() && !deaf ? `<i class="tick">${icon('ok', 30, 3)}</i>` : ''}<span>${text}${small ? `<small>${small}</small>` : ''}</span></button>`;
   const panel = openSheet(`<div class="top"><button class="round" data-do="close" aria-label="Back">${icon('back')}</button><h1>Piano</h1></div><div class="inside">
     ${problem}
     ${tile('mic', 'mic', 'Microphone', 'Turn the piano\'s speaker on and unplug headphones.')}
     <div class="grid">${tile('midi', 'cable', 'Cable')}${tile('screen', 'phone', 'Play on the phone')}</div>
-    ${input.source === 'mic' ? `<div class="live"><div class="vu" aria-hidden="true">${'<i></i>'.repeat(12)}</div><b role="status">${pianoHeard ? 'I can hear you well' : 'Press a key'}</b><button class="plain" data-do="tune">Set the microphone</button></div>` : ''}
+    ${input.mic ? `<div class="live"><div class="vu" aria-hidden="true">${'<i></i>'.repeat(12)}</div><b role="status">${pianoHeard ? 'I can hear you well' : 'Press a key'}</b><button class="plain" data-do="tune">Set the microphone</button></div>` : ''}
     <details><summary>${canMidi ? 'How to connect' : 'More exact: use a cable or Bluetooth'}</summary><p class="note">The microphone checks single notes, and most notes in chords and with both hands. A cable checks every key exactly.</p><ol>
     ${canMidi ? `<li>By cable: join the piano's USB TO HOST port to the iPhone. An iPhone with a Lightning port also needs Apple's camera adapter.</li>
       <li>By Bluetooth: switch on Bluetooth on the piano, then connect it in this browser's Bluetooth MIDI menu, not in iPhone Settings.</li>`
@@ -572,6 +575,7 @@ async function soundCheck(then = () => drawHome(), problem = '') {
     bars.forEach((el, i) => { el.className = at > i ? 'on' : ''; });
   }, 60) : 0;
   const off = input.listen((e) => { if (e.type === 'on' && e.source === 'mic' && e.sure && $('.live b', panel)) $('.live b', panel).textContent = 'I can hear you well'; });
+  if (input.mic) whenDeaf = () => soundCheck(then, MIC_STOPPED);
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (!what) return;
@@ -585,7 +589,10 @@ async function soundCheck(then = () => drawHome(), problem = '') {
     await sound.unlock();
     if (what === 'screen') { input.use('screen'); chose = true; store.set('listens', 'screen'); closeSheet(); then(); return; }
     try {
-      if (what === 'mic') { await input.startMic(); testKeys('mic', then); }
+      if (what === 'mic') {
+        await input.startMic();
+        if (problem && chose) { closeSheet(); then(); } else testKeys('mic', then); // it only had to be switched on again
+      }
       else { input.stopMic(); await input.startMidi(); testKeys('midi', then); }
     } catch (error) { soundCheck(then, explain(what, error)); }
   };
@@ -598,6 +605,7 @@ function explain(what, error) {
   if (error.name === 'NotAllowedError') return say('The microphone is blocked, so I can\'t hear you.', 'On iPhone, open Settings, then Apps, Safari, Microphone, and choose Ask or Allow. Then reload this page.');
   if (error.name === 'NotFoundError') return say('I found no microphone on this device.');
   if (error.message === 'unsupported') return say('This browser gives pages no microphone. Open the page in Safari.');
+  if (error.message === 'no answer') return say('The microphone does not answer.', 'If the phone asks for it, tap Allow. If not, tap Microphone to try again.');
   return say('The microphone did not start. Close other apps that use it and try again.');
 }
 
@@ -611,6 +619,7 @@ function testKeys(kind, then) {
     <p class="note" id="hint" role="status">${kind === 'midi' && !input.device ? 'I see no piano yet. Connect it and I will find it.' : 'Waiting for the first key.'}</p>
     <div class="actions"><button data-do="other">Use something else</button><button class="main" data-do="ok" disabled>Continue</button></div>`,
   () => { off(); clearInterval(timer); });
+  if (kind === 'mic') whenDeaf = () => soundCheck(then, MIC_STOPPED);
   const hint = $('#hint', panel), started = performance.now();
   const done = () => { chose = true; store.set('listens', kind); closeSheet(); then(); };
   const off = input.listen((e) => {
@@ -660,9 +669,7 @@ $('#not-heard').onclick = () => { if (!running) return; stop(); remember(); tune
 
 // First the room alone, then five keys. A press that does not count makes the microphone listen for fainter notes.
 async function tune(then) {
-  if (input.source !== 'mic') {
-    try { await sound.unlock(); await input.startMic(); chose = true; store.set('listens', 'mic'); } catch (error) { soundCheck(then, explain('mic', error)); return; }
-  }
+  try { await input.startMic(); chose = true; store.set('listens', 'mic'); } catch (error) { soundCheck(then, explain('mic', error)); return; }
   let falseNotes = 0, misses = 0, first = 0, tried = 0, test = null, room = 0;
   const levels = [], lowered = settings.lowered;
   if (lowered) setCare('normal'); // that was for the noise of last time
@@ -674,6 +681,7 @@ async function tune(then) {
     <p class="note" id="hint"></p>
     <div class="actions"><button class="main" data-do="missed" hidden>I pressed it, nothing happened</button><button class="quiet" data-do="close">Cancel</button></div>`,
   () => { off(); clearInterval(timer); clearTimeout(wait); if (lowered && !test) setCare('low', true); });
+  whenDeaf = () => soundCheck(then, MIC_STOPPED);
   const ask = $('#ask', panel), hint = $('#hint', panel), missed = $('[data-do=missed]', panel);
   const next = () => {
     const i = test.index;
@@ -752,6 +760,7 @@ function soundReport(then) {
     <div class="actions"><button class="main" data-do="start">Start</button><button class="quiet" data-do="close">Close</button></div>`, () => { clearInterval(timer); input.recording = null; });
   const timer = setInterval(() => drawLevels(panel), 60), button = $('[data-do=start]', panel), ask = $('#ask', panel);
   let file = null;
+  whenDeaf = () => { if (!file) soundCheck(then, MIC_STOPPED); };
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
     if (what === 'close') { then(); return; }
@@ -816,6 +825,24 @@ async function again(what, then) {
   chose = true;
   prepare(); // now with the right listener
   then();
+}
+
+// Before playing: true when the app can hear again. The microphone may have been switched off meanwhile.
+async function listening(then) {
+  const mine = session, byMic = input.source === 'mic' && plan.mode !== 'listen';
+  const slow = setTimeout(() => { if (session === mine && song) say('Switching the microphone on', ''); }, 300);
+  try {
+    if (byMic) await input.startMic(); else await sound.unlock();
+  } catch (error) { if (session === mine && song) soundCheck(then, explain('mic', error)); return false; } finally { clearTimeout(slow); }
+  return session === mine && Boolean(song) && !document.hidden;
+}
+
+// The phone took the microphone away. Never look as if somebody were listening.
+function deaf() {
+  input.stopMic();
+  pianoHeard = false;
+  if (running && plan.mode !== 'listen') { stop(); remember(); paused('The microphone was switched off. Carry on starts it again.'); }
+  else whenDeaf?.();
 }
 
 // Puts the song on the stage, standing still.
@@ -965,7 +992,7 @@ async function start() {
   closeSheet();
   prepare();
   if (!session.steps.length && plan.mode !== 'listen') { setup(); say('No notes here', 'This hand rests in these bars.'); return; }
-  await sound.unlock();
+  if (!await listening(start)) { if (document.hidden && song) paused(); return; }
   if (plan.mode === 'listen') await sound.loading;
   resume();
   remindLow();
@@ -1000,15 +1027,20 @@ function pause() {
   remember();
   paused();
 }
-function paused() {
+function paused(why = '') {
   const c = coverOf(song), small = (what, sign, text) => `<button class="plain" data-do="${what}">${icon(sign)}<span>${text}</span></button>`;
-  const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>
+  const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>${why ? `<p role="status">${why}</p>` : ''}
     ${speedField()}<button class="big" data-do="go">${icon('play', 26)}<span>Carry on</span></button>
     <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div>`);
   speedSlider(panel, plan.speed, (v) => { plan.speed = session.speed = v; });
   panel.onclick = async (e) => {
     const what = e.target.closest('[data-do]')?.dataset.do;
-    if (what === 'go') { closeSheet(); await sound.unlock(); stage.down.clear(); resume(); if (plan.mode === 'wait') askForStep(); }
+    if (what === 'go') {
+      closeSheet();
+      if (!await listening(paused)) { if (document.hidden && song) paused(); return; }
+      stage.down.clear(); resume();
+      if (plan.mode === 'wait') askForStep();
+    }
     if (what === 'again') start();
     if (what === 'setup') { plan.from = Math.min(currentBar(), plan.to - 1); setup(); }
     if (what === 'home') showHome();
@@ -1152,6 +1184,7 @@ function onSession(e) {
 input.listen((e) => {
   if (e.type === 'status') { if (session) session.byMic = input.source === 'mic'; if (!$('#home').hidden) drawHome(); return; }
   if (e.type === 'lost') {
+    if (e.source === 'mic') { deaf(); return; }
     if (running) pause();
     if (song) say('Connection lost', `${e.device} is no longer connected`, 'bad');
     return;
@@ -1241,7 +1274,18 @@ function nextStep(result, whole) {
 $('#back').onclick = () => { if (running) { remember(); } showHome(); };
 $('#pause').onclick = pause;
 $('#skip').onclick = () => { if (running) session.skip(); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+// An iPhone silences the microphone when another app is in front and does not always give it back.
+// So the app lets go of it here, and the next tap on a play button opens a new one.
+const leave = () => {
+  pause();
+  if (!input.mic) return;
+  input.stopMic();
+  pianoHeard = false;
+  whenDeaf?.();
+  if (!song) drawHome();
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+addEventListener('pagehide', leave);
 
 // Letter keys work as piano keys on a computer: A is C, W is C sharp, and so on.
 const KEYS = 'awsedftgyhujkolp;';
@@ -1254,7 +1298,9 @@ addEventListener('keyup', (e) => { const p = typed(e); if (p != null && song) in
 let before = performance.now(), silenceShown = false;
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - before) / 1000));
+  if (now - before > 500) input.blockAt = now; // the whole page stood still, not the microphone
   before = now;
+  if (input.micStalled && input.mic && (running ? plan.mode !== 'listen' : whenDeaf)) deaf();
   if (song) {
     if (running) {
       session.tick(dt);
@@ -1263,7 +1309,9 @@ function frame(now) {
       if (quiet && !silenceShown && running) {
         const step = session.current();
         if (step) offerTune();
-        if (step) say(`Play ${list(step.notes)}`, input.source === 'mic' ? 'I hear no piano. Is its speaker on, with no headphones?' : 'No key received. Is the piano still on?');
+        const dumb = input.source === 'mic' && now - input.soundAt > 6000; // nothing but zeros: not even the room
+        if (dumb) input.doubt = true; // the next start opens a new microphone
+        if (step) say(`Play ${list(step.notes)}`, dumb ? 'The microphone gives no sound at all. Pause and carry on to switch it on again.' : input.source === 'mic' ? 'I hear no piano. Is its speaker on, with no headphones?' : 'No key received. Is the piano still on?');
       }
       silenceShown = quiet;
     }

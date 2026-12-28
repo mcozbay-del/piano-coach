@@ -1,29 +1,57 @@
 // Piano sound for demos and accompaniment, plus the metronome click.
 // Samples: Salamander Grand Piano by Alexander Holm, CC BY 3.0.
 
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const NAMES = { C: 0, Ds: 3, Fs: 6, A: 9 };
 
 export class Sound {
   constructor() {
     this.context = null;
+    this.tried = false; // a second failure to wake means the context is dead
     this.buffers = new Map();
     this.voices = new Map();
     this.quietAt = 0; // when the last sound we made will have died away, in ms
   }
 
   // Must be called from a tap, or iPhone keeps the audio locked.
-  async unlock() {
-    if (!this.context) {
-      const Context = window.AudioContext || window.webkitAudioContext;
-      this.context = new Context({ latencyHint: 'interactive' });
-      this.master = this.context.createGain();
-      this.master.gain.value = 0.9;
-      const limiter = this.context.createDynamicsCompressor();
-      this.master.connect(limiter).connect(this.context.destination);
-      this.setSession('playback'); // keeps sounding with the ring switch on silent
+  unlock() {
+    if (!this.context) { this.build(); this.setSession('playback'); } // keeps sounding with the ring switch on silent
+    if (this.context.state !== 'running') this.context.resume().catch(() => {}); // inside the tap itself
+    this.unlocking ??= this.revive().finally(() => { this.unlocking = null; });
+    return this.unlocking;
+  }
+
+  async revive() {
+    const c = this.context;
+    if (!await this.wake()) {
+      if (this.context === c && this.tried) this.build();
+      await this.wake();
     }
-    if (this.context.state !== 'running') await this.context.resume().catch(() => {});
+    this.tried = true;
     this.loading ??= this.load();
+  }
+
+  // After another app was in front, an iPhone may never answer resume(), or say "running" with a clock that stands still
+  // (WebKit bugs 276016, 281566, 291892). True when the clock really moves.
+  async wake() {
+    const c = this.context;
+    if (!c) return false;
+    if (c.state !== 'running') await Promise.race([c.resume().catch(() => {}), pause(900)]);
+    if (c.state !== 'running') return false;
+    for (let i = 0, from = c.currentTime; i < 12; i++) { if (c.currentTime !== from) return true; await pause(50); }
+    return false;
+  }
+
+  // A fresh context in place of a dead one. The samples can be used again.
+  build() {
+    const old = this.context, Context = window.AudioContext || window.webkitAudioContext;
+    this.context = new Context({ latencyHint: 'interactive' });
+    this.master = this.context.createGain();
+    this.master.gain.value = 0.9;
+    this.master.connect(this.context.createDynamicsCompressor()).connect(this.context.destination);
+    for (const v of this.voices.values()) clearTimeout(v.timer);
+    this.voices.clear();
+    old?.close?.().catch(() => {});
   }
 
   setSession(type) {

@@ -5,6 +5,7 @@
 //   { type: 'on',  pitch, lag, sure, chords, source }
 //   { type: 'off', pitch, source }
 //   { type: 'status' }   when the active source changed
+//   { type: 'lost', device, source }
 
 import { PitchTracker } from './pitch.js';
 
@@ -20,7 +21,11 @@ export class Input {
     this.midi = null;
     this.midiHeard = false;
     this.device = '';
-    this.mic = null;
+    this.mic = null; // the open microphone: stream, track and the nodes behind it
+    this.hadMic = false;
+    this.doubt = false; // another app was in front, so the microphone has to prove itself
+    this.blockAt = 0; // when sound last came in
+    this.soundAt = 0; // the same, but more than plain zeros
     this.recording = null;
     this.level = 0;
     this.peak = 0; // the highest sample since startMic, before anything is done to it
@@ -61,7 +66,7 @@ export class Input {
     const before = this.device;
     this.device = found;
     if (found && this.source !== 'midi') this.use('midi');
-    else if (!found && before && this.source === 'midi') { this.midiHeard = false; this.use('screen'); this.send({ type: 'lost', device: before }); }
+    else if (!found && before && this.source === 'midi') { this.midiHeard = false; this.use('screen'); this.send({ type: 'lost', device: before, source: 'midi' }); }
     else if (found !== before) this.send({ type: 'status' });
   }
 
@@ -81,19 +86,26 @@ export class Input {
   }
 
   // Throws the browser's own error (NotAllowedError, NotFoundError, ...).
-  async startMic() {
+  // Also the way back to a microphone that fell silent: one that still works is kept, a dead one is replaced.
+  startMic() {
+    this.starting ??= this.openMic().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  async openMic() {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-    if (this.mic) { this.use('mic'); return; }
+    if (this.mic && await this.micWorks()) { this.use('mic'); return; }
+    const again = Boolean(this.mic) || this.hadMic;
+    this.dropMic();
     this.sound.setSession('play-and-record');
     let stream;
     try {
       // Phone calls need this processing. For music it destroys the notes.
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
+      stream = await this.askForMic(this.hadMic ? 6000 : 25000); // the first time somebody has to read the question
+      if (again) this.sound.build(); // on an iPhone the old context can stay deaf to a new microphone
       await this.sound.unlock();
       const context = this.sound.context;
-      if (!this.workletReady) { await context.audioWorklet.addModule('js/mic-worklet.js'); this.workletReady = true; }
+      if (!context.hasTap) { await context.audioWorklet.addModule('js/mic-worklet.js'); context.hasTap = true; }
       const from = context.createMediaStreamSource(stream);
       const tap = new AudioWorkletNode(context, 'tap', { numberOfOutputs: 1 });
       const silent = context.createGain();
@@ -101,18 +113,55 @@ export class Input {
       from.connect(tap).connect(silent).connect(context.destination);
       const tracker = new PitchTracker(context.sampleRate);
       tracker.care = this.care;
-      tap.port.onmessage = (e) => this.onAudio(e.data);
-      stream.getAudioTracks()[0].onended = () => { this.stopMic(); this.source = 'screen'; this.send({ type: 'lost', device: 'The microphone' }); this.send({ type: 'status' }); };
+      const track = stream.getAudioTracks()[0], mic = { stream, track, context, from, tap, silent, tracker };
+      tap.port.onmessage = (e) => { if (this.mic === mic) this.onAudio(e.data); };
+      // The phone took the microphone away, for a call or because another app is in front.
+      track.onended = () => { if (this.mic === mic) this.send({ type: 'lost', device: 'The microphone', source: 'mic' }); };
+      track.onmute = () => { this.doubt = true; };
       this.peak = 0;
-      this.mic = { stream, from, tap, silent, tracker };
+      this.mic = mic;
+      this.hadMic = true;
+      this.doubt = false;
+      this.blockAt = performance.now();
+      if (!await this.nextBlock(2000)) throw new Error('silent');
     } catch (error) {
-      stream?.getTracks().forEach((t) => t.stop());
+      if (this.mic) this.dropMic(); else stream?.getTracks().forEach((t) => t.stop());
       this.sound.setSession('playback');
       throw error;
     }
     this.lastHeard = performance.now();
     this.use('mic');
   }
+
+  async askForMic(ms) {
+    let timer, late = false;
+    const asked = navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    asked.then((stream) => { if (late) stream.getTracks().forEach((t) => t.stop()); }, () => {});
+    try {
+      return await Promise.race([asked, new Promise((_, no) => { timer = setTimeout(() => { late = true; no(new Error('no answer')); }, ms); })]);
+    } finally { clearTimeout(timer); }
+  }
+
+  // Resolves true as soon as sound arrives. real: it must also be more than plain zeros, which no microphone gives for long.
+  nextBlock(ms, real = false) {
+    return new Promise((done) => {
+      const timer = setTimeout(() => { this.waiting = null; done(false); }, ms);
+      this.waiting = (samples) => { if (real && !samples.some((v) => v)) return; clearTimeout(timer); this.waiting = null; done(true); };
+    });
+  }
+
+  async micWorks() {
+    const { track, context } = this.mic;
+    if (track.readyState !== 'live' || track.muted || context !== this.sound.context || !await this.sound.wake()) return false;
+    const works = await this.nextBlock(1200, this.doubt);
+    if (works) this.doubt = false;
+    return works;
+  }
+
+  // The microphone is on, but nothing has come from it for a while.
+  get micStalled() { return this.source === 'mic' && !this.starting && (!this.mic || performance.now() - this.blockAt > 2500); }
 
   setCare(care) { this.care = care; if (this.mic) this.mic.tracker.care = care; }
 
@@ -134,6 +183,9 @@ export class Input {
 
   onAudio(samples) {
     if (!this.mic) return;
+    if (!this.mic.track.muted) this.blockAt = performance.now(); // a muted one sends zeros
+    if (samples.some((v) => v)) this.soundAt = this.blockAt;
+    this.waiting?.(samples);
     for (const v of samples) if (Math.abs(v) > this.peak) this.peak = Math.abs(v);
     const events = this.mic.tracker.push(samples);
     this.level = this.mic.tracker.level;
@@ -154,14 +206,20 @@ export class Input {
     }
   }
 
-  stopMic() {
+  dropMic() {
     if (!this.mic) return;
-    const { stream, from, tap, silent } = this.mic;
+    const { stream, track, from, tap, silent } = this.mic;
     this.mic = null;
     this.recording = null;
     this.level = 0;
-    stream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    track.onended = track.onmute = null;
+    stream.getTracks().forEach((t) => t.stop());
     from.disconnect(); tap.disconnect(); silent.disconnect();
+  }
+
+  stopMic() {
+    if (!this.mic) return;
+    this.dropMic();
     this.sound.setSession('playback');
   }
 
