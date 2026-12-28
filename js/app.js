@@ -800,7 +800,7 @@ function noMic(then, what, error) {
 // The app was set up before, so after the permission the song starts, without the five keys.
 // asking: the question is on the screen already. Without it the button asks.
 function allow(then, asking = null) {
-  const panel = firstPage(leaning('ask'), `<h1>Microphone permission needed</h1><p>When the phone asks, tap Allow.</p>
+  const panel = firstPage(leaning('ask'), `<h1>Allow the microphone</h1><p>When the phone asks, tap Allow.</p>
     <div class="on-no"${asking ? ' style="visibility: hidden"' : ''}>${inSafari ? '<p class="note">So that it does not ask each time: the button left of the address, Website Settings, Microphone, Allow.</p>' : ''}<button class="big" data-do="mic">${icon('mic', 26)}<span>Switch the microphone on</span></button><div class="pair"><button class="faint" data-do="other">Connect another way</button><button class="faint" data-do="later">Later</button></div></div>`, () => { clearTimeout(slow); });
   const more = $('.on-no', panel), show = () => { more.style.visibility = ''; }, slow = asking && setTimeout(show, 2000), here = () => panel.contains(more);
   const wait = async (question, second) => {
