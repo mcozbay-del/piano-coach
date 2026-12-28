@@ -12,20 +12,22 @@ export function faults(sheet) {
   for (const bar of bars) {
     const long = bar.end - bar.start, key = Array(7).fill(0), pieces = {}, now = { R: [], L: [] }, bracket = bar.items.filter((q) => q.t === 'count');
     for (let i = 0; i < Math.abs(bar.key); i++) key[bar.key > 0 ? SHARPS[i] : SHARPS[6 - i]] = Math.sign(bar.key);
-    const value = (ev, base, dots) => { const n = bracket.find((q) => q.evs.includes(ev))?.n; return (base * (2 - 0.5 ** dots) * (n ? PER[n] : 1)) / (n || 1); };
+    const value = (ev, base, dots) => { const q = bracket.find((o) => o.evs.includes(ev)); return (base * (2 - 0.5 ** dots) * (q ? q.m ?? PER[q.n] : 1)) / (q?.n || 1); };
     for (const h of hands) {
       const mine = bar.items.filter((q) => q.h === h), small = mine.filter((q) => q.t === 'glyph' && CLEF[q.c]), signs = mine.filter((q) => q.t === 'glyph' && q.c in SIGN), held = new Map(), used = new Set(), taken = new Map();
       for (const q of mine.filter((o) => o.t === 'head').sort((a, b) => a.x - b.x || b.y - a.y)) {
         // The pitch: the line, the clef in force there, then the sign beside it, one before it on this line, or the key signature.
         const clef = CLEF[small.filter((c) => c.x < q.x).sort((a, b) => a.x - b.x).at(-1)?.c] || bar.clef[h], line = BASE[clef] + Math.round((4 - q.y) * 2), letter = ((line % 7) + 7) % 7, spot = `${clef}${line}`;
-        const high = bar.eighths.find((e) => e.h === h && q.x > e.x1 - 0.5 && q.x < e.x2 + 0.5), octave = high ? (high.up ? 12 : -12) : 0;
+        const high = bar.eighths.find((e) => e.h === h && q.x > e.x1 - 0.5 && q.x < e.x2 + 0.1), octave = high ? (high.up ? 12 : -12) : 0;
         const sign = signs.filter((g) => near(g.y, q.y) && g.x < q.x && q.x - g.x < (q.grace ? 1.5 : 6) && !mine.some((o) => o.t === 'head' && near(o.y, q.y) && o.x > g.x && o.x < q.x - 0.05)).at(-1);
-        const before = open[h].find((z) => z.at === line + (octave / 12) * 7 && q.x < bar.columns[0].x + 2) || now[h].find((z) => z.at === line + (octave / 12) * 7 && near(z.x2, q.x, 1.9)), tied = sign || q.grace ? undefined : before; // a printed sign starts a new note
+        // Two heads on one spot, one held and one struck: the tie belongs to the one whose stem goes the same way.
+        const up = (ev) => { const o = mine.find((k) => k.t === 'line' && !k.ledger && k.ev === ev); return o ? o.y2 < o.y1 : null; }, twin = (z) => z.up !== null && up(q.ev) !== z.up && mine.some((o) => o !== q && o.t === 'head' && !o.grace && near(o.y, q.y) && near(o.x, q.x, 1.9) && up(o.ev) === z.up);
+        const before = open[h].find((z) => z.at === line + (octave / 12) * 7 && q.x < bar.columns[0].x + 2 && !twin(z)) || now[h].find((z) => z.at === line + (octave / 12) * 7 && near(z.x2, q.x, 1.9) && !twin(z)), tied = sign || q.grace ? undefined : before; // a printed sign starts a new note
         if (tied) for (const list of [open[h], now[h]]) if (list.includes(tied)) list.splice(list.indexOf(tied), 1);
         if (sign) { held.set(spot, SIGN[sign.c]); used.add(sign); }
         const alter = sign ? SIGN[sign.c] : tied ? tied.alter : held.get(spot) ?? key[letter], pitch = (Math.floor(line / 7) + 1) * 12 + LETTER[letter] + alter + octave;
         if (!q.n.silent && pitch !== q.n.pitch) say(bar, 'pitch', `reads ${pitch}, is ${q.n.pitch}`);
-        const tie = mine.find((o) => o.t === 'tie' && o.ev === q.ev && !q.grace && near(o.y, q.y) && near(o.x1, q.x + q.w * 0.75)); if (tie) now[h].push({ at: line + (octave / 12) * 7, x2: tie.x2, alter, over: tie.x2 > bar.width });
+        const tie = mine.find((o) => o.t === 'tie' && o.ev === q.ev && !q.grace && near(o.y, q.y) && near(o.x1, q.x + q.w * 0.75)); if (tie) now[h].push({ up: up(q.ev), at: line + (octave / 12) * 7, x2: tie.x2, alter, over: tie.x2 > bar.width });
         if (q.grace) { firsts.set(q.n, (firsts.get(q.n) || 0) + 1); continue; }
         // The length: head, stem, flags or beams, dots, and the number over the group.
         let base = HEAD[q.c]; const stems = mine.filter((o) => o.t === 'line' && !o.ledger && o.ev === q.ev);
@@ -48,7 +50,7 @@ export function faults(sheet) {
       }
       for (const g of signs) if (!used.has(g)) say(bar, 'sign', 'belongs to no note');
       for (const [a, b] of taken.values()) { const x = pieces[`${h}${a}`], y = pieces[`${h}${b}`]; if (x && y && !near(x.length, y.length, 0.01)) say(bar, 'stem', 'two lengths on one stem'); }
-      for (const q of mine.filter((o) => o.rest && REST[o.c])) { const whole = q.c === '\uE4E3', dots = mine.filter((o) => o.rest && o.c === DOT && o.ev === q.ev).length, column = bar.columns.findLast((c) => c.x <= q.x + 0.05); pieces[`${h}${q.ev}`] = { h, ev: q.ev, rest: true, t: whole ? 0 : column?.t ?? 0, length: whole ? long : value(q.ev, REST[q.c], dots) }; }
+      for (const q of mine.filter((o) => o.rest && REST[o.c])) { const whole = q.c === '\uE4E3' && near(q.x, (bar.head + bar.width) / 2 - 0.6, 0.001), dots = mine.filter((o) => o.rest && o.c === DOT && o.ev === q.ev).length, column = bar.columns.findLast((c) => c.x <= q.x + 0.05); pieces[`${h}${q.ev}`] = { h, ev: q.ev, rest: true, t: whole ? 0 : column?.t ?? 0, length: whole ? long : value(q.ev, REST[q.c], dots) }; }
     }
     // Every note lasts exactly until the next one of its voice, and no staff has a hole that the source does not have.
     const events = new Map(bar.parts.flatMap(({ events: list }) => list.map((e) => [e.id, e])));
@@ -76,12 +78,20 @@ export function faults(sheet) {
   // Each note of the song is there once, as long as the song holds it.
   for (const n of song.notes) {
     const b = bars.findLast((q) => q.start <= n.start + 0.011) || bars[0], times = firsts.get(n) || 0;
-    if (!times || (times > 1 && !song.score)) { say(b, 'missing', `note ${n.pitch} drawn ${times} times`); continue; }
+    if ((song.score ? !sum.has(n) && !times : !times) || (times > 1 && !song.score)) { say(b, 'missing', `note ${n.pitch} drawn ${times} times`); continue; }
     if (n.grace || song.score) continue;
     const length = sum.get(n).reduce((a, p) => a + p.length, 0); if (!near(length, Math.min(Math.max(n.dur, 0.05), end - n.start), 0.02)) say(b, 'length', `reads ${length.toFixed(3)}, lasts ${n.dur}`);
   }
   return found;
 }
 
+// Bars that read right but not at a glance: a number over a single note, a number on top of a note head or of another number.
+export function muddled(sheet) {
+  return sheet.bars.filter((bar) => {
+    const counts = bar.items.filter((q) => q.t === 'count'), heads = bar.items.filter((q) => q.t === 'head' && !q.grace);
+    return counts.some((q) => q.evs.length < 2 || heads.some((o) => o.h === q.h && Math.abs(o.x + o.w / 2 - q.x) < 1.1 && Math.abs(o.y - q.y) < 1) || counts.some((o) => o !== q && o.h === q.h && Math.abs(o.x - q.x) < 1.4 && Math.abs(o.y - q.y) < 1.4));
+  }).map((bar) => bar.i);
+}
+
 // The one question the app asks before it offers the sheet, also for the learner's own songs.
-export const readable = (sheet) => !!sheet && !sheet.rough.length && !faults(sheet).length;
+export const readable = (sheet) => !!sheet && !sheet.rough.length && !faults(sheet).length && muddled(sheet).length <= sheet.bars.length / 5;

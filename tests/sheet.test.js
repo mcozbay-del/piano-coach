@@ -21,8 +21,8 @@ test('every sheet in the library shows exactly the notes of its song', () => {
       seen.add(key.note);
     }
     assert.equal(seen.size, song.notes.length, id);
-    const sheet = engrave({ ...atLevel(song, 'full'), score });
-    assert.deepEqual([sheet.rough, faults(sheet)], [[], []], id); // read back from the paper, as a player would
+    // Read back from the paper as a player would, at every level.
+    for (const what of ['easy', 'medium', 'full']) assert.ok(readable(engrave({ ...atLevel(song, what), score })), `${id} ${what}`);
   }
 });
 

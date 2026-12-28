@@ -158,9 +158,10 @@ function readScore(song, bars, hands) {
     const h = q.staff ? 'L' : 'R', bar = bars[q.bar]; if (!bar || !hands.includes(h) || (q.rest && (q.hidden || thinned))) continue;
     const notes = (q.keys || []).filter((k) => !drop(k, q)).map((k) => ({ ...parse(k.written), n: kept.get(k.note) ?? { silent: true, start: bar.start + q.pos }, tied: !!k.tieEnd, more: !!k.tieStart }));
     if (!q.rest && !notes.length) continue;
-    if (q.grace) { bar.lead[h].push(...notes.map((n) => ({ ...n, at: q.pos, order: q }))); continue; }
+    if (q.grace) { const over = q.pos > bar.end - bar.start - EPS && bars[q.bar + 1]; (over ? bars[q.bar + 1] : bar).lead[h].push(...notes.map((n) => ({ ...n, at: over ? 0 : q.pos, order: q }))); continue; }
     const base = 4 / q.type, dots = q.dots || 0, long = bar.end - bar.start, dur = (base * (2 - 0.5 ** dots) * (q.tuplet?.[1] || 1)) / (q.tuplet?.[0] || 1);
-    bar.printed[h].push({ start: q.whole ? 0 : q.pos, end: q.whole ? long : q.pos + dur, base, dots, tup: q.tuplet?.[0], rest: !!q.rest, whole: !!q.whole, hand: h, voice: q.voice, wants: q.stem, notes });
+    const silent = !!q.rest && (q.whole || (q.pos < EPS && dur > long - EPS)); // a rest for the whole bar, in whatever way the source counts it
+    bar.printed[h].push({ start: silent ? 0 : q.pos, end: silent ? long : q.pos + dur, base: silent ? 4 : base, dots: silent ? 0 : dots, tup: silent ? undefined : q.tuplet?.[0], per: q.tuplet?.[1], rest: !!q.rest, whole: silent, hand: h, voice: q.voice, wants: q.stem, notes });
   }
   // More than one voice in a bar: the first has its stems up, the second down.
   for (const bar of bars) for (const h of hands) {
@@ -192,6 +193,23 @@ function split(start, end, unit) {
   return [{ start, end, base: q[1], dots: 0, rough: true }];
 }
 const flagsOf = (base) => (base <= 0.0625 ? 4 : base <= 0.125 ? 3 : base <= 0.25 ? 2 : base <= 0.5 ? 1 : 0);
+
+const perOf = (e) => e.per ?? PARTS[e.tup] ?? 2;
+// The notes that stand under one number with e: the smallest stretch of time that they fill without a hole, first in their own voice,
+// then together with the other staff. Where a part of the group is nowhere on the paper, what there is.
+function countOf(e, mine, others, shift, counted) {
+  const like = (q) => q.tup === e.tup && perOf(q) === perOf(e) && !counted.has(q), end = mine.find((q) => q.start > e.start + EPS && !q.tup && !q.rest)?.start ?? Infinity;
+  const own = mine.filter((q) => like(q) && q.start < end - EPS), away = others.filter((q) => like(q) && !q.rest && !own.includes(q)); let best = null;
+  for (const [k, list] of [[0, own], [1, [...own, ...away]]]) for (const unit of [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2]) {
+    const size = unit * perOf(e); if (size < e.end - e.start - EPS || size > 8) continue;
+    for (const from of new Set([e.start, Math.floor((e.start + shift) / size + EPS) * size - shift])) {
+      const to = from + size, inside = list.filter((q) => q.start > from - EPS && q.start < to - EPS); if (!inside.includes(e) || inside.some((q) => q.end > to + EPS)) continue;
+      let t = from, hole = 0; for (const q of inside.sort((a, b) => a.start - b.start)) { hole += Math.max(0, q.start - t - EPS); t = Math.max(t, q.end); } hole += Math.max(0, to - t - EPS);
+      const cost = hole * 100 + k * 10 + (Math.abs((from + shift) / unit / 2 % 1) > EPS && Math.abs((from + shift) / unit / 2 % 1) < 1 - EPS ? 15 : 0) + (unit < e.base / 2 - EPS ? 5 : 0) + size; if (!best || cost < best.cost - 1e-6) best = { cost, inside };
+    }
+  }
+  const inside = best?.inside ?? [e]; return { part: inside.filter((q) => own.includes(q)), away: inside.filter((q) => !own.includes(q)) };
+}
 
 // ---------- one bar ----------
 
@@ -225,7 +243,7 @@ function layBar(bar, hands, before, source) {
     else for (const [a, b] of rests) for (let s = a + shift; s < b + shift - 0.03;) {
       const next = Math.ceil(s / unit - EPS) * unit, off = next > s + EPS; let e = off ? Math.min(b + shift, next) : Math.min(b + shift, s + unit);
       if (!off && unit === 1 && Math.abs(s % 2) < EPS && s + 2 <= b + shift + EPS) e = s + 2;
-      if (!valueOf(e - s) && Math.floor(e + EPS) > s + EPS) e = Math.floor(e + EPS); // whole beats first, then what is left of a triplet
+      if (!valueOf(e - s)) for (const step of [1, 0.5, 0.25, 0.125]) { const cut = Math.floor(s / step + 1 + EPS) * step; if (cut < e - EPS && valueOf(cut - s)) { e = cut; break; } } // up to the next beat first, then on from there
       for (const q of split(s, e, unit)) events.push({ ...q, start: q.start - shift, end: q.end - shift, rest: true, hand: h, voice: 0, notes: [] });
       s = e;
     }
@@ -243,13 +261,23 @@ function layBar(bar, hands, before, source) {
       const under = events.find((e) => !e.rest && flagsOf(e.base) && e.dir > 0 && e.voice !== q.voice && Math.abs(e.start - q.start) < EPS && Math.max(...e.notes.map((n) => n.p)) <= Math.max(...q.notes.map((n) => n.p)) && Math.max(...e.notes.map((n) => n.p)) >= Math.min(...q.notes.map((n) => n.p))); if (!under) continue;
       const k = Math.floor(under.start + shift + EPS); for (const e of events) if (e.voice === under.voice && Math.floor(e.start + shift + EPS) === k) e.dir = -1;
     }
-    // Accidentals hold until the end of the bar, or until a new clef puts the note on another line.
-    const held = new Map(), spot = (x) => `${x.white},${x.p}`;
+    // Two voices that start together with different lengths and their stems the same way would hide each other's flags and beams: for that
+    // beat the higher one turns up and the lower one down.
+    for (const a of events) for (const b of events) {
+      if (a.rest || b.rest || a.voice >= b.voice || a.dir !== b.dir || Math.abs(a.start - b.start) > EPS || (a.base === b.base && a.dots === b.dots && a.tup === b.tup) || a.base >= 4 || b.base >= 4) continue;
+      const k = Math.floor(a.start + shift + EPS), beatOf = (v) => events.filter((q) => !q.rest && q.voice === v && Math.floor(q.start + shift + EPS) === k), here = events.filter((q) => !q.rest && Math.floor(q.start + shift + EPS) === k), high = (v) => { const l = beatOf(v).flatMap((q) => q.notes.map((n) => n.p)); return l.reduce((x, y) => x + y, 0) / l.length; };
+      if (new Set(here.map((q) => q.voice)).size > 2) continue;
+      const up = high(a.voice) >= high(b.voice) ? a.voice : b.voice; for (const q of here) q.dir = q.voice === up ? 1 : -1;
+    }
+    // Accidentals hold until the end of the bar. After a new clef or an 8va line the sign is written again wherever the line or the
+    // pitch alone would say something else.
+    const lines = new Map(), pitches = new Map();
     const graces = (bar.lead?.[h] || []).map((g) => ({ ...g, p: place(g.white, g.at) }));
-    for (const x of [...graces.map((g, i) => [g.at - EPS + i * 1e-4, g]), ...events.flatMap((e) => e.notes.map((n) => [e.start, n]))].sort((a, b) => a[0] - b[0] || a[1].p - b[1].p).map((q) => q[1])) {
-      if (x.tied) { if (!held.has(spot(x)) && signs[x.letter] !== x.sign) held.set(spot(x), null); continue; }
-      const kept = held.get(spot(x)); if ((held.has(spot(x)) ? kept : signs[x.letter]) !== x.sign) x.acc = x.sign;
-      held.set(spot(x), x.sign);
+    for (const [t, x] of [...graces.map((g, i) => [g.at - EPS + i * 1e-4, g]), ...events.flatMap((e) => e.notes.map((n) => [e.start, n]))].sort((a, b) => a[0] - b[0] || a[1].p - b[1].p)) {
+      const line = `${view.clefs.findLast(([a]) => a <= t + EPS + 0.001)?.[1] ?? view.clefs[0][1]},${x.p}`, says = [lines.has(line) ? lines.get(line) : signs[x.letter], pitches.has(x.white) ? pitches.get(x.white) : signs[x.letter]];
+      if (x.tied) { if (signs[x.letter] !== x.sign) { if (!lines.has(line)) lines.set(line, null); if (!pitches.has(x.white)) pitches.set(x.white, null); } continue; }
+      if (says.some((v) => v !== x.sign)) x.acc = x.sign;
+      lines.set(line, x.sign); pitches.set(x.white, x.sign);
     }
     // Notes under one beam: next to each other in one voice, inside one group of beats.
     const groups = [];
@@ -274,19 +302,19 @@ function layBar(bar, hands, before, source) {
 
   // Columns: everything that starts together stands under each other.
   const columns = [];
-  for (const t of [...all.filter((e) => !e.whole).map((e) => e.start), 0].sort((a, b) => a - b)) if (!columns.length || t > columns.at(-1).t + EPS) columns.push({ t, left: 0, right: 0.6 });
+  for (const t of [...all.filter((e) => !e.whole).map((e) => e.start), ...bar.parts.flatMap((q) => q.graces.map((g) => g.at)), 0].sort((a, b) => a - b)) if (!columns.length || t > columns.at(-1).t + EPS) columns.push({ t, left: 0, right: 0.6 });
   for (const h of hands) for (const [t, c] of bar.view[h].clefs.slice(1)) { let col = columns.find((q) => q.t > t - EPS); if (col && !col.clefs) col.clefs = []; col?.clefs.push([h, c]); }
   const at = (t) => columns.findLast((c) => c.t <= t + EPS);
   for (const { events, graces } of bar.parts) {
     for (const c of columns) {
-      const here = events.filter((e) => !e.whole && Math.abs(e.start - c.t) < EPS), staff = here.flatMap((e) => e.notes);
+      const here = events.filter((e) => !e.whole && Math.abs(e.start - c.t) < EPS).sort((a, b) => a.voice - b.voice), staff = here.flatMap((e) => e.notes);
       const lead = graces.filter((g) => Math.abs(g.at - c.t) < EPS); let left = 0;
       for (const e of here) {
         const w = e.base >= 4 ? WHOLE : HEAD; e.x ??= 0;
         if (e.rest) { c.right = Math.max(c.right, 1.3 + e.dots * 0.6); left = Math.max(left, 0.1); continue; }
         // The voice below moves aside when its notes touch those above.
-        const over = here.filter((q) => q !== e && !q.rest && ((q.dir > 0 && e.dir < 0) || (q.dir === e.dir && q.voice < e.voice))), apart = (a, b, q) => Math.abs(a.p - b.p) === 1 || (a.p === b.p && ((q.base >= 2) !== (e.base >= 2) || (q.dir === e.dir && flagsOf(q.base) !== flagsOf(e.base)) || a.sign !== b.sign)) || (q.dir !== e.dir && a.p < b.p);
-        const beside = over.filter((q) => q.notes.some((a) => e.notes.some((b) => apart(a, b, q)))); if (beside.length) {
+        const over = here.filter((q) => q !== e && !q.rest && ((q.dir > 0 && e.dir < 0) || (q.dir === e.dir && q.voice < e.voice))), apart = (a, b, q) => Math.abs(a.p - b.p) === 1 || (a.p === b.p && ((q.base >= 2) !== (e.base >= 2) || (q.dir === e.dir && (q.base !== e.base || q.dots !== e.dots || q.tup !== e.tup)) || a.sign !== b.sign)) || (q.dir !== e.dir && a.p < b.p);
+        const beside = over.filter((q) => (q.dir === e.dir && e.dir && q.base < 4 && e.base < 4 && (q.base !== e.base || q.dots !== e.dots || q.tup !== e.tup)) || q.notes.some((a) => e.notes.some((b) => apart(a, b, q)))); if (beside.length) {
           const aside = Math.max(...beside.map((q) => q.x || 0)) + 1.5, [q] = beside, signed = (v) => v.notes.some((n) => n.acc !== undefined);
           if (beside.length === 1 && q.dir === e.dir && !q.x && signed(e) && !signed(q)) q.x = aside; else e.x = aside; // the note with a sign stays next to it
           const clash = e.notes.filter((b) => b.acc !== undefined && beside.some((q) => q.notes.some((a) => a.p === b.p && a.sign !== b.sign))); if (clash.length && e.x) { e.x += 0.25 + Math.max(...clash.map((n) => SIGN_WIDTH[n.acc])); for (const n of clash) n.ax = e.x - 0.15 - SIGN_WIDTH[n.acc]; }
@@ -333,7 +361,7 @@ function layBar(bar, hands, before, source) {
           out.push({ t: 'head', h, c: G.heads[e.base] || G.black, x: nx, y: Y(n.p), w, n: n.n, twins: n.twins, tied: n.tied, open: e.base >= 2, ev: e.id }); see(Y(n.p) - 0.6, Y(n.p) + 0.6);
           if (n.acc !== undefined) { out.push({ t: 'glyph', h, c: G.sign[n.acc], x: at(e.start).x + n.ax, y: Y(n.p), n: n.n }); see(Y(n.p) - 1.6, Y(n.p) + 1.2); }
           if (n.dotted) for (let d = 0; d < e.dots; d++) out.push({ t: 'glyph', h, c: G.dot, x: e.X + Math.max(0, ...notes.map((q) => q.dx)) + w + 0.3 + d * 0.55, y: Y(n.dy), n: n.n, ev: e.id });
-          if (n.more) { const later = columns.find((c) => Math.abs(c.t - e.end) < EPS); out.push({ t: 'tie', h, x1: nx + w * 0.75, x2: later ? later.x + 0.3 : bar.width + 1.4, y: Y(n.p), up: e.dir && events.some((q) => !q.rest && q.voice !== e.voice) ? e.dir > 0 : notes.length > 1 ? n !== notes[0] : dir < 0, n: n.n, ev: e.id }); }
+          if (n.more) { const held = events.filter((q) => q.start > e.end - EPS && q.notes.some((o) => o.tied && o.white === n.white)).sort((a, b) => a.start - b.start)[0], later = columns.find((c) => Math.abs(c.t - (held?.start ?? long)) < EPS); out.push({ t: 'tie', h, x1: nx + w * 0.75, x2: later ? later.x + 0.3 : bar.width + 1.4, y: Y(n.p), up: e.dir && events.some((q) => !q.rest && q.voice !== e.voice) ? e.dir > 0 : notes.length > 1 ? n !== notes[0] : dir < 0, n: n.n, ev: e.id }); }
         }
         e.low = Y(notes[0].p); e.high = Y(notes.at(-1).p); e.sx = dir > 0 ? e.X + w - 0.06 : e.X + 0.06;
       }
@@ -367,20 +395,20 @@ function layBar(bar, hands, before, source) {
       e.restY = y; out.push({ t: 'glyph', h, c: G.rest[b], x: e.X, y, rest: true, ev: e.id }); for (let d = 0; d < e.dots; d++) out.push({ t: 'glyph', h, c: G.dot, x: e.X + 1.35 + d * 0.5, y: y - 0.5, rest: true, ev: e.id });
     }
     // Triplets and the like: a number over the group, with a bracket when no beam holds it together.
-    for (const v of new Set(events.map((e) => e.voice))) {
+    const counted = (bar.counted ??= new Set()), others = bar.parts.filter((q) => q.h !== h).flatMap((q) => q.events);
+    const numbers = (last) => { for (const silent of [false, true]) for (const v of new Set(events.map((e) => e.voice))) { // groups with notes first, then what is left of rests
       const own = events.filter((e) => e.voice === v), mine = events.filter((e) => e.voice === v || (e.rest && e.tup && !own.some((q) => q.start < e.end - EPS && q.end > e.start + EPS))).sort((a, b) => a.start - b.start);
-      for (let i = 0; i < mine.length; i++) {
-        if (!mine[i].tup) continue; let j = i; const n = mine[i].tup;
-        while (j + 1 < mine.length && mine[j + 1].tup === n && !(Math.abs(((mine[j].end + shift) * 2) % 1) < EPS * 2 || Math.abs(((mine[j].end + shift) * 2) % 1) > 1 - EPS * 2 || (j > i && [0.25, 0.5, 1, 2, 4].some((p) => Math.abs(mine[j].end - mine[i].start - p) < EPS)))) j++;
-        const part = mine.slice(i, j + 1), notes = part.filter((e) => !e.rest); i = j; if (!notes.length) continue;
-        // The rest of a group can stand on the other staff: the bracket then spans both.
-        const a = part[0].start, z = part.at(-1).end, beat = Math.floor((a + shift) + EPS), away = part.some((e) => !e.rest) && (Math.abs((a + shift) % 0.5) > EPS || Math.abs(((z + shift) * 2) % 1) > EPS * 2 && Math.abs(((z + shift) * 2) % 1) < 1 - EPS * 2) ? bar.parts.filter((q) => q.h !== h).flatMap((q) => q.events).filter((e) => !e.rest && e.tup === n && Math.floor(e.start + shift + EPS) === beat && (e.end < a + EPS || e.start > z - EPS)) : [];
-        if (part.length < 2 || (away.length && away.length > part.length)) continue;
-        const dir = notes[0].dirs, held = notes[0].beam && notes.every((e) => e.beam === notes[0].beam) && notes.length === part.length, x1 = Math.min(part[0].X, ...away.map((e) => e.X)), x2 = Math.max(part.at(-1).X, ...away.map((e) => e.X)) + HEAD;
-        const y = dir > 0 ? Math.min(-0.4, ...notes.map((e) => (e.beam ? e.tip : e.base >= 2 && e.base < 4 ? e.high - 3.5 : e.high - 3.5))) - 1 : Math.max(4.4, ...notes.map((e) => (e.beam ? e.tip : e.low + 3.5))) + 1;
-        out.push({ t: 'count', h, n, x: (x1 + x2) / 2, y, x1, x2, open: !held || away.length > 0, dir, evs: [...part, ...away].map((e) => e.id) }); see(y - 0.7, y + 0.7);
+      for (const e of mine) {
+        if (!e.tup || !!e.rest !== silent || counted.has(e)) continue;
+        const { part, away } = countOf(e, mine, [...others, ...events.filter((q) => q.voice !== v)], shift, counted); if (away.length > part.length && !last) continue; // the staff with the greater part of the group carries the number
+        for (const q of [...part, ...away]) counted.add(q);
+        const notes = part.filter((q) => !q.rest);
+        const dir = notes[0]?.dirs ?? 1, held = notes[0]?.beam && notes.every((q) => q.beam === notes[0].beam) && notes.length === part.length, seen = [...part, ...away].map((q) => q.X), x1 = Math.min(...seen), x2 = Math.max(...seen) + HEAD;
+        const y = dir > 0 ? Math.min(-0.4, ...notes.map((q) => (q.beam ? q.tip : q.high - 3.5))) - 1 : Math.max(4.4, ...notes.map((q) => (q.beam ? q.tip : q.low + 3.5))) + 1;
+        out.push({ t: 'count', h, n: e.tup, m: perOf(e), x: (x1 + x2) / 2, y, x1, x2, open: !held || away.length > 0, dir, evs: [...part, ...away].map((q) => q.id) }); see(y - 0.7, y + 0.7);
       }
-    }
+    } };
+    numbers(false); (bar.later ??= []).push(() => numbers(true));
     // Small grace notes, their stems up and joined.
     for (const c of columns) {
       const mine = graces.filter((g) => Math.abs(g.at - c.t) < EPS); if (!mine.length) continue;
@@ -392,10 +420,12 @@ function layBar(bar, hands, before, source) {
     }
     for (const q of bar.view[h].eighths) {
       const y = q.o > 0 ? Math.min(-1, span[0] - 0.6) : Math.max(5, span[1] + 0.6), next = columns.find((c) => c.t > q.to - EPS); see(y - 1.2, y + 1.2);
-      bar.eighths.push({ h, up: q.o > 0, y, x1: q.from < EPS ? bar.head + 0.6 : at(q.from).x - 0.2, x2: q.to > long - EPS ? bar.width - 0.5 : next.x - next.left - 0.4, open: q.from < EPS, on: q.to > long - EPS });
+      const lead = graces.some((g) => Math.abs(g.at - q.from) < EPS) ? at(q.from).left : 0; bar.eighths.push({ h, up: q.o > 0, y, x1: q.from < EPS ? bar.head + 0.6 : at(q.from).x - 0.2 - lead, x2: q.to > long - EPS ? bar.width - 0.5 : next.x - next.left - 0.4, open: q.from < EPS, on: q.to > long - EPS });
     }
     bar.reach[h] = span;
   }
+  for (const f of bar.later) f(); // groups that no staff has the greater part of
+  delete bar.later; delete bar.counted;
 }
 
 // ---------- drawing ----------

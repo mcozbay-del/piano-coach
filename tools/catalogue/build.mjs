@@ -7,7 +7,7 @@ import { splitHands } from '../../js/score/hands.js';
 import { readMusicXml } from '../../js/score/musicxml.js';
 import { printed, pack, unpack } from '../../js/score/printed.js';
 import { engrave } from '../../js/sheet.js';
-import { faults as misread } from '../../js/check.js';
+import { faults as misread, readable } from '../../js/check.js';
 import { readDump } from './lily.mjs';
 import { JSDOM } from 'jsdom';
 
@@ -131,7 +131,7 @@ function sheetOf(pick, p) {
   if (score) {
     score = pack(score);
     // Read back from the paper at each level. Without the full one there is no sheet; the app looks again at the others.
-    const sheet = engrave({ ...atLevel({ notes, bars: p.starts.length - 1, barStarts: p.starts, beatsPerBar: p.beats }, 'full'), score: unpack(score) }), found = sheet.rough.length ? `bars ${sheet.rough.slice(0, 4).join()} do not add up` : misread(sheet)[0];
+    const sheet = engrave({ ...atLevel({ notes, bars: p.starts.length - 1, barStarts: p.starts, beatsPerBar: p.beats }, 'full'), score: unpack(score) }), found = sheet.rough.length ? `bars ${sheet.rough.slice(0, 4).join()} do not add up` : misread(sheet)[0] || (readable(sheet) ? '' : 'too crowded to read');
     if (found) why = found.text ? `reads wrong in bar ${found.bar}: ${found.kind}, ${found.text}` : found;
   }
   if (why) unprinted.push(`${pick.key} ${pick.title}: ${why}`);
