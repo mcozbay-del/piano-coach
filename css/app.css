@@ -547,7 +547,7 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .panel:has(> .refused) > .top { position: absolute; } .page .refused { gap: 12px !important; padding-top: 10px !important; }
   .page .cover + .first { gap: 14px !important; padding: 20px calc(env(safe-area-inset-right) + 16px) 12px 24px !important; }
   .by-cable, .without { min-height: var(--tap); }
-  .other .way { align-items: stretch; } .other .both { flex-direction: row-reverse; } .other .both > * { flex: 1; } .other .way b { font-size: var(--size-note); } .other .way .plain { padding: 0 10px; } .panel > .waits { min-height: var(--tap); margin: 6px 0; }
+  .other .way { align-items: stretch; } .other .way li { flex-direction: column; gap: 6px; text-align: center; } .other .way div { align-items: center; } .other .way i { display: none; } .other .both { flex-direction: row-reverse; } .other .both > * { flex: 1; } .other .way b { font-size: var(--size-note); } .other .way .plain { padding: 0 10px; } .panel > .waits { min-height: var(--tap); margin: 6px 0; }
   .page .top:has(+ .try) { position: absolute; padding-top: 10px; }
   .page .try { display: grid !important; grid-template: auto auto 1fr / 1fr 1fr; gap: 14px 28px !important; padding-top: 16px; }
   .try .where { grid-area: 1 / 1 / span 3; align-self: center; padding-left: 60px; }

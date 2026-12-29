@@ -57,6 +57,7 @@ const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeA
 
 let song = null, session = null, running = false, plan = null, chose = false, wakeLock = null, sheetClosed = null;
 let whenDeaf = null; // what an open sheet that listens does when the microphone is gone
+let whenLost = null; // what the open pause page does when the piano goes away
 let whenPiano = null; // what an open sheet about listening does when a piano is connected
 
 // ---------- sheets ----------
@@ -64,7 +65,7 @@ let whenPiano = null; // what an open sheet about listening does when a piano is
 // page: it fills the whole screen.
 function openSheet(html, onClose = null, page = false) {
   sheetClosed?.();
-  whenDeaf = whenPiano = null;
+  whenDeaf = whenPiano = whenLost = null;
   sheetClosed = onClose;
   const panel = $('#sheet .panel');
   panel.innerHTML = html;
@@ -77,7 +78,7 @@ function openSheet(html, onClose = null, page = false) {
 }
 function closeSheet() {
   sheetClosed?.();
-  sheetClosed = whenDeaf = whenPiano = null;
+  sheetClosed = whenDeaf = whenPiano = whenLost = null;
   $('#sheet').hidden = true;
 }
 function segment(root, value, pick) {
@@ -890,10 +891,10 @@ async function cable(then, back = () => { if (song) setup(); else { closeSheet()
   if (!input.hasMidi) { otherBrowser(then); return; }
   if (input.device) { input.use('midi'); goesOn(then)(); return; }
   const panel = openSheet(`<div class="cover tall">${plugged()}<button class="round" data-do="close" aria-label="Back">${icon('no')}</button></div><div class="inside first">
-    <h1 role="status">Plug in the cable</h1><p>The square end goes into USB TO HOST at the back of the piano, the other end into the phone. Switch the piano on.</p>
+    <h1 role="status">Plug in the cable</h1><p>First switch the piano off. Put the square end into USB TO HOST at its back and the other end into the phone, then switch it on.</p>
     <div class="waits" role="status">${icon('cable', 24)}<span>Waiting for the piano</span></div>
     <div class="pair end-of-page"><button class="faint" data-do="mic">Play with the microphone</button><button class="faint" data-do="here">Play on the phone</button></div></div>`, () => clearTimeout(slow), true);
-  const slow = setTimeout(() => { $('.waits span', panel).textContent = 'I don\'t see it. Pull the cable out and put it in again.'; }, 20000);
+  const slow = setTimeout(() => { $('.waits span', panel).textContent = 'I don\'t see it. Switch the piano off, plug the cable in again, switch it on.'; }, 20000);
   whenPiano = () => {
     whenPiano = null;
     clearTimeout(slow);
@@ -1400,8 +1401,10 @@ async function start(asking = null) {
   else say('Get ready', '');
 }
 
+let playedMode = ''; // how the song went when it last ran
 function resume() {
   running = true;
+  playedMode = session.mode;
   input.lastHeard = performance.now();
   input.muted = session.mode === 'listen';
   $('#pause').disabled = false;
@@ -1564,7 +1567,7 @@ function paused(why = '', gone = false) {
     $('.ways [data-do=go]', panel).hidden = false;
     ready = performance.now() + 400;
   };
-  const was = session.mode;
+  whenLost = () => paused();
   wireSwitch(panel)();
   if ($('#flow', panel)) segment($('#flow', panel), plan.mode, (v) => {
     // The same song, the same place, the same marks: only the clock changes.
@@ -1585,10 +1588,11 @@ function paused(why = '', gone = false) {
     if (what === 'home') showHome();
   };
   async function carryOn() {
+    if (input.source === 'screen' && !chose) { paused(); return; }
     closeSheet();
     if (!await listening(paused)) { if (document.hidden && song) paused(); return; }
     stage.down.clear();
-    if (Boolean(stage.paper) !== (settings.view === 'sheet') || session.mode !== was) await layPaper();
+    if (Boolean(stage.paper) !== (settings.view === 'sheet') || session.mode !== playedMode) await layPaper();
     if (!song) return;
     resume();
     if (plan.mode === 'wait') askForStep();
@@ -1750,7 +1754,7 @@ input.listen((e) => {
     if (e.source === 'mic') { deaf(); return; }
     chose = pianoHeard = false;
     if (!song) drawHome();
-    if (!running || heard) return; // the app's own playing needs no piano
+    if (!running || heard) { whenLost?.(); return; } // the app's own playing needs no piano
     stop();
     remember();
     paused();
