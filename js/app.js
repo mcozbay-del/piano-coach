@@ -326,7 +326,7 @@ function homeScreen(then = null) {
   const own = library.songs.length;
   store.set('home-shown', true);
   const panel = openSheet(`<h2>${then ? 'First put the app on your Home Screen' : 'The app on your Home Screen'}</h2><p>Safari can delete the songs you added when you don't open this page for a week. An app on the Home Screen keeps them.</p>
-    <ol class="way">${STEPS.map(([text, picture]) => `<li><svg viewBox="0 0 100 52" aria-hidden="true">${picture}</svg><span>${text}</span></li>`).join('')}</ol>
+    <ol class="way lines">${STEPS.map(([text, picture]) => `<li><svg viewBox="0 0 100 52" aria-hidden="true">${picture}</svg><span>${text}</span></li>`).join('')}</ol>
     <p class="note">${own ? 'The app there starts empty. Save your songs here first, then open the backup there.' : 'The app there keeps its own songs. What you add in Safari does not appear in it, so add your songs there.'}</p>
     <div class="actions">${own ? '<button class="main" data-do="save">Save my songs</button>' : ''}<button data-do="on">${then ? 'Stay in Safari' : 'Close'}</button></div>`);
   panel.onclick = (e) => {

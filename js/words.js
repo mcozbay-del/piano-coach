@@ -197,7 +197,7 @@ export const TR = {
 const TITLES = {
   'First five keys': 'İlk beş tuş', 'Silent Night': 'Sessiz Gece', 'O Holy Night (melody and bass)': 'Kutsal Gece (ezgi ve bas)', 'Happy Birthday': 'İyi ki Doğdun', 'Twinkle, Twinkle, Little Star': 'Daha Dün Annemizin', 'Moonlight Sonata': 'Ay Işığı Sonatı', 'Turkish March': 'Türk Marşı', 'Ode to Joy': 'Neşeye Övgü',
   'The Blue Danube': 'Mavi Tuna', 'Swan Lake theme': 'Kuğu Gölü', 'Brahms\' Lullaby': 'Brahms’ın Ninnisi', 'In the Hall of the Mountain King': 'Dağ Kralının Salonunda', 'Morning Mood': 'Sabah', 'Jingle Bells': 'Zil Sesleri', 'O Holy Night': 'Kutsal Gece', 'Frère Jacques': 'Tembel Çocuk',
-  'Spring (The Four Seasons)': 'İlkbahar (Dört Mevsim)', 'Bella Ciao': 'Çav Bella', 'Sakura': 'Kiraz Çiçekleri', 'O Christmas Tree': 'Çam Ağacı', 'Pathétique Sonata': 'Patetik Sonat', 'Pictures at an Exhibition, complete': 'Bir Sergiden Tablolar',
+  'Spring (The Four Seasons, easy)': 'İlkbahar (Dört Mevsim, kolay)', 'Bella Ciao': 'Çav Bella', 'Sakura': 'Kiraz Çiçekleri', 'O Christmas Tree': 'Çam Ağacı', 'Pathétique Sonata': 'Patetik Sonat',
 };
 const VERSIONS = { easy: 'kolay', short: 'kısa', 'full version': 'tam sürüm', 'full accompaniment': 'tam eşlik', 'two hands': 'iki el', 'with chords': 'akorlu', 'four voices': 'dört sesli', medium: 'orta', 'main theme': 'ana tema' };
 // The name of a song in the language of the screen, or null when it goes by its own name there too.

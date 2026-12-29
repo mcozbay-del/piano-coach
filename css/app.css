@@ -380,6 +380,7 @@ details .note { margin-bottom: 10px; }
 .way { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .way li { display: flex; align-items: center; gap: 14px; background: var(--card); border-radius: var(--round-sheet); padding: 10px; }
 .way svg { flex: none; border-radius: var(--round-inner); display: block; }
+.way.lines svg { width: 100px; height: 52px; fill: none; stroke: var(--main); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; color: var(--main); border-radius: 0; } .way span { min-width: 0; }
 .way div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .way i { width: 26px; height: 26px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: var(--size-note); }
 .way .plain { min-height: 44px; padding: 0 14px; background: var(--raised); color: var(--text); text-decoration: none; border-radius: var(--round-card); font-size: var(--size-note); font-weight: 700; }
@@ -547,6 +548,7 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .panel:has(> .refused) > .top { position: absolute; } .page .refused { gap: 12px !important; padding-top: 10px !important; }
   .page .cover + .first { gap: 14px !important; padding: 20px calc(env(safe-area-inset-right) + 16px) 12px 24px !important; }
   .by-cable, .without { min-height: var(--tap); }
+  .way.lines { display: grid; grid-template-columns: 1fr 1fr; }
   .other .way { align-items: stretch; } .other .way li { flex-direction: column; gap: 6px; text-align: center; } .other .way div { align-items: center; } .other .way i { display: none; } .other .both { flex-direction: row-reverse; } .other .both > * { flex: 1; } .other .way b { font-size: var(--size-note); } .other .way .plain { padding: 0 10px; } .panel > .waits { min-height: var(--tap); margin: 6px 0; }
   .page .top:has(+ .try) { position: absolute; padding-top: 10px; }
   .page .try { display: grid !important; grid-template: auto auto 1fr / 1fr 1fr; gap: 14px 28px !important; padding-top: 16px; }

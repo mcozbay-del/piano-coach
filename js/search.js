@@ -1,7 +1,7 @@
 // Finds songs by title, composer or another name. Forgives typing mistakes,
 // missing accents and Turkish letters.
 
-import { NL_TITLES } from './dutch.js';
+import { NL_SEARCH, NL_TITLES } from './dutch.js';
 
 export function fold(text) {
   return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -47,7 +47,7 @@ function wordScore(word, target) {
 
 export function prepare(entry) {
   const by = fold(entry.by || ''), more = COMPOSERS.filter(([name]) => by.includes(name)).map(([, v]) => v).join(' ');
-  const title = fold(entry.title), also = fold(`${entry.also || ''} ${NL_TITLES[entry.title] || NL_TITLES[entry.title.replace(/ \(.*/, '')] || ''}`);
+  const title = fold(entry.title), also = fold(`${entry.also || ''} ${NL_TITLES[entry.title] || NL_TITLES[entry.title.replace(/ \(.*/, '')] || ''} ${NL_SEARCH.filter(([part]) => entry.title.includes(part)).map(([, more]) => more).join(' ')}`);
   const kind = entry.christmas || entry.group === 'Christmas songs' ? 'christmas xmas noel yilbasi weihnachten navidad kerst kerstmis kerstliedjes' : '';
   return { entry, joined: `${title} ${also}`.replaceAll(' ', ''), parts: [[title.split(' '), 1], [also.split(' '), 0.92], [`${by} ${more}`.split(' '), 0.7], [kind.split(' '), 0.5]] };
 }
