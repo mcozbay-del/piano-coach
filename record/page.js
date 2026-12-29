@@ -5,7 +5,7 @@ import { atLevel, noteName } from '../js/songs.js';
 import { Sound } from '../js/sound.js';
 import { library } from '../js/library.js';
 import { soundType } from '../js/soundfile.js';
-import { speak } from '../js/words.js';
+import { phoneLanguage, speak } from '../js/words.js';
 import { LOW } from './check.js';
 import { RATE } from './decode.js';
 import { findBars, findBeats, momentsOf } from './beats.js';
@@ -17,7 +17,7 @@ const LONGEST = 6; // minutes
 const area = document.querySelector('#reader'), $ = (sel) => area.querySelector(sel);
 let settings = {};
 try { settings = JSON.parse(localStorage.getItem('pc.settings')) || {}; } catch { /* the phone's language then */ }
-const language = settings.language || (navigator.language?.startsWith('tr') ? 'tr' : 'en');
+const language = settings.language || phoneLanguage();
 speak(language);
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

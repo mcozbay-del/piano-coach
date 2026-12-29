@@ -1,15 +1,35 @@
-// No English may be left on the Turkish screens, also not inside texts that are put together from parts.
+// No English may be left on the Turkish and Dutch screens, also not inside texts that are put together from parts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { TR, turkish } from '../js/words.js';
+import { TR, dutch, turkish } from '../js/words.js';
+import { NL } from '../js/dutch.js';
 import { endText, stepText } from '../js/report.js';
 import { noteName } from '../js/songs.js';
 
 const words = (text) => text.toLowerCase().match(/[\p{L}'’]{2,}/gu) || [];
-const turkishWords = new Set(Object.values(TR).flatMap(words)), englishWords = new Set(Object.keys(TR).flatMap(words).filter((w) => !turkishWords.has(w)));
-const left = (text) => words(turkish(text) ?? text).filter((w) => englishWords.has(w) && !['do', 're', 'mi', 'fa', 'la', 'si'].includes(w));
-const clean = (text) => assert.deepEqual(left(text), [], `“${text}” becomes “${turkish(text)}”`);
+const onlyEnglish = (texts) => { const theirs = new Set(Object.values(texts).flatMap(words)); return new Set(Object.keys(texts).flatMap(words).filter((w) => !theirs.has(w))); };
+const englishWords = onlyEnglish(TR), notDutch = onlyEnglish(NL), names = ['do', 're', 'mi', 'fa', 'la', 'si'];
+const left = (text) => words(turkish(text) ?? text).filter((w) => englishWords.has(w) && !names.includes(w));
+const leftInDutch = (text) => words(dutch(text) ?? text).filter((w) => notDutch.has(w) && !names.includes(w));
+const clean = (text) => { assert.deepEqual(left(text), [], `“${text}” becomes “${turkish(text)}”`); assert.deepEqual(leftInDutch(text), [], `“${text}” becomes “${dutch(text)}”`); };
+
+test('everything that has a Turkish text has a Dutch one, with the same changing parts', () => {
+  assert.deepEqual(Object.keys(TR).filter((k) => !NL[k]), []);
+  assert.deepEqual(Object.keys(NL).filter((k) => !TR[k]), []);
+  const parts = (t) => t.split('{}').length;
+  assert.deepEqual(Object.entries(NL).filter(([en, nl]) => parts(en) !== parts(nl)), []);
+});
+
+test('Dutch with changing parts, as it stands on the screen', () => {
+  for (const [en, nl] of [
+    ['Finger 1, hold 1 beat', 'Vinger 1, 1 tel aanhouden'], ['Left hand, finger 3, hold 1½ beats', 'Linkerhand, vinger 3, 1½ tellen aanhouden'], ['That was D, not C', 'Dat was D, niet C'], ['Bar 3 of 12', 'Maat 3 van 12'],
+    ['Bar 5 of 40. I am not sure I read this one right.', 'Maat 5 van 40. Ik weet niet zeker of ik deze goed heb gelezen.'], ['Left hand: ½ beat empty from beat 2.', 'Linkerhand: ½ tel leeg vanaf tel 2.'], ['Remove Polonaise, Op. 1?', 'Polonaise, Op. 1 verwijderen?'],
+    ['F is 2 white keys to the left.', 'F ligt 2 witte toetsen naar links.'], ['Right hand: 3 of 8 checked notes right', 'Rechterhand: 3 van 8 gecontroleerde noten goed'], ['Repeat bars 1 to 4', 'Maat 1 t/m 4 herhalen'], ['Paused, bar 2', 'Gepauzeerd, maat 2'], ['Right, G', 'Goed, G'],
+  ]) assert.equal(dutch(en), nl);
+  assert.equal(dutch('Prelude in C major, BWV 846'), null);
+  assert.equal(turkish('Bar 3 of 12'), 'Ölçü 3 / 12', 'and the other book still works after it');
+});
 
 test('the check itself notices half a translation', () => {
   assert.ok(['hand', 'notes', 'right', 'checked', 'octave'].every((w) => englishWords.has(w)));
@@ -61,11 +81,11 @@ test('texts put together on the comparison and picture screens are Turkish', () 
 test('the fixed texts of the pages are Turkish', () => {
   // Every piece of text between two tags in the page and in the screens the code draws.
   // Names stay as they are, and so does the credit line, which has to be exactly this.
-  const asIs = ['Piano Coach', 'English', 'Türkçe', 'Do Re Mi', 'PDF', 'MIDI', 'MusicXML', 'MIDIWeb Browser', 'Transkun', 'Basic Pitch', 'Uses homr (', '), licensed under AGPL-3.0. Its trained networks are licensed under', 'CC BY-SA 4.0', ', stored here with 16-bit weights.'];
+  const asIs = ['Piano Coach', 'English', 'Türkçe', 'Nederlands', 'Do Re Mi', 'PDF', 'MIDI', 'MusicXML', 'MIDIWeb Browser', 'Transkun', 'Basic Pitch', 'Uses homr (', '), licensed under AGPL-3.0. Its trained networks are licensed under', 'CC BY-SA 4.0', ', stored here with 16-bit weights.'];
   const files = ['index.html', 'photo/index.html', 'record/index.html', 'js/app.js', 'js/review.js', 'photo/page.js', 'record/page.js'], missing = [];
   for (const file of files) {
     const source = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*data-as-is[^>]*>[^<]*/g, '');
-    for (const [, text] of source.matchAll(/>([^<>`${}=;]*\p{L}{2}[^<>`${}=;]*)</gu)) { const t = text.replace(/\\'/g, '\'').replace(/&amp;/g, '&').trim(); if (/ |^\p{Lu}/u.test(t) && !asIs.includes(t) && !t.startsWith("'],") && !/[()?&[]{2}| \? '| - /.test(t) && turkish(t) == null) missing.push(`${file}: ${t}`); }
+    for (const [, text] of source.matchAll(/>([^<>`${}=;]*\p{L}{2}[^<>`${}=;]*)</gu)) { const t = text.replace(/\\'/g, '\'').replace(/&amp;/g, '&').trim(); if (/ |^\p{Lu}/u.test(t) && !asIs.includes(t) && !t.startsWith("'],") && !/[()?&[]{2}| \? '| - /.test(t) && (turkish(t) == null || dutch(t) == null)) missing.push(`${file}: ${t}`); }
   }
   assert.deepEqual(missing, []);
 });
@@ -76,7 +96,7 @@ test('what the recording page says is Turkish', () => {
   const texts = [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'|`([^`]*)`/g)].map((m) => (m[1] ?? m[2]).replace(/\\'/g, '\'').replace(/\$\{[^}]*\}/g, '7')).filter((t) => /^[“\p{Lu}][^<>]*\p{Ll}/u.test(t) && (/ /.test(t) || /^\p{Lu}\p{Ll}+$/u.test(t)) && !/^Content/.test(t));
   assert.ok(texts.length > 40, `${texts.length}`);
   for (const text of texts) clean(text);
-  assert.deepEqual(texts.filter((t) => turkish(t) == null), []);
+  assert.deepEqual(texts.filter((t) => turkish(t) == null || dutch(t) == null), []);
 });
 
 test('every sentence about keeping the songs is Turkish', () => {

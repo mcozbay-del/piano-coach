@@ -1,6 +1,8 @@
 // Finds songs by title, composer or another name. Forgives typing mistakes,
 // missing accents and Turkish letters.
 
+import { NL_TITLES } from './dutch.js';
+
 export function fold(text) {
   return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/ı/g, 'i').replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ß/g, 'ss')
@@ -14,7 +16,7 @@ const COMPOSERS = [
   ['mozart', 'wolfgang amadeus'], ['vivaldi', 'viavaldi'], ['scriabin', 'skriabin'], ['rimsky korsakov', 'nikolai rimski'], ['debussy', 'debusi'], ['liszt', 'list'],
 ];
 // Words that say nothing about which song it is.
-const EMPTY = new Set(['the', 'a', 'an', 'of', 'in', 'on', 'for', 'and', 'by', 'op', 'no', 'song', 'piano', 'sheet', 'music', 'notes', 'nota', 'notasi', 'notalari', 'piyano', 'sarkisi', 'sarki', 'sarkilari', 'sarkilar', 'songs', 'muzik', 'muzikleri', 'parcalari', 'eserleri', 'pieces', 've', 'icin']);
+const EMPTY = new Set(['the', 'a', 'an', 'of', 'in', 'on', 'for', 'and', 'by', 'op', 'no', 'song', 'piano', 'sheet', 'music', 'notes', 'nota', 'notasi', 'notalari', 'piyano', 'sarkisi', 'sarki', 'sarkilari', 'sarkilar', 'songs', 'muzik', 'muzikleri', 'parcalari', 'eserleri', 'pieces', 've', 'icin', 'van', 'het', 'de', 'een', 'en', 'voor', 'liedje', 'liedjes', 'lied', 'noten', 'bladmuziek', 'pianomuziek']);
 
 // Typing mistakes between two words, counted up to a limit. Two swapped letters count as one.
 function mistakes(a, b, most) {
@@ -45,8 +47,8 @@ function wordScore(word, target) {
 
 export function prepare(entry) {
   const by = fold(entry.by || ''), more = COMPOSERS.filter(([name]) => by.includes(name)).map(([, v]) => v).join(' ');
-  const title = fold(entry.title), also = fold(entry.also || '');
-  const kind = entry.christmas || entry.group === 'Christmas songs' ? 'christmas xmas noel yilbasi weihnachten navidad' : '';
+  const title = fold(entry.title), also = fold(`${entry.also || ''} ${NL_TITLES[entry.title] || NL_TITLES[entry.title.replace(/ \(.*/, '')] || ''}`);
+  const kind = entry.christmas || entry.group === 'Christmas songs' ? 'christmas xmas noel yilbasi weihnachten navidad kerst kerstmis kerstliedjes' : '';
   return { entry, joined: `${title} ${also}`.replaceAll(' ', ''), parts: [[title.split(' '), 1], [also.split(' '), 0.92], [`${by} ${more}`.split(' '), 0.7], [kind.split(' '), 0.5]] };
 }
 

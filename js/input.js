@@ -81,6 +81,8 @@ export class Input {
     if (state === 'granted' || (state !== 'denied' && (before || this.madeForMidi))) await this.startMidi().catch(() => {});
   }
 
+  get ports() { return [...(this.midi?.inputs.values() || [])].map((port) => port.name || '?'); }
+
   // An iPhone browser that can read a piano exists only for that purpose.
   get madeForMidi() { return this.hasMidi && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); }
 

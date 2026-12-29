@@ -1,7 +1,7 @@
 // The page that reads a picture. It is apart from the app because it needs shared memory and a large download.
 
 import { library } from '../js/library.js';
-import { say, speak } from '../js/words.js';
+import { phoneLanguage, say, speak } from '../js/words.js';
 import { pictureScore } from '../js/score/picture.js';
 import { toSong } from '../js/score/song.js';
 import { canRead, readPicture } from './read.js';
@@ -11,7 +11,7 @@ const RUNNING = 'photo-running'; // kept while reading, so that the next visit k
 const area = document.querySelector('#reader');
 let settings = {};
 try { settings = JSON.parse(localStorage.getItem('pc.settings')) || {}; } catch { /* the phone's language then */ }
-speak(settings.language || (navigator.language?.startsWith('tr') ? 'tr' : 'en'));
+speak(settings.language || phoneLanguage());
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const note = { get: () => { try { return JSON.parse(localStorage.getItem(RUNNING)); } catch { return null; } }, set: (v) => { try { v ? localStorage.setItem(RUNNING, JSON.stringify(v)) : localStorage.removeItem(RUNNING); } catch { /* private mode */ } } };

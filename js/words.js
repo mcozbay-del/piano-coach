@@ -1,6 +1,8 @@
-// The app is written in English. This file holds its other language and puts it on the screen:
+// The app is written in English. This file holds the Turkish and puts it or the Dutch (dutch.js) on the screen:
 // every text that appears on the page is looked up here. {} stands for a part that changes and is
 // looked up by itself. A text of several sentences, or of parts with commas, is looked up piece by piece.
+
+import { NL, NL_TITLES, NL_VERSIONS } from './dutch.js';
 
 export const TR = {
   // home
@@ -198,41 +200,48 @@ const TITLES = {
   'Spring (The Four Seasons)': 'İlkbahar (Dört Mevsim)', 'Bella Ciao': 'Çav Bella', 'Sakura': 'Kiraz Çiçekleri', 'O Christmas Tree': 'Çam Ağacı', 'Pathétique Sonata': 'Patetik Sonat', 'Pictures at an Exhibition, complete': 'Bir Sergiden Tablolar',
 };
 const VERSIONS = { easy: 'kolay', short: 'kısa', 'full version': 'tam sürüm', 'full accompaniment': 'tam eşlik', 'two hands': 'iki el', 'with chords': 'akorlu', 'four voices': 'dört sesli', medium: 'orta', 'main theme': 'ana tema' };
-// The Turkish name of a song, or null when it goes by its own name in Turkish too.
+// The name of a song in the language of the screen, or null when it goes by its own name there too.
 export function titleIn(title) {
-  if (language !== 'tr') return null;
-  const [, name, version, movement] = /^(.*?)(?: \(([^)]*)\)|, (\d)(?:st|nd|rd|th) movement|, main theme)?$/.exec(title), known = TITLES[title] || TITLES[name];
+  if (language === 'en') return null;
+  const names = language === 'nl' ? NL_TITLES : TITLES, versions = language === 'nl' ? NL_VERSIONS : VERSIONS;
+  const [, name, version, movement] = /^(.*?)(?: \(([^)]*)\)|, (\d)(?:st|nd|rd|th) movement|, main theme)?$/.exec(title), known = names[title] || names[name];
   if (!known) return null;
-  return TITLES[title] ? known : `${known}${version ? ` (${VERSIONS[version] || version})` : ''}${movement ? `, ${movement}. bölüm` : ''}`;
+  return names[title] ? known : `${known}${version ? ` (${versions[version] || version})` : ''}${movement ? language === 'nl' ? `, deel ${movement}` : `, ${movement}. bölüm` : ''}`;
 }
 
 // Where Turkish puts the changing parts in another order.
 const ORDER = { 'Right hand: {} of {} checked notes right': [1, 0], 'Left hand: {} of {} checked notes right': [1, 0], 'Right hand: {} empty from beat {}.': [1, 0], 'Left hand: {} empty from beat {}.': [1, 0] };
 
-const exact = new Map(), patterns = [];
-for (const [en, tr] of Object.entries(TR)) {
-  if (!en.includes('{}')) { exact.set(en.toLowerCase(), { en, tr }); continue; }
-  // A changing part is a number, a title, or something short within one sentence.
-  const part = /^\{\}(%| (beats?|bars|notes?|songs|of|to check|wrong|slips))/.test(en) ? '([\\d⅛¼⅓½⅔¾.]+)' : /^(“|Remove|Now play|Opening|typed by)/.test(en) ? '(.+?)' : '((?:(?!, |[.?!:] ).)+?)';
-  const source = en.split('{}').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(part);
-  patterns.push({ test: new RegExp(`^${source}$`, 'i'), tr, order: ORDER[en], size: en.length });
+// texts: English -> the other language. Gives back the English texts with a changing part as patterns, the longest first.
+function book(texts, order, locale) {
+  const exact = new Map(), patterns = [];
+  for (const [en, to] of Object.entries(texts)) {
+    if (!en.includes('{}')) { exact.set(en.toLowerCase(), { en, to }); continue; }
+    // A changing part is a number, a title, or something short within one sentence.
+    const part = /^\{\}(%| (beats?|bars|notes?|songs|of|to check|wrong|slips))/.test(en) ? '([\\d⅛¼⅓½⅔¾.]+)' : /^(“|Remove|Now play|Opening|typed by)/.test(en) ? '(.+?)' : '((?:(?!, |[.?!:] ).)+?)';
+    const source = en.split('{}').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(part);
+    patterns.push({ test: new RegExp(`^${source}$`, 'i'), to, order: order[en], size: en.length });
+  }
+  patterns.sort((a, b) => b.size - a.size);
+  return { exact, patterns, locale };
 }
-patterns.sort((a, b) => b.size - a.size);
+const TURKISH = book(TR, ORDER, 'tr'), DUTCH = book(NL, {}, 'nl');
+let now = TURKISH; // the book in use
 
-const like = (model, text) => (/^\p{Lu}/u.test(model) ? text[0].toLocaleUpperCase('tr') + text.slice(1) : /^\p{Ll}/u.test(model) ? text[0].toLocaleLowerCase('tr') + text.slice(1) : text);
+const like = (model, text) => (/^\p{Lu}/u.test(model) ? text[0].toLocaleUpperCase(now.locale) + text.slice(1) : /^\p{Ll}/u.test(model) ? text[0].toLocaleLowerCase(now.locale) + text.slice(1) : text);
 
 function whole(text) {
-  const found = exact.get(text.toLowerCase());
-  if (found) return text[0] === found.en[0] ? found.tr : like(text, found.tr);
-  for (const { test, tr, order } of patterns) {
+  const found = now.exact.get(text.toLowerCase());
+  if (found) return text[0] === found.en[0] ? found.to : like(text, found.to);
+  for (const { test, to, order } of now.patterns) {
     const m = test.exec(text);
     if (!m) continue;
-    const parts = m.slice(1).map((p) => turkish(p) ?? p);
+    const parts = m.slice(1).map((p) => { const b = best(p); return b.known ? b.text : p; });
     let i = 0;
-    const out = tr.replace(/\{\}/g, () => parts[order ? order[i++] : i++]);
+    const out = to.replace(/\{\}/g, () => parts[order ? order[i++] : i++]);
     // “1½ vuruşundan”, but “2. vuruştan”.
     const said = out.replace(/([⅛¼⅓½⅔¾])\. vuruştan/g, '$1 vuruşundan');
-    return tr[0] === '{' ? said : like(text, said);
+    return to[0] === '{' ? said : like(text, said);
   }
   return null;
 }
@@ -253,10 +262,16 @@ function best(text) {
   return found;
 }
 
-// The Turkish text, or null when nothing in it is known.
-export function turkish(text) { const b = best(text); return b.known ? b.text : null; }
+// The text in Turkish or Dutch, or null when nothing in it is known.
+const lookUp = (which, text) => { now = which; const b = best(text); return b.known ? b.text : null; };
+export const turkish = (text) => lookUp(TURKISH, text);
+export const dutch = (text) => lookUp(DUTCH, text);
+const OTHER = { tr: turkish, nl: dutch };
 let language = 'en', watcher = null;
-export const say = (text) => (language === 'tr' && turkish(text)) || text; // for text drawn on the canvas
+const translated = (text) => OTHER[language]?.(text) ?? text;
+export const say = (text) => translated(text) || text; // for text drawn on the canvas
+// The language of the phone, where the app speaks it.
+export const phoneLanguage = () => /^(tr|nl)\b/i.exec(navigator.language || '')?.[1].toLowerCase() || 'en';
 
 const given = new WeakMap(); // text node or element -> the English it had
 const LABELS = ['placeholder', 'aria-label', 'aria-valuetext'];
@@ -265,16 +280,16 @@ function show(node) {
   if (node.nodeType === 3) {
     const kept = given.get(node), english = kept && node.data === kept.shown ? kept.english : node.data, word = english.trim();
     if (!word || node.parentElement?.closest('script, style, [data-as-is]')) return;
-    const shown = language === 'tr' ? english.replace(word, () => turkish(word) ?? word) : english;
+    const shown = english.replace(word, () => translated(word));
     given.set(node, { english, shown });
     if (node.data !== shown) node.data = shown;
     return;
   }
   if (node.nodeType !== 1) return;
   for (const label of LABELS) if (node.hasAttribute(label)) {
-    const id = `en-${label}`, now = node.getAttribute(label), kept = given.get(node)?.[id], english = kept && kept.shown === now ? kept.english : now, shown = language === 'tr' ? turkish(english) ?? english : english;
+    const id = `en-${label}`, there = node.getAttribute(label), kept = given.get(node)?.[id], english = kept && kept.shown === there ? kept.english : there, shown = translated(english);
     given.set(node, { ...given.get(node), [id]: { english, shown } });
-    if (now !== shown) node.setAttribute(label, shown);
+    if (there !== shown) node.setAttribute(label, shown);
   }
   for (const child of node.childNodes) show(child);
 }

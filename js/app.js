@@ -12,7 +12,7 @@ import { soundType } from './soundfile.js';
 import { compare, isBackup, otherScores, pack, unpack } from './backup.js';
 import { forget, stored } from './stored.js';
 import { CARE, TEST_KEYS, TEST_SONG, advise, report } from './tune.js';
-import { speak, titleIn } from './words.js';
+import { phoneLanguage, speak, titleIn } from './words.js';
 import { HANDS, barsText, endText, lengthWord, stepText } from './report.js';
 import { cover } from './covers.js';
 import { drawIcons, icon } from './icons.js';
@@ -39,7 +39,7 @@ const store = {
   set(key, value) { try { localStorage.setItem(`pc.${key}`, JSON.stringify(value)); } catch { /* private mode */ } },
 };
 const usualNames = (language) => (language === 'tr' ? 'solfege' : 'letters');
-const settings = { names: null, click: 'on', care: 'normal', language: /^tr\b/i.test(navigator.language) ? 'tr' : 'en', ...store.get('settings', {}) };
+const settings = { names: null, click: 'on', care: 'normal', language: phoneLanguage(), ...store.get('settings', {}) };
 let namesChosen = Boolean(settings.names); // otherwise they follow the language
 settings.names ??= usualNames(settings.language);
 const keep = () => store.set('settings', { ...settings, names: namesChosen ? settings.names : null });
@@ -894,7 +894,7 @@ async function cable(then, back = () => { if (song) setup(); else { closeSheet()
     <h1 role="status">Plug in the cable</h1><p>First switch the piano off. Put the square end into USB TO HOST at its back and the other end into the phone, then switch it on.</p>
     <div class="waits" role="status">${icon('cable', 24)}<span>Then press any key</span></div>
     <div class="pair end-of-page"><button class="faint" data-do="mic">Play with the microphone</button><button class="faint" data-do="here">Play on the phone</button></div></div>`, () => clearTimeout(slow), true);
-  const slow = setTimeout(() => { $('.waits span', panel).textContent = 'I hear no key. Switch the piano off, plug the cable in again, switch it on.'; }, 20000);
+  const slow = setTimeout(() => { $('.waits span', panel).textContent = 'I hear no key. Switch the piano off, plug the cable in again, switch it on.'; $('.waits', panel).insertAdjacentHTML('afterend', `<small data-as-is>MIDI: ${escape(input.ports.join(', ') || '0')}</small>`); }, 20000); // the names of the ports help to find out why
   whenPiano = () => {
     whenPiano = null;
     clearTimeout(slow);
