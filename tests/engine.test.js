@@ -359,3 +359,14 @@ test('listening goes on from any place, and nothing before it sounds again', () 
   assert.equal(secondsTo(s.song, 8), 8);
   assert.equal(secondsTo(s.song, 16), 12);
 });
+
+test('a chord half held when the cable comes out has to be pressed whole again', () => {
+  const { s } = make({ ...tiny, notes: tiny.notes.slice(2, 4) }, { mode: 'wait', hands: 'R' });
+  run(s, 3);
+  s.noteOn(64);
+  s.letGo();
+  s.noteOn(67);
+  assert.equal(s.index, 0);
+  s.noteOn(64);
+  assert.equal(s.index, 1);
+});

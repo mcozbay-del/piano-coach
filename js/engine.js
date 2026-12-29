@@ -58,6 +58,12 @@ export class Session {
     this.pos = (this.mode === 'time' ? this.startBeat : this.steps[0]?.start ?? this.startBeat) - lead;
   }
 
+  // The piano is gone: what was held down then says nothing about what is held later.
+  letGo() {
+    this.holding.clear();
+    if (this.mode === 'wait') this.current()?.held.clear();
+  }
+
   // Takes over from another run through the same song, so that a change of mode keeps the place and the marks.
   goOn(old) {
     const { index } = old, at = old.current();

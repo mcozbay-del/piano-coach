@@ -1753,6 +1753,7 @@ input.listen((e) => {
   if (e.type === 'lost') {
     if (e.source === 'mic') { deaf(); return; }
     chose = pianoHeard = false;
+    session?.letGo();
     if (!song) drawHome();
     if (!running || heard) { whenLost?.(); return; } // the app's own playing needs no piano
     stop();
