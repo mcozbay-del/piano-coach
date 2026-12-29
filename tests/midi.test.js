@@ -8,8 +8,9 @@ function piano(...ports) {
   const input = new Input({ setSession() {} }), events = [];
   input.listen((e) => events.push(e));
   input.midi = { inputs: new Map(ports.map((p) => [p.id, p])) };
+  const alive = (p) => p.onmidimessage({ data: Uint8Array.from([0xfe]), timeStamp: 0 });
   const play = (p, data, timeStamp = performance.now()) => p.onmidimessage({ data: Uint8Array.from(data), timeStamp });
-  return { input, events, play, keys: () => events.filter((e) => e.type === 'on' || e.type === 'off').map((e) => `${e.type} ${e.pitch}`) };
+  return { input, events, play, alive, keys: () => events.filter((e) => e.type === 'on' || e.type === 'off').map((e) => `${e.type} ${e.pitch}`) };
 }
 
 test('a chord in one packet, and the clock in between', () => {
@@ -38,21 +39,39 @@ test('a clock that counts from elsewhere is not taken for a late key', () => {
   assert.equal(early, 0); assert.equal(late, 0); assert.ok(right > 0.03 && right < 0.1);
 });
 
-test('plugging in and out, with and without other ports', () => {
-  const p = port('a'), net = port('n', 'Network Session 1'), { input, events } = piano(net);
+test('a port with nothing behind it is not a piano', () => {
+  const phantom = port('x', 'MIDIWeb In'), p = port('a'), { input, events, alive } = piano(phantom);
+  input.bindMidi(); input.bindMidi();
+  assert.equal(input.device, ''); assert.equal(input.source, 'screen'); assert.deepEqual(events, []);
+  input.midi.inputs.set('a', p); input.bindMidi();
+  assert.equal(input.device, '', 'also a new one has to say something first');
+  alive(p);
+  assert.equal(input.device, 'Digital Piano'); assert.equal(input.source, 'midi');
+});
+
+test('plugging in and out, and the name that came and went is known from then on', () => {
+  const p = port('a'), net = port('n', 'Network Session 1'), { input, events, alive } = piano(net);
   input.bindMidi();
-  assert.equal(input.source, 'screen');
-  input.midi.inputs.set('a', p); input.bindMidi(); input.bindMidi();
+  input.midi.inputs.set('a', p); input.bindMidi(); alive(p); alive(p);
   assert.equal(input.source, 'midi');
+  assert.equal(input.known, 'Digital Piano');
   input.midi.inputs.delete('a'); input.bindMidi(); input.bindMidi();
   assert.equal(input.source, 'screen');
   assert.deepEqual(events.map((e) => e.type), ['status', 'status', 'lost']);
+  input.midi.inputs.set('b', port('b')); input.bindMidi();
+  assert.equal(input.source, 'midi', 'back without a key');
+});
+
+test('a port that is always there does not become known', () => {
+  const x = port('x', 'All Devices'), { input, alive } = piano(x);
+  input.bindMidi(); alive(x);
+  assert.equal(input.device, 'All Devices'); assert.equal(input.known, '');
 });
 
 test('silence is not a loose cable, and a piano that is there does not push the chosen way aside', () => {
-  const p = port('a'), { input, play } = piano(p);
-  input.bindMidi(); input.use('screen'); input.bindMidi();
+  const p = port('a'), { input, play, alive } = piano(p);
+  input.bindMidi(); alive(p); input.use('screen'); input.bindMidi(); alive(p);
   assert.equal(input.source, 'screen');
-  input.midi.inputs.get('a'); play(p, [0x90, 60, 80]);
+  play(p, [0x90, 60, 80]);
   assert.equal(input.source, 'midi');
 });

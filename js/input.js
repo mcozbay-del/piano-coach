@@ -9,8 +9,6 @@
 
 import { PitchTracker } from './pitch.js';
 
-// Virtual ports that exist without any instrument attached.
-const VIRTUAL = /through|network|session|iac/i;
 const MIC_DELAY = 0.03; // typical time from air to page, in seconds
 
 export class Input {
@@ -20,6 +18,7 @@ export class Input {
     this.source = 'screen'; // 'midi' | 'mic' | 'screen'
     this.midi = null;
     this.device = ''; // the name of the piano, '' while there is none
+    this.known = ''; // the name of a port that was seen to come or go with the cable, see bindMidi
     this.portId = undefined;
     this.held = new Map(); // key -> the port it came from, and when
     this.mic = null; // the open microphone: stream, track and the nodes behind it
@@ -56,20 +55,22 @@ export class Input {
   }
 
   async openMidi() {
-    const midi = await navigator.requestMIDIAccess({ sysex: false });
-    if (this.midi && this.midi !== midi) { // the old list must not send the same keys a second time
-      this.midi.onstatechange = null;
-      for (const port of this.midi.inputs.values()) port.onmidimessage = null;
-    }
+    const from = performance.now(), midi = await navigator.requestMIDIAccess({ sysex: false }), old = this.midi;
+    this.slowMidi = performance.now() - from > 500; // somebody was asked, so do not ask again and again
     this.midi = midi;
     midi.onstatechange = () => { if (this.midi === midi) this.bindMidi(); };
     this.bindMidi();
+    if (old && old !== midi) { // the old list must not send the same keys a second time
+      old.onstatechange = null;
+      const now = [...midi.inputs.values()];
+      for (const port of old.inputs.values()) if (!now.includes(port)) port.onmidimessage = null;
+    }
   }
 
   async lookAgain() {
     if (this.asking) return;
     this.asking = true;
-    try { if (this.device) this.bindMidi(); else await this.openMidi(); } catch { /* the next look may work */ } finally { this.asking = false; }
+    try { if (this.device || this.slowMidi) this.bindMidi(); else await this.openMidi(); } catch { /* the next look may work */ } finally { this.asking = false; }
   }
 
   // Starts without a question where that is possible: the browser allows it already, or it is one that was made for this.
@@ -83,23 +84,35 @@ export class Input {
   // An iPhone browser that can read a piano exists only for that purpose.
   get madeForMidi() { return this.hasMidi && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); }
 
+  // A port in the list is no proof of a piano: phones and browsers offer ports of their own with nothing attached.
+  // Proof is a message from it, or a name that was seen to come or go with the cable before.
   bindMidi() {
     const ports = [...this.midi.inputs.values()].filter((port) => port.state !== 'disconnected');
     for (const port of ports) port.onmidimessage = (e) => this.onMidi(e, port);
-    const now = ports.find((port) => port.id === this.portId) || ports.find((port) => !VIRTUAL.test(port.name || ''));
+    this.atFirst ??= new Set(ports.map((port) => port.name));
+    const before = this.device, now = before ? ports.find((port) => port.id === this.portId) || ports.find((port) => port.name === before) : ports.find((port) => port.name && port.name === this.known);
+    if (now) { this.found(now); return; }
+    if (!before) return;
+    this.device = '';
+    this.portId = undefined;
+    this.held.clear();
+    this.known = before;
+    if (this.source === 'midi') { this.use('screen'); this.send({ type: 'lost', device: before, source: 'midi' }); }
+  }
+
+  found(port) {
     const before = this.device;
-    this.portId = now?.id;
-    this.device = now ? now.name || 'Your piano' : '';
-    if (now && !before) this.use('midi'); // a piano that was there already does not push the microphone aside
-    else if (!now && before) {
-      this.held.clear();
-      if (this.source === 'midi') { this.use('screen'); this.send({ type: 'lost', device: before, source: 'midi' }); }
-    } else if (this.device !== before) this.send({ type: 'status' });
+    this.portId = port.id;
+    this.device = port.name || 'Your piano';
+    if (port.name && !this.atFirst?.has(port.name)) this.known = port.name; // it came after the first look
+    if (!before) this.use('midi'); // a piano that was there already does not push the microphone aside
+    else if (this.device !== before) this.send({ type: 'status' });
   }
 
   // One packet can hold a whole chord, and 0x90 can stand once for several keys.
   onMidi(e, port) {
     const data = e.data;
+    if (!this.device && data.length) this.found(port); // also a plain "still here", which many pianos send all the time
     for (let i = 0, status = 0; i < data.length;) {
       if (data[i] >= 0xf8) { i++; continue; } // the clock and "still here"
       if (data[i] & 0x80) status = data[i++];
@@ -116,7 +129,7 @@ export class Input {
     // The same piano can appear twice in the list. Then each key comes twice, once from each.
     if (down ? held && held.port !== port.id && now - held.at < 60 : held?.port !== port.id) return;
     if (down) this.held.set(pitch, { port: port.id, at: now }); else this.held.delete(pitch);
-    if (this.source !== 'midi') { this.portId = port.id; this.device = port.name || 'Your piano'; this.use('midi'); }
+    if (this.source !== 'midi') { this.found(port); this.use('midi'); }
     this.lastHeard = now;
     if (!down) { this.send({ type: 'off', pitch, source: 'midi' }); return; }
     const lag = (now - time) / 1000; // some browsers count the time from elsewhere, and then it says nothing

@@ -892,9 +892,9 @@ async function cable(then, back = () => { if (song) setup(); else { closeSheet()
   if (input.device) { input.use('midi'); goesOn(then)(); return; }
   const panel = openSheet(`<div class="cover tall">${plugged()}<button class="round" data-do="close" aria-label="Back">${icon('no')}</button></div><div class="inside first">
     <h1 role="status">Plug in the cable</h1><p>First switch the piano off. Put the square end into USB TO HOST at its back and the other end into the phone, then switch it on.</p>
-    <div class="waits" role="status">${icon('cable', 24)}<span>Waiting for the piano</span></div>
+    <div class="waits" role="status">${icon('cable', 24)}<span>Then press any key</span></div>
     <div class="pair end-of-page"><button class="faint" data-do="mic">Play with the microphone</button><button class="faint" data-do="here">Play on the phone</button></div></div>`, () => clearTimeout(slow), true);
-  const slow = setTimeout(() => { $('.waits span', panel).textContent = 'I don\'t see it. Switch the piano off, plug the cable in again, switch it on.'; }, 20000);
+  const slow = setTimeout(() => { $('.waits span', panel).textContent = 'I hear no key. Switch the piano off, plug the cable in again, switch it on.'; }, 20000);
   whenPiano = () => {
     whenPiano = null;
     clearTimeout(slow);
@@ -1553,7 +1553,7 @@ function pause() {
 function paused(why = '', gone = false) {
   if (input.source === 'screen' && !chose) gone = true;
   const c = coverOf(song), small = (what, sign, text) => `<button class="plain" data-do="${what}">${icon(sign)}<span>${text}</span></button>`;
-  const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>${why ? `<p role="status">${why}</p>` : ''}${gone ? `<div class="waits gone" role="status">${icon('cable', 28)}<span>The cable is out, plug it in again</span></div>` : ''}
+  const panel = openSheet(`<div class="cover low">${c.svg}</div><h2 data-as-is>${escape(titleOf(song))}</h2><p>${`Paused, bar ${currentBar() + 1}`}</p>${why ? `<p role="status">${why}</p>` : ''}${gone ? `<div class="waits gone" role="status">${icon('cable', 28)}<span>The cable is out, plug it in again and press a key</span></div>` : ''}
     <div class="pair-of">${viewSwitch()}${song.loose ? '' : `<div class="seg which" id="flow" role="group" aria-label="How"><button data-v="wait">${icon('hand', 24)}<span>Wait</span></button><button data-v="time">${icon('clock', 24)}<span>Flow</span></button></div>`}</div><p class="note which-why" hidden></p>
     ${speedField()}<div class="ways">${gone ? '<button class="plain without" data-do="without">Carry on without the cable</button>' : ''}<button class="big" data-do="go"${gone ? ' hidden' : ''}>${icon('play', 26)}<span>Carry on</span></button>
     <div class="three">${small('again', 'again', 'Start over')}${small('setup', 'gear', 'Settings')}${small('home', 'home', 'Other songs')}</div></div>`);
@@ -1746,13 +1746,14 @@ function onSession(e) {
 input.listen((e) => {
   if (e.type === 'status') {
     // A cable needs no setting up: from here on it is what the app listens to.
-    if (input.source === 'midi') { store.set('listens', 'midi'); later = false; whenPiano?.(); }
+    if (input.source === 'midi') { store.set('listens', 'midi'); store.set('piano', input.known); later = false; whenPiano?.(); }
     if (session) session.byMic = input.source === 'mic'; if (!$('#home').hidden) drawHome();
     return;
   }
   if (e.type === 'lost') {
     if (e.source === 'mic') { deaf(); return; }
     chose = pianoHeard = false;
+    store.set('piano', input.known);
     session?.letGo();
     if (!song) drawHome();
     if (!running || heard) { whenLost?.(); return; } // the app's own playing needs no piano
@@ -1897,6 +1898,7 @@ drawIcons(document);
 setChip('');
 showView('play');
 drawHome();
+input.known = store.get('piano', '');
 input.findMidi(store.get('listens', '') === 'midi');
 watchPermission();
 reopen();
