@@ -366,7 +366,7 @@ details .note { margin-bottom: 10px; }
 /* the first time */
 .state.unset { border: 2.5px solid var(--main); color: var(--main); font-size: var(--size); }
 .cover.tall { height: min(372px, 52dvh); }
-.cover.tall svg { display: block; width: 100%; height: 100%; }
+.cover.tall > svg { display: block; width: 100%; height: 100%; }
 .first { gap: 20px !important; text-align: center; }
 .page .cover + .first { padding-top: 24px; }
 .first p { text-wrap: balance; font-size: var(--size-item); color: var(--dim); }
@@ -374,6 +374,7 @@ details .note { margin-bottom: 10px; }
 .first .warn { text-align: left; }
 .first .end-of-page { margin-top: auto; }
 .first .pair { display: flex; justify-content: space-between; margin: -10px 0 -8px; }
+.first .pair.end-of-page { margin-top: auto; }
 .first .pair > :only-child { margin: 0 auto; }
 .on-no { margin-top: auto; display: flex; flex-direction: column; gap: 20px; }
 .way { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
@@ -381,7 +382,17 @@ details .note { margin-bottom: 10px; }
 .way svg { flex: none; border-radius: var(--round-inner); display: block; }
 .way div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .way i { width: 26px; height: 26px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: var(--size-note); }
+.way .plain { min-height: 44px; padding: 0 14px; background: var(--raised); color: var(--text); text-decoration: none; border-radius: var(--round-card); font-size: var(--size-note); font-weight: 700; }
 .way b { font-size: var(--size-item); line-height: 1.25; } .way small { font-size: var(--size-note); color: var(--dim); }
+.by-cable { min-height: 56px; border-radius: var(--round-full); font-size: var(--size-item); font-weight: 800; margin-top: -8px; }
+.waits { align-self: center; min-height: 48px; padding: 6px 20px; border: 2px dashed var(--line); border-radius: var(--round-sheet); display: flex; align-items: center; gap: 10px; font-weight: 800; text-align: left; }
+.waits svg { flex: none; }
+.panel > .waits { margin: 12px 0; min-height: 60px; font-size: var(--size-item); }
+.waits.gone { border-color: var(--main); color: var(--main); } .waits.back { border-color: transparent; background: var(--good); color: var(--ink); }
+.without { width: 100%; min-height: 60px; border-radius: var(--round-full); background: var(--raised); font-size: var(--size-item); font-weight: 800; }
+.other { gap: 14px !important; } .other p { color: var(--dim); font-size: var(--size-item); }
+.other .end-of-page { margin-top: auto; display: flex; flex-direction: column; gap: 14px; } .other .both > * { text-decoration: none; }
+.other .both .plain { min-height: 48px; border-radius: var(--round-full); font-weight: 700; } .address { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 .faint { background: none; color: var(--dim); }
 .rings { display: flex; gap: 12px; justify-content: center; }
 .rings span { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--line); display: grid; place-items: center; }
@@ -532,9 +543,11 @@ p.ask { color: var(--text) !important; font-size: var(--size-ask); font-weight: 
   .page .modes button { min-height: var(--tap); }
   .page .panel:has(> .cover.tall) { grid-template-columns: 1fr 1fr; }
   .page .cover.tall { height: 100%; }
-  .way { flex-direction: row; } .way li { flex: 1; min-width: 0; } .way svg { width: 82px; height: 64px; }
+  .way { flex-direction: row; } .way li { flex: 1; min-width: 0; } .way li > svg { width: 82px; height: 64px; }
   .panel:has(> .refused) > .top { position: absolute; } .page .refused { gap: 12px !important; padding-top: 10px !important; }
   .page .cover + .first { gap: 14px !important; padding: 20px calc(env(safe-area-inset-right) + 16px) 12px 24px !important; }
+  .by-cable, .without { min-height: var(--tap); }
+  .other .way { align-items: stretch; } .other .both { flex-direction: row-reverse; } .other .both > * { flex: 1; } .other .way b { font-size: var(--size-note); } .other .way .plain { padding: 0 10px; } .panel > .waits { min-height: var(--tap); margin: 6px 0; }
   .page .top:has(+ .try) { position: absolute; padding-top: 10px; }
   .page .try { display: grid !important; grid-template: auto auto 1fr / 1fr 1fr; gap: 14px 28px !important; padding-top: 16px; }
   .try .where { grid-area: 1 / 1 / span 3; align-self: center; padding-left: 60px; }

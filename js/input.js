@@ -19,8 +19,9 @@ export class Input {
     this.listeners = new Set();
     this.source = 'screen'; // 'midi' | 'mic' | 'screen'
     this.midi = null;
-    this.midiHeard = false;
-    this.device = '';
+    this.device = ''; // the name of the piano, '' while there is none
+    this.portId = undefined;
+    this.held = new Map(); // key -> the port it came from, and when
     this.mic = null; // the open microphone: stream, track and the nodes behind it
     this.hadMic = false;
     this.doubt = false; // another app was in front, so the microphone has to prove itself
@@ -48,41 +49,78 @@ export class Input {
 
   async startMidi() {
     if (!this.hasMidi) throw new Error('unsupported');
-    if (!this.midi) {
-      this.midi = await navigator.requestMIDIAccess({ sysex: false });
-      this.midi.onstatechange = () => this.bindMidi();
-    }
-    this.bindMidi();
+    if (!this.midi || !this.device) await this.openMidi();
+    // Not every browser tells when a piano is plugged in, so look for it from time to time.
+    this.looking ??= setInterval(() => { if (!document.hidden) this.lookAgain(); }, 2000);
     return this.device;
   }
 
-  bindMidi() {
-    let found = '';
-    for (const port of this.midi.inputs.values()) {
-      if (port.state === 'disconnected') continue;
-      port.onmidimessage = (e) => this.onMidi(e, port);
-      if (!VIRTUAL.test(port.name || '')) found = port.name || 'Your piano';
+  async openMidi() {
+    const midi = await navigator.requestMIDIAccess({ sysex: false });
+    if (this.midi && this.midi !== midi) { // the old list must not send the same keys a second time
+      this.midi.onstatechange = null;
+      for (const port of this.midi.inputs.values()) port.onmidimessage = null;
     }
-    const before = this.device;
-    this.device = found;
-    if (found && this.source !== 'midi') this.use('midi');
-    else if (!found && before && this.source === 'midi') { this.midiHeard = false; this.use('screen'); this.send({ type: 'lost', device: before, source: 'midi' }); }
-    else if (found !== before) this.send({ type: 'status' });
+    this.midi = midi;
+    midi.onstatechange = () => { if (this.midi === midi) this.bindMidi(); };
+    this.bindMidi();
   }
 
+  async lookAgain() {
+    if (this.asking) return;
+    this.asking = true;
+    try { if (this.device) this.bindMidi(); else await this.openMidi(); } catch { /* the next look may work */ } finally { this.asking = false; }
+  }
+
+  // Starts without a question where that is possible: the browser allows it already, or it is one that was made for this.
+  async findMidi(before) {
+    if (!this.hasMidi) return;
+    let state = '';
+    try { state = (await navigator.permissions.query({ name: 'midi' })).state; } catch { /* it does not say */ }
+    if (state === 'granted' || (state !== 'denied' && (before || this.madeForMidi))) await this.startMidi().catch(() => {});
+  }
+
+  // An iPhone browser that can read a piano exists only for that purpose.
+  get madeForMidi() { return this.hasMidi && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); }
+
+  bindMidi() {
+    const ports = [...this.midi.inputs.values()].filter((port) => port.state !== 'disconnected');
+    for (const port of ports) port.onmidimessage = (e) => this.onMidi(e, port);
+    const now = ports.find((port) => port.id === this.portId) || ports.find((port) => !VIRTUAL.test(port.name || ''));
+    const before = this.device;
+    this.portId = now?.id;
+    this.device = now ? now.name || 'Your piano' : '';
+    if (now && !before) this.use('midi'); // a piano that was there already does not push the microphone aside
+    else if (!now && before) {
+      this.held.clear();
+      if (this.source === 'midi') { this.use('screen'); this.send({ type: 'lost', device: before, source: 'midi' }); }
+    } else if (this.device !== before) this.send({ type: 'status' });
+  }
+
+  // One packet can hold a whole chord, and 0x90 can stand once for several keys.
   onMidi(e, port) {
-    const [status, pitch, velocity] = e.data;
-    const kind = status & 0xf0;
-    if (kind !== 0x90 && kind !== 0x80) return;
-    if (this.source !== 'midi') { this.device ||= port.name || 'Your piano'; this.use('midi'); }
-    this.midiHeard = true;
-    this.lastHeard = performance.now();
-    if (kind === 0x90 && velocity > 0) {
-      const lag = e.timeStamp ? Math.max(0, Math.min(0.2, (performance.now() - e.timeStamp) / 1000)) : 0;
-      this.send({ type: 'on', pitch, lag, sure: true, chords: true, source: 'midi' });
-    } else {
-      this.send({ type: 'off', pitch, source: 'midi' });
+    const data = e.data;
+    for (let i = 0, status = 0; i < data.length;) {
+      if (data[i] >= 0xf8) { i++; continue; } // the clock and "still here"
+      if (data[i] & 0x80) status = data[i++];
+      if (!status || status >= 0xf0) { i++; continue; }
+      const kind = status & 0xf0, size = kind === 0xc0 || kind === 0xd0 ? 1 : 2;
+      if (i + size > data.length) return;
+      if (kind === 0x90 || kind === 0x80) this.onKey(data[i], kind === 0x90 && data[i + 1] > 0, e.timeStamp, port);
+      i += size;
     }
+  }
+
+  onKey(pitch, down, time, port) {
+    const now = performance.now(), held = this.held.get(pitch);
+    // The same piano can appear twice in the list. Then each key comes twice, once from each.
+    if (down ? held && held.port !== port.id && now - held.at < 60 : held?.port !== port.id) return;
+    if (down) this.held.set(pitch, { port: port.id, at: now }); else this.held.delete(pitch);
+    if (this.source !== 'midi') { this.portId = port.id; this.device = port.name || 'Your piano'; this.use('midi'); }
+    this.lastHeard = now;
+    if (!down) { this.send({ type: 'off', pitch, source: 'midi' }); return; }
+    const lag = (now - time) / 1000; // some browsers count the time from elsewhere, and then it says nothing
+    this.send({ type: 'on', pitch, lag: lag > 0 && lag < 0.25 ? lag : 0, sure: true, chords: true, source: 'midi' });
   }
 
   // Throws the browser's own error (NotAllowedError, NotFoundError, ...).

@@ -1,10 +1,12 @@
 // All of the player's own songs in one file, and back again. The file is a line of text, a list of the songs in JSON,
 // and then the files they were made from (PDF, picture or recording), one after the other.
 
-const MARK = 'PIANO COACH SONGS 1\n';
+// The second kind also holds the scores of the app's own songs, under the first line.
+const MARK = 'PIANO COACH SONGS 1\n', WITH_SCORES = 'PIANO COACH SONGS 2\n';
 const KINDS = ['PDF', 'MIDI', 'MusicXML', 'picture', 'recording'];
 
-export const isBackup = (bytes) => String.fromCharCode(...bytes.subarray(0, MARK.length)) === MARK;
+export const isBackup = (bytes) => [MARK, WITH_SCORES].includes(markOf(bytes));
+const markOf = (bytes) => String.fromCharCode(...bytes.subarray(0, MARK.length));
 
 // songs: the songs. fileOf: gives the bytes a song was made from, or nothing.
 export async function pack(songs, progress, fileOf) {
@@ -14,14 +16,23 @@ export async function pack(songs, progress, fileOf) {
     list.push({ song, progress: progress[song.id] || null, size: file?.length || 0 });
     if (file?.length) parts.push(file);
   }
-  return new Blob([MARK, `${JSON.stringify(list)}\n`, ...parts], { type: 'application/octet-stream' });
+  const others = Object.fromEntries(Object.entries(progress).filter(([id]) => !songs.some((s) => s.id === id)));
+  return new Blob([WITH_SCORES, `${JSON.stringify({ songs: list, scores: others })}\n`, ...parts], { type: 'application/octet-stream' });
 }
 
-// Throws when the file is cut short or not what it says.
-export function unpack(bytes) {
+function listOf(bytes) {
   const end = bytes.indexOf(10, MARK.length);
   if (!isBackup(bytes) || end < 0) throw new Error('not a backup');
   const list = JSON.parse(new TextDecoder().decode(bytes.subarray(MARK.length, end)));
+  return { end, list: markOf(bytes) === MARK ? { songs: list } : list };
+}
+
+// The scores of the app's own songs: song -> way of playing -> best and last.
+export const otherScores = (bytes) => Object.fromEntries(Object.entries(listOf(bytes).list.scores || {}).filter(([id]) => /^[a-z0-9][\w-]{0,79}$/i.test(id)).map(([id, p]) => [id, scores(p)]).filter(([, p]) => p));
+
+// Throws when the file is cut short or not what it says.
+export function unpack(bytes) {
+  const { end, list: { songs: list } } = listOf(bytes);
   let at = end + 1;
   return list.map(({ song, progress, size }) => {
     const file = size ? bytes.slice(at, at += size) : null;

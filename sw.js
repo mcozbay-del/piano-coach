@@ -1,10 +1,10 @@
 // Keeps the app working without internet. Fresh files win whenever there is a
 // connection; the saved copy is only the fallback.
-const CACHE = 'piano-coach-v43';
+const CACHE = 'piano-coach-v44';
 const SAMPLES = ['C', 'Ds', 'Fs', 'A'].flatMap((n) => [1, 2, 3, 4, 5, 6].map((o) => `samples/${n}${o}.mp3`));
 const FILES = [
   './', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/engine.js', 'js/input.js', 'js/mic-worklet.js', 'js/pitch.js', 'js/verify.js', 'js/songs.js', 'js/sound.js', 'js/stage.js', 'js/player.js', 'js/force.js', 'js/cards.js', 'js/icons.js', 'js/first.js', 'js/allow.js', 'js/sheet.js', 'js/check.js', 'fonts/notes.woff2', 'library/sheets/gnossienne.json', 'js/covers.js', 'js/library.js', 'js/review.js', 'js/report.js', 'js/soundfile.js', 'js/backup.js', 'js/stored.js', 'js/tune.js', 'record/draft.js',
+  'js/app.js', 'js/engine.js', 'js/input.js', 'js/mic-worklet.js', 'js/pitch.js', 'js/verify.js', 'js/songs.js', 'js/sound.js', 'js/stage.js', 'js/player.js', 'js/force.js', 'js/cards.js', 'js/icons.js', 'js/first.js', 'js/allow.js', 'js/cable.js', 'js/sheet.js', 'js/check.js', 'fonts/notes.woff2', 'library/sheets/gnossienne.json', 'js/covers.js', 'js/library.js', 'js/review.js', 'js/report.js', 'js/soundfile.js', 'js/backup.js', 'js/stored.js', 'js/tune.js', 'record/draft.js',
   // The two pages for pictures and recordings, so that they can say what is missing when there is no internet.
   'record/', 'record/page.js', 'record/beats.js', 'record/decode.js', 'record/check.js', 'record/net.js', 'record/files.json', 'photo/', 'photo/page.js', 'photo/read.js', 'photo/net.js', 'photo/py.js', 'photo/reader.py', 'photo/watch.py', 'photo/title.py', 'photo/letters.txt', 'photo/files.json',
   'js/catalogue.js', 'js/search.js', 'js/words.js', 'library/index.json',
