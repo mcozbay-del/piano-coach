@@ -54,12 +54,21 @@ test('plugging in and out, and the name that came and went is known from then on
   input.bindMidi();
   input.midi.inputs.set('a', p); input.bindMidi(); alive(p); alive(p);
   assert.equal(input.source, 'midi');
-  assert.equal(input.known, 'Digital Piano');
   input.midi.inputs.delete('a'); input.bindMidi(); input.bindMidi();
+  assert.equal(input.known, 'Digital Piano');
   assert.equal(input.source, 'screen');
   assert.deepEqual(events.map((e) => e.type), ['status', 'status', 'lost']);
   input.midi.inputs.set('b', port('b')); input.bindMidi();
   assert.equal(input.source, 'midi', 'back without a key');
+});
+
+test('a clock, a pedal or a key let go is no proof', () => {
+  const x = port('x', 'Phantom'), { input, play } = piano(x);
+  input.bindMidi();
+  for (const data of [[0xf8], [0xff], [0xb0, 64, 127], [0x80, 60, 0], [0x90, 60, 0]]) play(x, data);
+  assert.equal(input.device, '');
+  play(x, [0x90, 60, 80]);
+  assert.equal(input.device, 'Phantom');
 });
 
 test('a port that is always there does not become known', () => {

@@ -18,7 +18,7 @@ export class Input {
     this.source = 'screen'; // 'midi' | 'mic' | 'screen'
     this.midi = null;
     this.device = ''; // the name of the piano, '' while there is none
-    this.known = ''; // the name of a port that was seen to come or go with the cable, see bindMidi
+    this.known = ''; // the name of a port that was seen to go with the cable, see bindMidi
     this.portId = undefined;
     this.held = new Map(); // key -> the port it came from, and when
     this.mic = null; // the open microphone: stream, track and the nodes behind it
@@ -56,21 +56,21 @@ export class Input {
 
   async openMidi() {
     const from = performance.now(), midi = await navigator.requestMIDIAccess({ sysex: false }), old = this.midi;
-    this.slowMidi = performance.now() - from > 500; // somebody was asked, so do not ask again and again
+    // Two slow answers in a row: somebody is being asked each time, so stop asking. One can be the phone starting up.
+    this.slowMidi = performance.now() - from > 500 ? (this.slowMidi || 0) + 1 : 0;
+    if (old && old !== midi) { // the old list must not send the same keys a second time. Before the new one: they may share their handlers
+      old.onstatechange = null;
+      for (const port of old.inputs.values()) port.onmidimessage = null;
+    }
     this.midi = midi;
     midi.onstatechange = () => { if (this.midi === midi) this.bindMidi(); };
     this.bindMidi();
-    if (old && old !== midi) { // the old list must not send the same keys a second time
-      old.onstatechange = null;
-      const now = [...midi.inputs.values()];
-      for (const port of old.inputs.values()) if (!now.includes(port)) port.onmidimessage = null;
-    }
   }
 
   async lookAgain() {
     if (this.asking) return;
     this.asking = true;
-    try { if (this.device || this.slowMidi) this.bindMidi(); else await this.openMidi(); } catch { /* the next look may work */ } finally { this.asking = false; }
+    try { if (this.device || this.slowMidi > 1) this.bindMidi(); else await this.openMidi(); } catch { /* the next look may work */ } finally { this.asking = false; }
   }
 
   // Starts without a question where that is possible: the browser allows it already, or it is one that was made for this.
@@ -85,11 +85,10 @@ export class Input {
   get madeForMidi() { return this.hasMidi && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); }
 
   // A port in the list is no proof of a piano: phones and browsers offer ports of their own with nothing attached.
-  // Proof is a message from it, or a name that was seen to come or go with the cable before.
+  // Proof is a message from it, or a name that was seen to go with the cable before.
   bindMidi() {
     const ports = [...this.midi.inputs.values()].filter((port) => port.state !== 'disconnected');
     for (const port of ports) port.onmidimessage = (e) => this.onMidi(e, port);
-    this.atFirst ??= new Set(ports.map((port) => port.name));
     const before = this.device, now = before ? ports.find((port) => port.id === this.portId) || ports.find((port) => port.name === before) : ports.find((port) => port.name && port.name === this.known);
     if (now) { this.found(now); return; }
     if (!before) return;
@@ -104,7 +103,6 @@ export class Input {
     const before = this.device;
     this.portId = port.id;
     this.device = port.name || 'Your piano';
-    if (port.name && !this.atFirst?.has(port.name)) this.known = port.name; // it came after the first look
     if (!before) this.use('midi'); // a piano that was there already does not push the microphone aside
     else if (this.device !== before) this.send({ type: 'status' });
   }
@@ -112,7 +110,8 @@ export class Input {
   // One packet can hold a whole chord, and 0x90 can stand once for several keys.
   onMidi(e, port) {
     const data = e.data;
-    if (!this.device && data.length) this.found(port); // also a plain "still here", which many pianos send all the time
+    // Only a key, or the "still here" that many pianos send all the time, says that there is a piano. A clock does not.
+    if (!this.device && ([...data].includes(0xfe) || ((data[0] & 0xf0) === 0x90 && data[2] > 0))) this.found(port);
     for (let i = 0, status = 0; i < data.length;) {
       if (data[i] >= 0xf8) { i++; continue; } // the clock and "still here"
       if (data[i] & 0x80) status = data[i++];
